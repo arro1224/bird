@@ -7,11 +7,44 @@ import 'package:aves/bird_companion/core/network/event_client.dart';
 /// A queued event from an old connection cannot acquire the new device ID.
 final class ProjectFilesEventBridge {
   ProjectFilesEventBridge({required EventClient events, required AppDataChangeBus changes, required String? Function() connectedDeviceId, void Function(Map<String, dynamic>)? diagnostic}) {
+    void reject(String reason, {String? deviceId, Object? projectId, Object? version}) {
+      try {
+        diagnostic?.call({
+          'event': 'gallery_project_event_ignored',
+          'release_reason': reason,
+          'device_id': deviceId,
+          'project_id': projectId is String ? projectId : null,
+          'returned_project_version': version is int ? version : null,
+        });
+      } catch (_) {}
+    }
+
     _subscription = events.events.where((event) => event.type == 'project_updated').listen((event) {
       final deviceId = connectedDeviceId();
       final projectId = event.payload['project_id'];
       final version = event.payload['version'];
-      if (!events.isFromCurrentConnection(event) || deviceId == null || deviceId.isEmpty || projectId is! String || projectId.isEmpty || version is! int || version < 0 || event.payload['resource'] != 'files') return;
+      // 被丢弃的通知也要留痕：现场「旧回调覆盖/首屏不刷新」需要区分是代次、
+      // 设备绑定还是字段问题，不能只看接受了哪些事件。
+      if (!events.isFromCurrentConnection(event)) {
+        reject('stale_connection', deviceId: deviceId, projectId: projectId, version: version);
+        return;
+      }
+      if (deviceId == null || deviceId.isEmpty) {
+        reject('no_device', projectId: projectId, version: version);
+        return;
+      }
+      if (projectId is! String || projectId.isEmpty) {
+        reject('missing_project', deviceId: deviceId, version: version);
+        return;
+      }
+      if (version is! int || version < 0) {
+        reject('missing_version', deviceId: deviceId, projectId: projectId);
+        return;
+      }
+      if (event.payload['resource'] != 'files') {
+        reject('other_resource', deviceId: deviceId, projectId: projectId, version: version);
+        return;
+      }
       changes.publishChange(ProjectFilesChanged(deviceId: deviceId, projectId: projectId, version: version));
       try {
         diagnostic?.call({'event': 'gallery_project_event_received', 'device_id': deviceId, 'project_id': projectId, 'returned_project_version': version});

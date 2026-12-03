@@ -1,0 +1,53 @@
+项目4：不可本机验证项的日志点补充
+日期：2026-12-03
+范围：B4 现场项、B6/N04、F14/F15 事件订阅；目的让板端/后端能用同一份手机诊断对账。
+说明：只记录标量语义，不写 SSID/密码/Authorization/原始 URL/请求体/搜索原文。
+
+一、手机诊断白名单
+
+  PhoneDiagnosticRecorder 与 ConnectionAttemptRecorder 补充了以下字段：
+  operation_id/status_operation_id/operation_state/recovery_outcome/
+  profile_id/profile_revision/activation_request_id/list_revision/
+  target_error_code/scope/scope_source/filter_field_count/selection_present/
+  view_age_ms/job_id/copy_job_id/task_state/retained_task_count/
+  active_job_supported/scanned_pages/active_job_count/saved_config_count。
+
+  此前 provisioning 的 _trace 已经写 operation_id 等字段，但被白名单静默丢弃；
+  现在这些字段会真正进入导出包。
+
+二、新增事件
+
+  event                              关键字段
+  ---------------------------------  -------------------------------------------------
+  copy_scope_resolved                scope_source(album_view/ask_recognized/ask_album),
+                                     scope, filter_field_count, selection_present,
+                                     device_id, project_id（F07：解释为何复制集合变化）
+  copy_preflight_scope               scope, selection_present, filter_field_count,
+                                     project_id（与盒端候选集/排除原因对账）
+  copy_active_scan                   active_job_supported, scanned_pages,
+                                     active_job_count, device_id（F05：旧板端只会
+                                     翻到最近一页，新板端 state=active 覆盖范围）
+  copy_active_scan_failed            同上 + error_class/error_code/http_status
+  task_home_read_failed              error_class/error_code/http_status,
+                                     retained_task_count, device_id（F03：读取失败与
+                                     真实无任务分开）
+  task_home_read_recovered           retained_task_count, device_id
+  analysis_entry                     entry_point(existing/new), job_id, task_state,
+                                     project_id（F09：确认纯查看未新建识别）
+  gallery_project_event_received     device_id, project_id, returned_project_version
+  gallery_project_event_ignored      release_reason(stale_connection/no_device/
+                                     missing_project/missing_version/other_resource)
+                                     + 可解析的 project_id/version（F15：旧回调为何丢）
+  saved_sta_activate_requested       profile_id, profile_revision
+  saved_sta_budget_exhausted         phase_elapsed_ms, deadline_ms, error_code
+                                     （N04：90 秒预算用尽时的最后错误）
+  saved_sta_terminal                 增加 target_error_code, profile_id
+                                     （N04：目标失败与恢复 previous 分开）
+
+三、未改的部分
+
+  - F18 的 App 侧事件流与原生 bond_evidence 已有 gatt_generation、BOND_NONE、
+    绑定来源/时序；本轮不重复加，避免同一事实两套算法。
+  - F08 的 copy_request_result 已带 request_id/http_status/device_state，
+    本轮只补 project_id 与范围字段用于关联。
+  - N04 能力仍默认关闭；这些日志只用于部署后验收，不等于功能已启用。

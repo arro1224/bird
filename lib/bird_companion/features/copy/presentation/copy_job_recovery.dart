@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart';
 /// Reads saved IDs only after a trusted session becomes usable. Never creates
 /// jobs, navigates, or guesses progress from the persisted state.
 class CopyJobRecovery extends ChangeNotifier {
-  CopyJobRecovery({required this.repository, required this.store, required this.currentDeviceId, required this.isConnected, required Stream<void> sessionChanges, required Stream<void> refreshes, this.diagnostics}) {
+  CopyJobRecovery({required this.repository, required this.store, required this.currentDeviceId, required this.isConnected, required Stream<void> sessionChanges, required Stream<void> refreshes, this.diagnostics, this.trace}) {
     _sessionSubscription = sessionChanges.listen((_) => sessionChanged());
     _refreshSubscription = refreshes.listen((_) => sessionChanged());
   }
@@ -21,6 +21,8 @@ class CopyJobRecovery extends ChangeNotifier {
   final String? Function() currentDeviceId;
   final bool Function() isConnected;
   final CopyRequestDiagnostics? diagnostics;
+  /// 额外的 App 诊断出口：记录活动任务发现是否覆盖完整，便于和盒端日志对账。
+  final void Function(Map<String, Object?> event)? trace;
   late final StreamSubscription<void> _sessionSubscription, _refreshSubscription;
   final _changes = StreamController<void>.broadcast(sync: true);
   Stream<void> get sessionRefreshes => _changes.stream;
@@ -158,11 +160,16 @@ class CopyJobRecovery extends ChangeNotifier {
 
   Future<void> _discoverActive(ActiveCopyJobQuery queries, String device, int generation) async {
     final cursors = <String>{};
+    var pages = 0;
+    var found = 0;
+    var supported = true;
     String? cursor;
     try {
       do {
         final page = await queries.listActiveJobs(cursor: cursor);
         if (!canRead(device) || generation != _generation) return;
+        pages++;
+        if (!page.activeFilterSupported) supported = false;
         if (!page.activeFilterSupported && !_activeFilterUnsupported) {
           _activeFilterUnsupported = true;
           notifyListeners();
@@ -175,12 +182,30 @@ class CopyJobRecovery extends ChangeNotifier {
             _followChildren.add((device, detail.copyJobId));
             continue;
           }
+          found++;
           await store.remember(device, detail.copyJobId, detail.state, stateVersion: detail.stateVersion);
         }
         cursor = page.hasMore ? page.nextCursor : null;
       } while (cursor != null && cursors.add(cursor));
+      trace?.call({
+        'event': 'copy_active_scan',
+        'device_id': device,
+        'active_job_supported': supported,
+        'scanned_pages': pages,
+        'active_job_count': found,
+      });
     } catch (error) {
       diagnostics?.record('active_task_discovery', '', deviceId: device, error: error);
+      trace?.call({
+        'event': 'copy_active_scan_failed',
+        'device_id': device,
+        'active_job_supported': supported,
+        'scanned_pages': pages,
+        'active_job_count': found,
+        'error_class': error.runtimeType.toString(),
+        if (error is ApiException) 'error_code': error.code,
+        if (error is ApiException) 'http_status': error.statusCode,
+      });
     }
   }
 

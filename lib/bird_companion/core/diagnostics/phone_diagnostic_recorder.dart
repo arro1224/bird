@@ -170,6 +170,31 @@ final class PhoneDiagnosticRecorder {
     'card_decision',
     'read_elapsed_ms',
     'read_timeout_ms',
+    // N04 已保存 Wi-Fi 复用：后端只能看到盒端日志，App 侧要能对上
+    // activation_request_id / operation_id / 配置 revision 与恢复结果。
+    'operation_id',
+    'status_operation_id',
+    'operation_state',
+    'recovery_outcome',
+    'profile_id',
+    'profile_revision',
+    'activation_request_id',
+    'list_revision',
+    'target_error_code',
+    // B4：复制范围与当前复制任务的身份/发现结果。
+    'scope',
+    'scope_source',
+    'filter_field_count',
+    'selection_present',
+    'view_age_ms',
+    'job_id',
+    'copy_job_id',
+    'task_state',
+    'retained_task_count',
+    'active_job_supported',
+    'scanned_pages',
+    'active_job_count',
+    'saved_config_count',
   };
 
   void record(Map<String, dynamic> event) {

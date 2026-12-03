@@ -510,12 +510,13 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     emit((next ?? state).copyWith(clearPreview: true, loadingPreview: false, checkingPlan: false, submitting: _creating ? null : false, preflightStatus: CopyPreflightStatus.invalidated, invalidationReason: reason));
   }
 
-  void _trace(String event, {CopyPreflightInvalidation? reason, Object? error}) {
+  void _trace(String event, {CopyPreflightInvalidation? reason, Object? error, Map<String, Object?> fields = const {}}) {
     try {
       diagnostic?.call({
         'event': event,
         'phase': 'copy_preflight',
         'generation': _environment,
+        ...fields,
         if (reason != null) 'classification': reason.name,
         if (error != null) 'error_class': error.runtimeType.toString(),
         if (error is ApiException) 'error_code': error.code,
@@ -966,6 +967,14 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     try {
       if (!await refreshDevices(renewSourceBinding: true) || !_current(environment, configuration, operation) || !state.canFetchPreview) return false;
       final version = _contextVersion, draft = state.draft;
+      // 预检实际使用的范围：现场「任务页复制了 38 张而不是精选 1 张」时，
+      // 这条日志和盒端的候选集/排除原因对得上。
+      _trace('copy_preflight_scope', fields: {
+        'scope': draft.scope.wireValue,
+        'selection_present': draft.selectionId != null,
+        'filter_field_count': draft.filter?.length ?? 0,
+        'project_id': draft.batchId,
+      });
       emit(state.copyWith(loadingPreview: true, preflightStatus: CopyPreflightStatus.loading));
       final preview = await _requestPreview(draft);
       if (!_current(environment, configuration, operation) || version != _contextVersion) return false;

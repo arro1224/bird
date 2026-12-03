@@ -113,7 +113,18 @@ void main() {
     String? device = 'box-a';
     final seen = <AppDataChange>[];
     final subscription = bus.changes.listen(seen.add);
-    final bridge = ProjectFilesEventBridge(events: events, changes: bus, connectedDeviceId: () => device, diagnostic: (_) => throw StateError('journal unavailable'));
+    final traces = <Map<String, dynamic>>[];
+    // Diagnostics must not be able to break the bridge, but dropped events still
+    // need a reason for the desktop/backend side to correlate F15.
+    final bridge = ProjectFilesEventBridge(
+      events: events,
+      changes: bus,
+      connectedDeviceId: () => device,
+      diagnostic: (event) {
+        traces.add(event);
+        throw StateError('journal unavailable');
+      },
+    );
     addTearDown(() async {
       await bridge.cancel();
       await subscription.cancel();
@@ -122,10 +133,16 @@ void main() {
     });
     void emit(Map<String, dynamic> value, {int generation = 2}) => events.controller.add(DeviceEvent(type: 'project_updated', payload: value, timestamp: DateTime.utc(2026, 12, 3), connectionGeneration: generation));
     const valid = {'project_id': 'trip', 'version': 2, 'resource': 'files'};
+    // 逐条 await，保证监听方看到的是当时的设备状态；否则后续把 device 置空
+    // 会让前面的事件也按 no_device 落日志。
     emit(valid, generation: 1);
+    await Future<void>.delayed(Duration.zero);
     emit({...valid, 'version': '2'});
+    await Future<void>.delayed(Duration.zero);
     emit({...valid, 'resource': 'jobs'});
+    await Future<void>.delayed(Duration.zero);
     emit({...valid, 'version': -1});
+    await Future<void>.delayed(Duration.zero);
     device = null;
     emit(valid);
     await Future<void>.delayed(Duration.zero);
@@ -134,6 +151,9 @@ void main() {
     emit(valid);
     await until(() => seen.length == 1);
     expect((seen.single as ProjectFilesChanged).deviceId, 'box-b');
+    final ignored = traces.where((event) => event['event'] == 'gallery_project_event_ignored').toList();
+    expect(ignored.map((event) => event['release_reason']), containsAll(['stale_connection', 'missing_version', 'other_resource', 'no_device']));
+    expect(traces.any((event) => event['event'] == 'gallery_project_event_received'), isTrue);
   });
 
   test('B5 real HTTP and two WebSocket subscriptions update both first filtered galleries', () async {

@@ -191,6 +191,7 @@ class BirdCompanionDependencies {
     sessionChanges: deviceSessionCubit.stream.map((_) {}),
     refreshes: refreshCoordinator.changes.map((_) {}),
     diagnostics: copyDiagnostics,
+    trace: phoneDiagnostics.record,
   );
   final JobRepository jobRepository;
   final StorageRepository storageRepository;

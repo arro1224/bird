@@ -1129,7 +1129,10 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
 
   Future<List<SavedStaProfile>> savedStaProfiles() => _savedSta?.listSavedStaProfiles() ?? Future.error(const NetworkStatusConfirmationException());
 
-  Future<void> activateSavedSta(SavedStaProfile profile) => _runSavedSta(profile: profile);
+  Future<void> activateSavedSta(SavedStaProfile profile) {
+    _trace('saved_sta_activate_requested', fields: {'profile_id': profile.id, 'profile_revision': profile.revision});
+    return _runSavedSta(profile: profile);
+  }
 
   Future<void> resumeSavedSta() => _runSavedSta();
 
@@ -1212,6 +1215,9 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
           throw lastReadError;
         }
       }
+      // 90 秒预算用尽：把耗时和最后一次读取错误一起留下，板端才能判断是
+      // 操作未终结、查询丢失还是服务重启。
+      _trace('saved_sta_budget_exhausted', error: lastReadError, fields: {'phase_elapsed_ms': elapsed.elapsedMilliseconds, 'deadline_ms': 90000});
       throw const NetworkStatusConfirmationException();
     } catch (error) {
       if (!current()) return;
@@ -1228,7 +1234,13 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
 
   Future<void> _finishSavedSta(SavedStaRepository repository, SavedStaOperation operation, bool Function() current) async {
     final status = operation.networkStatus;
-    _trace('saved_sta_terminal', fields: {'operation_id': operation.id, 'operation_state': operation.outcome?.name, 'recovery_outcome': operation.recoveryOutcome});
+    _trace('saved_sta_terminal', fields: {
+      'operation_id': operation.id,
+      'operation_state': operation.outcome?.name,
+      'recovery_outcome': operation.recoveryOutcome,
+      'target_error_code': operation.targetError?.code.name,
+      'profile_id': operation.profileId,
+    });
     if (operation.outcome != SavedStaOutcome.succeeded) {
       await repository.clearSavedStaRequest(operation.requestId);
       if (!current()) return;

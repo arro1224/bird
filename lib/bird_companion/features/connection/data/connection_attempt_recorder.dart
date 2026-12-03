@@ -109,6 +109,28 @@ final class ConnectionAttemptRecorder {
         'component',
         'source',
         'release_reason',
+        'project_id',
+        // N04 saved Wi-Fi reuse correlation.
+        'recovery_outcome',
+        'profile_id',
+        'profile_revision',
+        'activation_request_id',
+        'list_revision',
+        'target_error_code',
+        // B4 copy scope / active task discovery.
+        'scope',
+        'scope_source',
+        'filter_field_count',
+        'selection_present',
+        'view_age_ms',
+        'job_id',
+        'copy_job_id',
+        'task_state',
+        'retained_task_count',
+        'active_job_supported',
+        'scanned_pages',
+        'active_job_count',
+        'saved_config_count',
       }.contains(entry.key)) {
         safe[entry.key] = entry.value;
       }

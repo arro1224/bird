@@ -132,6 +132,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
       smartFollowConfiguration: (batch) => smartFollowConfigurationReader(dependencies, batch),
       importSmartFollowConfiguration: () => smartFollowConfigurationReader(dependencies, null),
       importAnalysis: dependencies.jobRepository is ImportWorkflowRepository ? dependencies.importAnalysisService : null,
+      diagnostic: _diagnosticSink(dependencies),
     );
     _controller = controller;
     controller.addListener(_discoverFollow);
@@ -291,11 +292,24 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           // 也不要因此重复创建一个识别任务。
           final existing = _analysisForActiveBatch();
           if (existing != null) {
+            // 纯查看不应新建任务；记录实际打开的是哪一轮，便于和盒端任务列表对账。
+            _trace(dependencies, {
+              'event': 'analysis_entry',
+              'entry_point': 'existing',
+              'job_id': existing.id,
+              'task_state': existing.state.name,
+              'project_id': existing.sourceBatchId,
+            });
             await _openTask(existing.id);
             return;
           }
           final batchId = controller.activeBatchId;
           if (batchId == null || batchId.trim().isEmpty) throw StateError('当前没有可用批次');
+          _trace(dependencies, {
+            'event': 'analysis_entry',
+            'entry_point': 'new',
+            'project_id': batchId,
+          });
           final choice = await chooseRecognitionMode(
             context,
             dependencies.recognitionRepository,
@@ -346,11 +360,23 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               if (savedQuery == null) {
                 final copyRecognized = await _confirmCopyScope(batchId);
                 if (copyRecognized != true) {
+                  _trace(dependencies, {'event': 'copy_scope_resolved', 'scope_source': 'ask_album', 'device_id': sourceDeviceId, 'project_id': batchId});
                   if (mounted) widget.onOpenGallery(GalleryArgs(batchId));
                   return;
                 }
+                _trace(dependencies, {'event': 'copy_scope_resolved', 'scope_source': 'ask_recognized', 'scope': 'recognized_assets', 'device_id': sourceDeviceId, 'project_id': batchId});
                 args = CopyConfirmationArgs(batchId, scope: 'recognized_assets', enableSmartFollow: true, sourceDeviceId: sourceDeviceId);
               } else {
+                final savedFilter = savedQuery.toCopyFilterV1();
+                _trace(dependencies, {
+                  'event': 'copy_scope_resolved',
+                  'scope_source': 'album_view',
+                  'scope': savedQuery.keepState == 'keep' ? 'selected_assets' : 'filtered_assets',
+                  'filter_field_count': savedFilter?.length ?? 0,
+                  'selection_present': savedQuery.keepState == 'keep',
+                  'device_id': sourceDeviceId,
+                  'project_id': batchId,
+                });
                 args = await galleryCopyArgsForQuery(
                   batchId: batchId,
                   query: savedQuery,
@@ -507,6 +533,23 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           ),
         )
         .whenComplete(configurationReady.dispose);
+  }
+
+  /// 诊断出口可能不存在（测试/裁剪环境）；它不能影响任何导航或复制决策。
+  void Function(Map<String, Object?> event)? _diagnosticSink(BirdCompanionDependencies dependencies) {
+    try {
+      return dependencies.phoneDiagnostics.record;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _trace(BirdCompanionDependencies dependencies, Map<String, Object?> event) {
+    try {
+      dependencies.phoneDiagnostics.record(event);
+    } catch (_) {
+      // 诊断不能影响导航。
+    }
   }
 
   /// 只有还在跑（或有暂停待续）的识别才显示「跟随识别」配置面板；

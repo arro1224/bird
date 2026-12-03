@@ -55,6 +55,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     SmartFollowConfigurationReader Function(String)? smartFollowConfiguration,
     ImportAnalysisService? importAnalysis,
     SmartFollowConfigurationReader Function()? importSmartFollowConfiguration,
+    void Function(Map<String, Object?> event)? diagnostic,
     // 历史参数：轮询周期曾是它，2026-11-18 起退化轮询统一 1.5s（见
     // _configurePolling）。保留入参避免既有测试/调用点破坏，值不再透传。
     @Deprecated('Polling cadence is fixed by _configurePolling; kept for call-site compatibility.') Duration pollInterval = const Duration(seconds: 4),
@@ -74,6 +75,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
          smartFollowConfiguration: smartFollowConfiguration,
          importAnalysis: importAnalysis,
          importSmartFollowConfiguration: importSmartFollowConfiguration,
+         diagnostic: diagnostic,
        );
 
   RepositoryTaskExperienceController._({
@@ -92,6 +94,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     required this.smartFollowConfiguration,
     required this.importAnalysis,
     required this.importSmartFollowConfiguration,
+    this.diagnostic,
   }) : super(const ProductionTaskExperienceDataSource()) {
     setConnectionState(_mapConnection(_deviceSessionCubit.state.phase));
     _lastEventConnectionState = _eventClient.currentState;
@@ -119,6 +122,10 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   final BatchRepository _batchRepository;
   final JobRepository _jobRepository;
   final CopyRepository copyRepository;
+
+  /// App 侧诊断出口（设备/批次/任务读取失败），供与盒端日志对账。
+  final void Function(Map<String, Object?> event)? diagnostic;
+  bool _readFailed = false;
 
   /// RC3 能力声明来源；null 时不做远端门控（完全回退本地推导）。
   final CopyJobRepository? _copyJobRepository;
@@ -279,10 +286,23 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
       if (_disposed || !_isCurrentDevice(requestedDeviceId)) return;
       _authorityReady = true;
       lastConfirmedAt = DateTime.now();
+      if (_readFailed) {
+        _readFailed = false;
+        diagnostic?.call({'event': 'task_home_read_recovered', 'device_id': requestedDeviceId, 'retained_task_count': _jobs.length});
+      }
       _recomputeExecutableTaskTypes();
     } catch (caught) {
       if (!_disposed && _isCurrentDevice(requestedDeviceId)) {
         _authorityReady = false;
+        _readFailed = true;
+        diagnostic?.call({
+          'event': 'task_home_read_failed',
+          'device_id': requestedDeviceId,
+          'error_class': caught.runtimeType.toString(),
+          if (caught is ApiException) 'error_code': caught.code,
+          if (caught is ApiException) 'http_status': caught.statusCode,
+          'retained_task_count': _jobs.length,
+        });
         _recomputeExecutableTaskTypes();
         setBusyState(error: caught);
       }

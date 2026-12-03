@@ -61,6 +61,30 @@ void main() {
     expect(cubit.state.devicesFresh, true);
     expect(await cubit.fetchPreview(), true);
   });
+
+  test('预检记录实际复制范围，便于与盒端候选集/排除原因对账', () async {
+    final repository = FakeCopyEnvironment();
+    final records = <Map<String, dynamic>>[];
+    final cubit = CopyConfigCubit(
+      repository,
+      batchId: 'b4-scope-batch',
+      scope: CopyScope.filteredAssets,
+      filter: const {'filter_schema_version': 'gallery-filter-v1', 'keep_state': 'keep'},
+      pollInterval: Duration.zero,
+      diagnostic: records.add,
+    );
+    addTearDown(cubit.close);
+    await cubit.initialize();
+    cubit.selectTarget('target');
+    cubit.setConflictStrategy(ConflictStrategy.skip);
+    expect(await cubit.fetchPreview(), true);
+
+    final scope = records.singleWhere((record) => record['event'] == 'copy_preflight_scope');
+    expect(scope['scope'], 'filtered_assets');
+    expect(scope['selection_present'], isFalse);
+    expect(scope['filter_field_count'], greaterThan(0));
+    expect(scope['project_id'], 'b4-scope-batch');
+  });
   test('a preflight for another source never enables Start', () async {
     final repository = FakeCopyEnvironment();
     final cubit = await ready(repository);

@@ -11,6 +11,7 @@ void main() {
     final store = ActiveCopyJobStore.memory();
     addTearDown(store.dispose);
     final repository = _LegacyActiveRepository();
+    final traces = <Map<String, Object?>>[];
     final recovery = CopyJobRecovery(
       repository: repository,
       store: store,
@@ -18,12 +19,18 @@ void main() {
       isConnected: () => true,
       sessionChanges: const Stream<void>.empty(),
       refreshes: const Stream<void>.empty(),
+      trace: traces.add,
     );
     addTearDown(recovery.dispose);
 
     expect(recovery.activeFilterUnsupported, isFalse);
     await recovery.recover();
     expect(recovery.activeFilterUnsupported, isTrue);
+    final scan = traces.singleWhere((event) => event['event'] == 'copy_active_scan');
+    expect(scan['active_job_supported'], isFalse);
+    expect(scan['scanned_pages'], 1);
+    expect(scan['active_job_count'], 0);
+    expect(scan['device_id'], 'box-a');
   });
 
   testWidgets('旧版盒子提示更早的任务要去复制记录里翻', (tester) async {

@@ -95,8 +95,49 @@ void main() {
     expect(snapshot['retention']['truncated'], true);
   });
 
-  test('offline phone export includes history and actual exporting build without needing a box log request', () async {
+  test('N04/B4 correlation fields survive the allow-list and secrets do not', () async {
     final storage = _Storage();
+    final recorder = PhoneDiagnosticRecorder(storage);
+    addTearDown(recorder.dispose);
+    recorder.record({
+      'event': 'saved_sta_terminal',
+      'operation_id': 'op-1',
+      'operation_state': 'succeeded',
+      'recovery_outcome': 'restored_previous',
+      'profile_id': 'profile-1',
+      'profile_revision': 4,
+      'activation_request_id': 'req-1',
+      'list_revision': 7,
+      'target_error_code': 'savedStaConfigChanged',
+      'scope_source': 'album_view',
+      'scope': 'filtered_assets',
+      'filter_field_count': 3,
+      'selection_present': false,
+      'job_id': 'job-1',
+      'task_state': 'running',
+      'retained_task_count': 5,
+      'active_job_supported': false,
+      'scanned_pages': 2,
+      'active_job_count': 1,
+      'ssid': 'should-not-survive',
+      'password': 'secret',
+    });
+    final snapshot = await recorder.snapshot();
+    final event = (snapshot['events'] as List).cast<Map>().last;
+    expect(event['operation_id'], 'op-1');
+    expect(event['operation_state'], 'succeeded');
+    expect(event['recovery_outcome'], 'restored_previous');
+    expect(event['profile_revision'], 4);
+    expect(event['activation_request_id'], 'req-1');
+    expect(event['scope_source'], 'album_view');
+    expect(event['filter_field_count'], 3);
+    expect(event['active_job_supported'], false);
+    expect(event['scanned_pages'], 2);
+    expect(event.containsKey('ssid'), isFalse);
+    expect(event.containsKey('password'), isFalse);
+  });
+
+  test('offline phone export includes history and actual exporting build without needing a box log request', () async {    final storage = _Storage();
     final recorder = PhoneDiagnosticRecorder(storage);
     final scans = BleScanDiagnosticStore(storage), connections = BleConnectionDiagnosticStore(storage);
     addTearDown(() async {
