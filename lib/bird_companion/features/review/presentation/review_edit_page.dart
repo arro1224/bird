@@ -156,9 +156,10 @@ class _ReviewEditPageState extends State<ReviewEditPage> {
               ),
             if (_candidates.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xs),
-              // 说清"自己选的名字意味着什么"，别让用户以为那是 AI 的确认（06 文件 §3）。
+              // 说清"自己选的名字意味着什么"，别让用户以为那是 AI 的确认，也别
+              // 让他以为 AI 原来的结果被删了（06 文件 §3 / F04）。
               const Text(
-                '你自己选的名字，不带 AI 的把握程度，会覆盖原来的建议。',
+                '你自己选的名字，不带 AI 的把握程度；AI 原来的建议会单独留着，不会被删掉。',
                 style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.inkMuted),
               ),
             ],
@@ -195,7 +196,7 @@ class _ReviewEditPageState extends State<ReviewEditPage> {
                 key: const Key('review-edit-keep-pending'),
                 onPressed: _saveAsPending,
                 icon: const Icon(Icons.schedule_rounded),
-                label: const Text('先放着，以后再定'),
+                label: const Text('稍后再定'),
               ),
             ),
           ],
@@ -257,7 +258,7 @@ class _ReviewEditPageState extends State<ReviewEditPage> {
     ),
   );
 
-  /// 「先放着，以后再定」：不确定是合法答案（对应 06 文件 §2 的 23 稿）。
+  /// 「稍后再定」：不确定是合法答案（对应 06 文件 §2 的 23 稿，文案按 02 文件 §11.2 统一）。
   /// 照片进入"还没定"队列，已经填的标签和评分照样保留。
   void _saveAsPending() => Navigator.of(context).pop(
     ReviewEditResult(

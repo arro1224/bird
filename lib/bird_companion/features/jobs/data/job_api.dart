@@ -119,7 +119,7 @@ class JobApi {
 
   Future<bool> _supportsRoundStatus() async {
     try {
-      final data = await _c.get('/api/v1/feedback-capabilities');
+      final data = await _c.get(ApiEndpoints.feedbackCapabilities);
       if (data['round_cancellation'] == false) return false;
       if (data['contract_version'] != 'feedback-20261203-v1' || data['round_cancellation'] != true) throw const ProtocolCompatibilityException('feedback-capabilities', 'Unsupported cancellation capability contract');
       return true;

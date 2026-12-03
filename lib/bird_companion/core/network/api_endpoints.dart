@@ -82,4 +82,7 @@ abstract final class ApiEndpoints {
   static const copyJobReport = '$apiV1Prefix/copy-jobs/{copyJobId}/report';
   static const copyJobAction = '$apiV1Prefix/copy-jobs/{copyJobId}/actions/{action}';
   static const copyPreviewItems = '$apiV1Prefix/copy-previews/{previewId}/items';
+  // 2026-12-03 反馈契约的能力探测；用 apiV1Prefix 组合，不进入冻结的
+  // birdbox-v1@1.0.0 端点清单。
+  static const feedbackCapabilities = '$apiV1Prefix/feedback-capabilities';
 }

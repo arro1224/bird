@@ -26,6 +26,12 @@ class TaskExperienceController extends ChangeNotifier {
   bool loading = false;
   bool acting = false;
   Object? error;
+
+  /// 最近一次从盒子成功读到的时刻；读取失败时保留，用来区分「实时」与「上次确认」。
+  DateTime? lastConfirmedAt;
+
+  /// 生产控制器会覆盖；基类（demo 夹具）没有盒子可刷新。
+  Future<void> refreshFromBox({bool includeScan = false}) async {}
   String? sdCardErrorCode;
   String? sdCardErrorMessage;
 

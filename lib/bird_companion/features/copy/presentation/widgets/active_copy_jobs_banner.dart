@@ -36,6 +36,18 @@ class ActiveCopyJobsBanner extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => guardBirdNavigation(context, () => Navigator.of(context).pushNamed(BirdRoutes.copyJobDetail, arguments: CopyJobDetailArgs(job.jobId, deviceId: device))),
               ),
+            if (recovery.activeFilterUnsupported)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '旧版盒子只能自动找到最近一页任务；更早的请到「复制任务记录」里翻。',
+                    key: Key('active-copy-jobs-legacy-hint'),
+                    style: TextStyle(fontSize: 13, height: 1.4, color: Color(0xFF5C6653)),
+                  ),
+                ),
+              ),
           ],
         ),
       );

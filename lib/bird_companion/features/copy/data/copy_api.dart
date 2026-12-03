@@ -333,7 +333,7 @@ class CopyApi {
     }
     Future<bool> readCapability() async {
       try {
-        return (await _c.get('/api/v1/feedback-capabilities'))['copy_active_filter'] == true;
+        return (await _c.get(ApiEndpoints.feedbackCapabilities))['copy_active_filter'] == true;
       } on ApiException catch (error) {
         if (error.statusCode != 404) rethrow;
         return false;
@@ -350,7 +350,8 @@ class CopyApi {
     }
     if (generation != _c.sessionGeneration) throw StateError('盒子连接已变化');
     final page = await listJobs(cursor: cursor, activeOnly: supported);
-    return supported ? page : CopyJobPage(items: page.items, hasMore: false);
+    // 旧后端没有活动筛选：第一页只是最近的任务，不能声称覆盖全部在跑的复制。
+    return supported ? page : CopyJobPage(items: page.items, hasMore: false, activeFilterSupported: false);
   }
 
   Future<CopyJobPage> listJobs({String? cursor, bool activeOnly = false}) async {

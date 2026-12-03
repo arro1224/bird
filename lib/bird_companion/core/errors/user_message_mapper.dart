@@ -269,11 +269,7 @@ abstract final class UserMessageMapper {
         ),
         'COPY_SCOPE_EMPTY' => UserMessage(
           title: '所选照片没有可复制的文件',
-          message: switch (error.details['reason']) {
-            'format_policy_excluded' => '当前 RAW/JPEG 策略排除了候选照片，请修改复制格式后重新预检。',
-            'scope_empty' => '当前范围没有候选照片，请调整筛选条件或重新选择照片。',
-            _ => '所选照片中没有符合当前 RAW/JPEG 策略的可复制文件，请改为复制 RAW 或重新选择照片。',
-          },
+          message: _scopeEmptyMessage(error),
         ),
         'METADATA_EXPORT_UNAVAILABLE' => _copyMessage(
           '审阅信息导出暂不可用',
@@ -438,6 +434,28 @@ abstract final class UserMessageMapper {
 
   /// copy-v1 错误的统一组装：后端 message 必须是普通语言（§15），非空且不含
   /// 内部细节时优先展示；否则退回 App 侧的固定说明文案。
+  /// 空范围错误里后端给了真实数量：候选/不适用。写进正文，用户和售后才能
+  /// 区分「本来没有候选」和「策略把候选排除了」（F06）。
+  static String _scopeEmptyMessage(ApiException error) {
+    int? detail(String key) {
+      final value = error.details[key];
+      return value is num && value >= 0 ? value.toInt() : null;
+    }
+
+    final reason = switch (error.details['reason']) {
+      'format_policy_excluded' => '当前 RAW/JPEG 策略排除了候选照片，请修改复制格式后重新预检。',
+      'scope_empty' => '当前范围没有候选照片，请调整筛选条件或重新选择照片。',
+      _ => '所选照片中没有符合当前 RAW/JPEG 策略的可复制文件，请改为复制 RAW 或重新选择照片。',
+    };
+    final candidates = detail('candidate_assets');
+    final excluded = detail('not_applicable_assets');
+    final counts = [
+      if (candidates != null) '候选 $candidates 个',
+      if (excluded != null) '其中 $excluded 个不适用',
+    ];
+    return counts.isEmpty ? reason : '${counts.join('，')}。$reason';
+  }
+
   static UserMessage _copyMessage(
     String title,
     ApiException error,

@@ -61,7 +61,7 @@ void main() {
     expect(find.text('保存修改'), findsOneWidget);
   });
 
-  testWidgets('先放着以后再定：带着未标记状态返回，已经填的鸟种不丢', (tester) async {
+  testWidgets('稍后再定：带着未标记状态返回，已经填的鸟种不丢', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     ReviewEditResult? result;

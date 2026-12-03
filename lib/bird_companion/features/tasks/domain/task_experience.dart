@@ -33,12 +33,18 @@ class TaskHomeActionCapability {
     required this.enabled,
     required this.description,
     this.disabledReason,
+    this.label,
+    this.hint,
   });
 
   final TaskType type;
   final bool enabled;
   final String description;
   final String? disabledReason;
+
+  /// 有现存任务时入口变成「查看」，标签与说明要跟着真实状态走。
+  final String? label;
+  final String? hint;
 }
 
 class TaskControlIntent {

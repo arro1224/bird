@@ -2319,7 +2319,7 @@ class MockBoxServer {
       'updated_at': _clock().toUtc().toIso8601String(),
       'version': 0,
       // 后端 2026-11-27 回执：通用 jobs 同步返回所属项目的待确认数，并显式
-      // 给出 pending_cancellation=false。缺了它任务页的「N 张还没定」永远是空。
+      // 给出 pending_cancellation=false。缺了它任务页的「N 个文件还没定」永远是空。
       'pending_review_count': (project?['pending_review_count'] as num?)?.toInt() ?? 0,
       'pending_cancellation': false,
     };

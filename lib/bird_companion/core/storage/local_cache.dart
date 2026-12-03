@@ -53,3 +53,14 @@ class LocalCache implements DiagnosticStorage {
 
   Future<void> close() => _box.close();
 }
+
+/// 相册「上次浏览的筛选」缓存键。任务页复制入口复用同一份视图，
+/// 两个入口才会得到同一集合（F07）。
+String albumViewCacheKey({
+  required String? deviceNamespace,
+  required String projectId,
+}) {
+  final normalized = deviceNamespace?.trim();
+  final namespace = normalized == null || normalized.isEmpty ? 'unbound' : normalized;
+  return 'album:view:$namespace:$projectId';
+}

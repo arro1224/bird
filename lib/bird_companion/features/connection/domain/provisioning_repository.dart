@@ -8,6 +8,13 @@ abstract interface class BondLossRecoveryRepository {
   void consentToBondLossRecovery(ProvisioningDevice device);
 }
 
+/// 已保存 Wi-Fi 配置复用（N04）。
+///
+/// 只提供本机 `activation_request_id` 的查询：本机发起、断 BLE、重开 App
+/// 都用同一个 ID 找回原操作。契约允许「另一台已授权手机按 operation_id 查共享
+/// 结果」，但两台手机之间没有安全传递 operation_id 的入口；本机也不接受用户
+/// 手输 ID，因此本轮**不实现**共享查询入口（不是遗漏）。第二台授权手机自己
+/// 列配置再激活，同样免输密码。
 abstract interface class SavedStaRepository {
   String? get pendingSavedStaRequestId;
   Future<List<SavedStaProfile>> listSavedStaProfiles();

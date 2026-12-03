@@ -58,6 +58,30 @@ void main() {
       expect(message.title, '所选照片没有可复制的文件');
       expect(message.message, contains('没有符合当前 RAW/JPEG 策略'));
     });
+
+    test('COPY_SCOPE_EMPTY 带真实候选数与不适用原因，区分两种空范围', () {
+      final message = UserMessageMapper.fromError(
+        const ApiException(
+          code: 'COPY_SCOPE_EMPTY',
+          message: '',
+          statusCode: 422,
+          details: {'reason': 'format_policy_excluded', 'candidate_assets': 38, 'not_applicable_assets': 38},
+        ),
+      );
+      expect(message.message, contains('候选 38 个'));
+      expect(message.message, contains('其中 38 个不适用'));
+      expect(message.message, contains('修改复制格式'));
+
+      final empty = UserMessageMapper.fromError(
+        const ApiException(
+          code: 'COPY_SCOPE_EMPTY',
+          message: '',
+          statusCode: 422,
+          details: {'reason': 'scope_empty'},
+        ),
+      );
+      expect(empty.message, '当前范围没有候选照片，请调整筛选条件或重新选择照片。');
+    });
   });
 }
 

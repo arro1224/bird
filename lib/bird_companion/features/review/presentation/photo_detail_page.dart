@@ -589,33 +589,41 @@ class _RecognitionSummary extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Flexible(
+                  Expanded(
                     child: Text(
                       species.isEmpty
                           ? hasManual
                                 ? '已设置人工鸟种'
                                 : candidate?.name ?? '待确认鸟种'
                           : species,
-                      maxLines: 1,
+                      // 鸟种名是这一页最重要的信息，长名字给两行，不截成「It…」。
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppColors.brandDark, fontWeight: FontWeight.w900),
                     ),
                   ),
-                  if (!hasManual && candidate != null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: AppColors.brandLight, borderRadius: BorderRadius.circular(7)),
-                      child: const Text('AI 建议', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.brand)),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (summary.isRecommended) const Chip(label: Text('建议保留')),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 8),
                   const Icon(Icons.edit_outlined, color: AppColors.brand),
                 ],
               ),
+              if ((!hasManual && candidate != null) || summary.isRecommended) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (!hasManual && candidate != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: AppColors.brandLight, borderRadius: BorderRadius.circular(7)),
+                        child: const Text('AI 建议', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.brand)),
+                      ),
+                    if (summary.isRecommended) const Chip(label: Text('建议保留')),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -641,7 +649,14 @@ class _RecognitionSummary extends StatelessWidget {
               ),
               if (!hasManual && alternate != null) ...[
                 const SizedBox(height: 12),
-                _AlternateSpecies(name: alternate.name),
+                _AlternateSpecies(
+                  name: alternate.name,
+                  reason: _alternateReason(
+                    primary: candidate?.confidence,
+                    alternate: alternate.confidence,
+                    lowConfidence: summary.recognition?.isLowConfidence ?? false,
+                  ),
+                ),
               ],
               const SizedBox(height: 14),
               Row(
@@ -677,6 +692,20 @@ String _confidenceNote(double confidence) {
   return 'AI 也只是猜，最好你自己定';
 }
 
+/// 第二候选的说明必须来自真实概率差：87.3% 对 0.1% 不能说成「分得不太清」。
+String _alternateReason({
+  required double? primary,
+  required double? alternate,
+  required bool lowConfidence,
+}) {
+  final first = primary ?? 0;
+  final second = alternate ?? 0;
+  final gap = first - second;
+  if (second < 0.05 || gap >= 0.5) return '另一种可能，可能性很小';
+  if (lowConfidence || gap < 0.2) return '两种都像，最好你自己确认';
+  return '如果第一眼不像，也可能是它';
+}
+
 class _ConfidenceBadge extends StatelessWidget {
   const _ConfidenceBadge({required this.label, required this.confident});
 
@@ -702,9 +731,10 @@ class _ConfidenceBadge extends StatelessWidget {
 }
 
 class _AlternateSpecies extends StatelessWidget {
-  const _AlternateSpecies({required this.name});
+  const _AlternateSpecies({required this.name, required this.reason});
 
   final String name;
+  final String reason;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -723,7 +753,7 @@ class _AlternateSpecies extends StatelessWidget {
             children: [
               Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
               const SizedBox(height: 2),
-              const Text('也可能是它，AI 分得不太清', style: TextStyle(fontSize: 13, color: AppColors.inkFaint)),
+              Text(reason, style: const TextStyle(fontSize: 13, color: AppColors.inkFaint)),
             ],
           ),
         ),

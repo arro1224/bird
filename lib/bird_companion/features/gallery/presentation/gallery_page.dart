@@ -28,8 +28,8 @@ import 'package:aves/bird_companion/features/copy/domain/copy_entry_guard.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/gallery/domain/gallery_timing.dart';
 import 'package:aves/bird_companion/features/gallery/domain/batch_tag_change.dart';
+import 'package:aves/bird_companion/features/gallery/domain/gallery_copy_scope.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_repository.dart';
-import 'package:aves/bird_companion/features/gallery/domain/retained_copy_selection.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_version_batch_coordinator.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/gallery_cubit.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/selection_cubit.dart';
@@ -263,16 +263,14 @@ class _GalleryView extends StatelessWidget {
     final gallery = context.read<GalleryCubit>();
     final query = gallery.state.query;
     final device = dependencies.deviceSessionCubit.state.device;
-    if (query.keepState != 'keep') {
-      final filter = query.toCopyFilterV1();
-      return CopyConfirmationArgs(batchId, scope: filter == null ? null : 'filtered_assets', filter: filter, sourceDeviceId: device?.id);
-    }
     final signature = query.toJson().toString();
-    final selection = await createRetainedCopySelection(
+    // 与任务页复制入口共用同一份构造规则，避免两个入口给出不同集合（F07）。
+    return galleryCopyArgsForQuery(
       batchId: batchId,
       query: query,
       photos: dependencies.photoRepository,
       copies: dependencies.copyRepository,
+      deviceId: device?.id,
       isCurrent: () =>
           context.mounted &&
           dependencies.deviceSessionCubit.state.isConnected &&
@@ -280,7 +278,6 @@ class _GalleryView extends StatelessWidget {
           dependencies.deviceSessionCubit.state.device?.baseUri == device?.baseUri &&
           gallery.state.query.toJson().toString() == signature,
     );
-    return CopyConfirmationArgs(batchId, scope: 'selected_assets', selectionId: selection.selectionId, selectionPhotoCount: selection.assetCount, selectionDiscardedCount: 0, sourceDeviceId: device?.id);
   }
 
   Future<void> _openFilteredCopy(BuildContext context) => guardBirdNavigation<void>(context, () async {

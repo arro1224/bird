@@ -17,6 +17,8 @@ class JobReport {
     required this.failedCount,
     required this.skippedCount,
     this.copiedBytes,
+    this.totalBytes,
+    this.unprocessedCount,
     this.manifestId,
     this.startedAt,
     this.finishedAt,
@@ -29,6 +31,10 @@ class JobReport {
   final int failedCount;
   final int skippedCount;
   final int? copiedBytes;
+  /// 候选源文件总量；与 [copiedBytes] 分开显示，全跳过时不能暗示写入了这么多。
+  final int? totalBytes;
+  /// 取消等终止时尚未处理的数量，不是校验失败数。
+  final int? unprocessedCount;
   final String? manifestId;
   final DateTime? startedAt;
   final DateTime? finishedAt;
@@ -41,6 +47,8 @@ class JobReport {
     failedCount: _requiredNonNegativeInt(json, 'failed_count'),
     skippedCount: _requiredNonNegativeInt(json, 'skipped_count'),
     copiedBytes: _optionalNonNegativeInt(json, 'copied_bytes'),
+    totalBytes: _optionalNonNegativeInt(json, 'total_bytes'),
+    unprocessedCount: _optionalNonNegativeInt(json, 'unprocessed_files'),
     manifestId: _optionalString(json, 'manifest_id'),
     startedAt: _optionalDateTime(json, 'started_at'),
     finishedAt: _optionalDateTime(json, 'finished_at'),

@@ -69,6 +69,13 @@ class TaskHomePage extends StatelessWidget {
                     sliver: SliverList.list(
                       children: [
                         _header(),
+                        if (controller.error != null && controller.tasks.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _ReadStateNotice(
+                            lastConfirmedAt: controller.lastConfirmedAt,
+                            onRetry: controller.loading ? null : controller.refreshFromBox,
+                          ),
+                        ],
                         ?copyRecoveryBanner,
                         if (controller.hasDisconnectedTask) ...[
                           const SizedBox(height: 12),
@@ -179,7 +186,7 @@ class TaskHomePage extends StatelessWidget {
     TaskConnectionState.disconnected => '连接已断开，盒子上的任务可能仍在运行。',
     TaskConnectionState.reconnecting => '正在重新连接盒子，连上后会刷新进度。',
     TaskConnectionState.connected when controller.loading => '正在读取盒子上的任务。',
-    TaskConnectionState.connected when controller.error != null => '读取任务失败，可以重新连接后再看。',
+    TaskConnectionState.connected when controller.error != null => controller.tasks.isEmpty ? '读取任务失败，可以重新连接后再看。' : '上次确认时没有在运行的任务。',
     TaskConnectionState.connected => '现在没有在运行的任务。',
   };
 
@@ -192,7 +199,7 @@ class TaskHomePage extends StatelessWidget {
     if (task.id == controller.currentTaskOrNull?.id) onOpenCurrentTask?.call();
   }
 
-  /// 「N 张还没定」直接进那批照片，并按「未标记」过滤；没有入口参数时退回任务详情。
+  /// 「N 个文件还没定」直接进那批照片，并按「未标记」过滤；没有入口参数时退回任务详情。
   void _openPendingPhotos(TaskSummary task) {
     final openGallery = onOpenGallery;
     final batchId = task.sourceBatchId?.trim();
@@ -267,9 +274,9 @@ class TaskHomePage extends StatelessWidget {
           taskId: target.id,
           icon: Icons.photo_library_outlined,
           hot: true,
-          title: '$pendingReview 张还没定',
+          title: '$pendingReview 个文件还没定',
           subtitle: '定了才会复制',
-          actionLabel: '查看这 $pendingReview 张',
+          actionLabel: '查看这 $pendingReview 个文件',
           // 直接落到这批照片，并用「未标记」筛子，省掉用户在相册里自己找。
           onTap: () => _openPendingPhotos(target),
         ),
@@ -388,6 +395,55 @@ class _SectionHeader extends StatelessWidget {
         ),
       ],
     ],
+  );
+}
+
+/// 读取失败时明确「下面不是实时状态」，并保留重试入口；不清空已知任务。
+class _ReadStateNotice extends StatelessWidget {
+  const _ReadStateNotice({required this.lastConfirmedAt, this.onRetry});
+
+  final DateTime? lastConfirmedAt;
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('task-read-state-notice'),
+    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+    decoration: BoxDecoration(
+      color: AppColors.amberLight,
+      borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
+      border: Border.all(color: const Color(0x80C57A18), width: 1.5),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.cloud_off_rounded, color: Color(0xFF7E4E0C), size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '读取失败，下面是上次确认的状态',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Color(0xFF7E4E0C), height: 1.3),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                lastConfirmedAt == null
+                    ? '盒子上的任务可能已经变化，可以再读一次。'
+                    : '${_formatTime(lastConfirmedAt!)} 读取的，盒子上的任务可能已经变化。',
+                style: const TextStyle(fontSize: 13.5, color: TaskUi.secondaryInk, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton(
+          key: const Key('task-read-state-retry'),
+          onPressed: onRetry,
+          child: const Text('重新读取', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+        ),
+      ],
+    ),
   );
 }
 
@@ -671,7 +727,7 @@ class _StartTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 9),
                 Text(
-                  _actionLabel(capability.type),
+                  capability.label ?? _actionLabel(capability.type),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -682,7 +738,7 @@ class _StartTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  _tileHint(capability.type),
+                  capability.hint ?? _tileHint(capability.type),
                   key: Key('task-action-reason-${capability.type.name}'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -831,7 +887,10 @@ class _TaskHistorySectionState extends State<_TaskHistorySection> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final finished = controller.tasks.where((task) => task.state == TaskRunState.completed || task.state == TaskRunState.cancelled).toList(growable: false);
+    // 失败也要留在历史里：否则「只看有问题的」永远找不到真正失败的那一轮。
+    final finished = controller.tasks
+        .where((task) => task.state == TaskRunState.completed || task.state == TaskRunState.cancelled || task.state == TaskRunState.failed)
+        .toList(growable: false);
     final visible = _onlyProblems ? finished.where((task) => (task.failedCount ?? 0) > 0 || task.failureReason != null).toList(growable: false) : finished;
 
     return Column(
@@ -963,7 +1022,15 @@ class _HistoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final failed = task.failedCount ?? 0;
-    final hasProblem = failed > 0 || task.failureReason != null;
+    final hasProblem = failed > 0 || task.failureReason != null || task.state == TaskRunState.failed;
+    // 整轮失败但 failedCount 未知时不能说「有 0 张没成功」。
+    final statusLabel = failed > 0
+        ? '有 $failed 张没成功'
+        : task.state == TaskRunState.failed
+        ? '失败'
+        : task.state == TaskRunState.cancelled
+        ? '已取消'
+        : '完成';
     return InkWell(
       key: Key('task-record-${task.id}'),
       onTap: onTap,
@@ -997,7 +1064,7 @@ class _HistoryRow extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                hasProblem ? '有 $failed 张没成功' : (task.state == TaskRunState.cancelled ? '已取消' : '完成'),
+                statusLabel,
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: hasProblem ? FontWeight.w800 : FontWeight.w600,

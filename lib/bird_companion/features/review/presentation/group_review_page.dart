@@ -542,7 +542,7 @@ class _GroupContent extends StatelessWidget {
 }
 
 String _keepStateActionLabel(KeepState state) => switch (state) {
-  KeepState.pending => '先放着',
+  KeepState.pending => '稍后处理',
   KeepState.keep => '保留',
   KeepState.discard => '不用',
   KeepState.featured => '精选',
@@ -793,8 +793,8 @@ class _MarkActionBar extends StatelessWidget {
         onTap: enabled(onDiscard),
       ),
       _MarkButton(
-        label: '先放着',
-        hint: '以后再看',
+        label: '稍后处理',
+        hint: '留到以后',
         color: AppColors.inkMuted,
         filled: keepState == KeepState.pending,
         onTap: enabled(onPending),

@@ -12,6 +12,8 @@ import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query_plan.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_repository.dart';
 import 'package:aves/bird_companion/core/storage/local_cache.dart';
+// 视图缓存键已移到 core/storage；保留导出，旧调用点与测试不受影响。
+export 'package:aves/bird_companion/core/storage/local_cache.dart' show albumViewCacheKey;
 import 'package:aves/bird_companion/core/storage/pending_operation_store.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/features/review/data/review_checkpoint_store.dart';
@@ -30,15 +32,6 @@ PhotoQuery resolveInitialPhotoQuery({
     restored = PhotoQuery.fromJson({...restored.toJson(), 'keep_state': null, 'analysis_state': null, 'recognition_state': 'needs_review'});
   }
   return preferredSort == null ? restored : restored.copyWith(sort: preferredSort, clearCursor: true);
-}
-
-String albumViewCacheKey({
-  required String? deviceNamespace,
-  required String projectId,
-}) {
-  final normalized = deviceNamespace?.trim();
-  final namespace = normalized == null || normalized.isEmpty ? 'unbound' : normalized;
-  return 'album:view:$namespace:$projectId';
 }
 
 enum GalleryCountsStatus { unread, loading, fresh, stale }
@@ -559,7 +552,12 @@ class GalleryCubit extends Cubit<GalleryState> {
         ),
       );
       if (hadCachedCounts && p.cachedCounts == null) unawaited(refreshSummary(force: true));
-      await _cache?.write(albumViewCacheKey(deviceNamespace: device, projectId: batchId), {...q.toJson(), 'view_schema_version': 2});
+      await _cache?.write(albumViewCacheKey(deviceNamespace: device, projectId: batchId), {
+        ...q.toJson(),
+        'view_schema_version': 2,
+        // 任务页复制入口会复用这份视图；带上时间，避免几天前的筛选被当成这次的范围。
+        'view_saved_at': DateTime.now().toUtc().toIso8601String(),
+      });
       if (_isCurrent(generation, device) && device != null && device.isNotEmpty) {
         try {
           await _checkpointStore?.updateQuery(

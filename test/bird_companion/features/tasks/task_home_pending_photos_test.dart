@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('「N 张还没定」直接进这批照片，并带上未标记筛选', (tester) async {
+  testWidgets('「N 个文件还没定」直接进这批照片，并带上未标记筛选', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(420, 1600);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -45,7 +45,7 @@ void main() {
     expect(openedGallery?.restoreSavedView, isFalse, reason: '否则会被上次保存的视图覆盖');
   });
 
-  testWidgets('没有批次号时「N 张还没定」退回任务详情', (tester) async {
+  testWidgets('没有批次号时「N 个文件还没定」退回任务详情', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(420, 1600);
     addTearDown(tester.view.resetDevicePixelRatio);

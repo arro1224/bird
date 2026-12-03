@@ -121,6 +121,17 @@ abstract final class TaskHomeCapabilityResolver {
     final cardPresent = deviceStatus.card.inserted;
     final remoteCopyReady = remote == null || remote.copyReady;
     final remoteFullBackupSupported = remote == null || remote.supportedScopes.contains(CopyScope.mediaFullBackup);
+
+    // 同一批次已经有识别任务时，入口是「看」而不是「再配一遍」：运行中看进度，
+    // 完成看结果，失败/取消进入该任务真实支持的操作。
+    final latestAnalysis = hasProject ? _latestAnalysisForProject(jobs, projectId) : null;
+    final (analysisLabel, analysisHint) = switch (latestAnalysis?.state) {
+      BirdJobState.completed => ('看识别结果', '这一批已经识别过'),
+      BirdJobState.failed => ('看识别问题', '上次识别有没成功的'),
+      BirdJobState.cancelled => ('看识别记录', '上次识别已取消'),
+      BirdJobState.running || BirdJobState.idle || BirdJobState.queued || BirdJobState.paused => ('看识别进度', '盒子正在分析这一批'),
+      _ => (null, null),
+    };
     final copyReason = !hasProject
         ? '当前没有可用批次'
         : !hasPhotos
@@ -148,6 +159,8 @@ abstract final class TaskHomeCapabilityResolver {
         enabled: hasPhotos && !projectPipelineBusy,
         description: descriptions[TaskType.aiAnalysis]!,
         disabledReason: analysisReason,
+        label: analysisLabel,
+        hint: analysisHint,
       ),
       TaskHomeActionCapability(
         type: TaskType.copy,
@@ -168,6 +181,28 @@ abstract final class TaskHomeCapabilityResolver {
         disabledReason: hasPendingOperations ? null : '没有待同步的本地修改',
       ),
     ];
+  }
+
+  static BirdJobStatus? _latestAnalysisForProject(Iterable<BirdJobStatus> jobs, String projectId) {
+    BirdJobStatus? best;
+    var bestRank = 99;
+    for (final job in jobs) {
+      if (job.type != BirdJobType.analysis || !_belongsToProject(job, projectId)) continue;
+      final rank = switch (job.state) {
+        BirdJobState.running || BirdJobState.idle => 0,
+        BirdJobState.queued => 1,
+        BirdJobState.paused => 2,
+        BirdJobState.failed => 3,
+        BirdJobState.completed => 4,
+        BirdJobState.cancelled => 5,
+        BirdJobState.unknown => 6,
+      };
+      if (rank < bestRank) {
+        best = job;
+        bestRank = rank;
+      }
+    }
+    return best;
   }
 
   static bool _belongsToProject(BirdJobStatus job, String projectId) {

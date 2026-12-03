@@ -15,6 +15,7 @@ import 'package:aves/bird_companion/app/app_router.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
+import 'package:aves/bird_companion/features/gallery/domain/gallery_copy_scope.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_destination_resolver.dart';
 import 'package:aves/bird_companion/features/jobs/domain/job_page.dart';
@@ -285,6 +286,14 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           return;
         case TaskType.aiAnalysis:
           final dependencies = BirdCompanionScope.of(context);
+          // 这一批已经有识别任务时，入口是「看」：运行中看进度，完成看结果，
+          // 失败/取消进入该任务真实支持的操作。不要为纯查看再弹一次识别配置，
+          // 也不要因此重复创建一个识别任务。
+          final existing = _analysisForActiveBatch();
+          if (existing != null) {
+            await _openTask(existing.id);
+            return;
+          }
           final batchId = controller.activeBatchId;
           if (batchId == null || batchId.trim().isEmpty) throw StateError('当前没有可用批次');
           final choice = await chooseRecognitionMode(
@@ -310,7 +319,9 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           return;
         case TaskType.copy:
           if (_openingCopy) return;
-          final sourceDeviceId = BirdCompanionScope.of(context).deviceSessionCubit.state.device?.id;
+          final dependencies = BirdCompanionScope.of(context);
+          final device = dependencies.deviceSessionCubit.state.device;
+          final sourceDeviceId = device?.id;
           final batchId = controller.activeBatchId?.trim();
           if (batchId == null || batchId.isEmpty) {
             throw StateError('There is no active project to copy');
@@ -328,11 +339,37 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                 }
               }
               if (!mounted) return;
-              await Navigator.of(context).pushNamed<void>(
-                BirdRoutes.copyConfirmation,
-                arguments: CopyConfirmationArgs(batchId, scope: 'recognized_assets', enableSmartFollow: true, sourceDeviceId: sourceDeviceId),
-              );
+              // 与相册复制入口共享同一份筛选/选择快照；没有快照时明确问一次，
+              // 不能悄悄退回整批「已识别」（F07）。
+              final savedQuery = readSavedAlbumQuery(cache: dependencies.cache, deviceId: sourceDeviceId, batchId: batchId);
+              late final CopyConfirmationArgs args;
+              if (savedQuery == null) {
+                final copyRecognized = await _confirmCopyScope(batchId);
+                if (copyRecognized != true) {
+                  if (mounted) widget.onOpenGallery(GalleryArgs(batchId));
+                  return;
+                }
+                args = CopyConfirmationArgs(batchId, scope: 'recognized_assets', enableSmartFollow: true, sourceDeviceId: sourceDeviceId);
+              } else {
+                args = await galleryCopyArgsForQuery(
+                  batchId: batchId,
+                  query: savedQuery,
+                  photos: dependencies.photoRepository,
+                  copies: dependencies.copyRepository,
+                  deviceId: sourceDeviceId,
+                  enableSmartFollow: true,
+                  isCurrent: () =>
+                      mounted &&
+                      dependencies.deviceSessionCubit.state.isConnected &&
+                      dependencies.deviceSessionCubit.state.device?.id == sourceDeviceId &&
+                      controller.activeBatchId == batchId,
+                );
+              }
+              if (!mounted) return;
+              await Navigator.of(context).pushNamed<void>(BirdRoutes.copyConfirmation, arguments: args);
               await controller.refreshFromBox();
+              // 创建后立即去发现当前复制任务，不等 12 秒轮询（F05）。
+              _discoverCopies();
             } finally {
               _openingCopy = false;
             }
@@ -472,6 +509,36 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
         .whenComplete(configurationReady.dispose);
   }
 
+  /// 只有还在跑（或有暂停待续）的识别才显示「跟随识别」配置面板；
+  /// 已完成/已取消的批次再弹配置，正是 F09 报的重复入口。
+  bool _showsLiveRecognitionPanel(TaskSummary task) => switch (task.state) {
+    TaskRunState.running || TaskRunState.queued || TaskRunState.paused => true,
+    _ => false,
+  };
+
+  /// 当前批次最近的一轮识别任务；有它就不该再走「新建识别」配置。
+  TaskSummary? _analysisForActiveBatch() {
+    final controller = _controller;
+    if (controller == null) return null;
+    final batchId = controller.activeBatchId?.trim();
+    if (batchId == null || batchId.isEmpty) return null;
+    const priority = [
+      TaskRunState.running,
+      TaskRunState.queued,
+      TaskRunState.paused,
+      TaskRunState.failed,
+      TaskRunState.completed,
+      TaskRunState.cancelled,
+    ];
+    for (final state in priority) {
+      for (final task in controller.tasks) {
+        if (task.type != TaskType.aiAnalysis || task.state != state) continue;
+        if (task.sourceBatchId?.trim() == batchId) return task;
+      }
+    }
+    return null;
+  }
+
   Future<void> _openTask(String taskId) async {
     if (_openingTask) return;
     _openingTask = true;
@@ -548,7 +615,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           controller: controller,
           taskId: taskId,
           onReconnect: () => openReconnectConnection(context),
-          incrementalPanel: refreshedTask.type == TaskType.aiAnalysis
+          incrementalPanel: refreshedTask.type == TaskType.aiAnalysis && _showsLiveRecognitionPanel(refreshedTask)
               ? Column(
                   children: [
                     SmartFollowTaskTile(
@@ -695,6 +762,55 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     return total;
   }
 
+  /// 没有相册筛选快照时的复制范围选择：要么明确复制已识别，要么去相册选。
+  Future<bool?> _confirmCopyScope(String batchId) => showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    backgroundColor: AppColors.paper,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '这次复制哪些照片？',
+              key: Key('copy-scope-ask'),
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.forestDeep),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '相册里还没有筛选或选择记录。直接复制会按「已识别」把这一批都算进去。',
+              style: TextStyle(fontSize: 15, color: AppColors.mutedInk, height: 1.5),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton(
+                key: const Key('copy-scope-recognized'),
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+                child: const Text('复制已识别的照片'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton(
+                key: const Key('copy-scope-choose-album'),
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                child: const Text('去相册选范围'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   /// 复制前的闸门：未确认的照片不默认流进复制。
   Future<bool?> _confirmPendingReview(String batchId, int pending) => showModalBottomSheet<bool>(
     context: context,
@@ -713,7 +829,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '其中 $pending 张还没定',
+                    '其中 $pending 个文件还没定',
                     key: const Key('copy-pending-review-gate'),
                     style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.forestDeep),
                   ),
@@ -732,7 +848,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               child: FilledButton(
                 key: const Key('copy-pending-review-proceed'),
                 onPressed: () => Navigator.of(sheetContext).pop(true),
-                child: Text('全部 $pending 张一起复制'),
+                child: Text('全部 $pending 个文件一起复制'),
               ),
             ),
             const SizedBox(height: 10),

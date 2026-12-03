@@ -60,6 +60,12 @@ Future<(B4Dependencies, CopyConfigCubit, GlobalKey<NavigatorState>, B4RouteObser
     callback();
   }
   await tester.pumpAndSettle();
+  if (entry == '任务') {
+    // 没有相册筛选快照时，任务页先明确问一次复制范围（F07），不再静默整批。
+    expect(find.byKey(const Key('copy-scope-ask')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('copy-scope-recognized')));
+    await tester.pumpAndSettle();
+  }
   expect(find.byType(CopyConfirmationPage), findsOneWidget);
   expect(observer.count(BirdRoutes.copyConfirmation), 1);
   final target = find.byKey(const Key('storage-device-target-目标设备'));

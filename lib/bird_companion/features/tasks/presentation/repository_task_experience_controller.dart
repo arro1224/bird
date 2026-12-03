@@ -201,6 +201,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     await refreshFromBox(includeScan: true);
   }
 
+  @override
   Future<void> refreshFromBox({bool includeScan = false}) async {
     if (_disposed || !_deviceSessionCubit.state.isConnected) return;
     if (_refreshing) {
@@ -277,6 +278,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
       await _createAnalysisForCompletedImports();
       if (_disposed || !_isCurrentDevice(requestedDeviceId)) return;
       _authorityReady = true;
+      lastConfirmedAt = DateTime.now();
       _recomputeExecutableTaskTypes();
     } catch (caught) {
       if (!_disposed && _isCurrentDevice(requestedDeviceId)) {

@@ -620,11 +620,15 @@ class CopyJobItemPage {
 
 /// 任务列表分页。
 class CopyJobPage {
-  const CopyJobPage({required this.items, required this.hasMore, this.nextCursor});
+  const CopyJobPage({required this.items, required this.hasMore, this.nextCursor, this.activeFilterSupported = true});
 
   final List<CopyJobListItem> items;
   final bool hasMore;
   final String? nextCursor;
+
+  /// 旧版盒子没有 `copy-jobs?state=active`，只能读最近一页；调用方要明确提示，
+  /// 不能把「没找到」当成「没有在跑的任务」。
+  final bool activeFilterSupported;
 
   factory CopyJobPage.fromJson(Map<String, dynamic> json) {
     final page = _PageFields.fromJson(json);

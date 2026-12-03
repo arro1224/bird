@@ -20,6 +20,8 @@ void main() {
       expect(report.failedCount, 2);
       expect(report.skippedCount, 1);
       expect(report.copiedBytes, 1536);
+      expect(report.totalBytes, 1992294400);
+      expect(report.unprocessedCount, 3);
       expect(report.manifestId, 'manifest-b4');
       expect(report.startedAt, DateTime.utc(2026, 8, 10, 1));
       expect(report.finishedAt, DateTime.utc(2026, 8, 10, 1, 2, 3));
@@ -140,6 +142,34 @@ void main() {
     expect(find.textContaining('目标盘写入失败'), findsOneWidget);
     expect(find.text('失败明细加载失败，请重试。'), findsNothing);
   });
+
+  testWidgets('全部跳过时说没有新增文件，候选大小与实际写入分开', (tester) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final report = JobReport.fromJson({
+      ..._reportJson(),
+      'result': 'success',
+      'total_count': 38,
+      'success_count': 0,
+      'failed_count': 0,
+      'skipped_count': 38,
+      'copied_bytes': 0,
+      'total_bytes': 2136653824,
+    });
+
+    await tester.pumpWidget(MaterialApp(home: ProductionTaskResultPage(report: report)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('候选源大小'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsOneWidget);
+    expect(find.text('0 张 · 0 B'), findsOneWidget);
+    expect(find.byKey(const Key('production-task-skipped-note')), findsOneWidget);
+    expect(find.textContaining('这次没有新增文件'), findsOneWidget);
+    expect(find.textContaining('待人工确认'), findsNothing);
+  });
 }
 
 Map<String, dynamic> _reportJson() => <String, dynamic>{
@@ -150,6 +180,8 @@ Map<String, dynamic> _reportJson() => <String, dynamic>{
   'failed_count': 2,
   'skipped_count': 1,
   'copied_bytes': 1536,
+  'total_bytes': 1992294400,
+  'unprocessed_files': 3,
   'manifest_id': 'manifest-b4',
   'started_at': '2026-08-10T01:00:00Z',
   'finished_at': '2026-08-10T01:02:03Z',

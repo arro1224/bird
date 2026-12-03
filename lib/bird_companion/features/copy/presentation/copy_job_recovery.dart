@@ -32,6 +32,11 @@ class CopyJobRecovery extends ChangeNotifier {
   final _reads = <(String, String, int), Future<CopyJobDetail>>{};
   final _latestHistoryIds = <String, String>{};
   final _followChildren = <(String, String)>{};
+  bool _activeFilterUnsupported = false;
+  String? _activeFilterDevice;
+
+  /// 旧版盒子没有活动筛选，自动发现只能覆盖最近一页。
+  bool get activeFilterUnsupported => _activeFilterUnsupported;
   String? latestHistoryId(String device) => _latestHistoryIds[device];
   bool isFollowChild(String device, String job) => _followChildren.contains((device, job));
 
@@ -90,6 +95,10 @@ class CopyJobRecovery extends ChangeNotifier {
   }
 
   Future<void> _recover(String device) async {
+    if (_activeFilterDevice != device) {
+      _activeFilterDevice = device;
+      _activeFilterUnsupported = false;
+    }
     final listGeneration = _generation;
     final activeQueries = repository;
     if (activeQueries is ActiveCopyJobQuery) await _discoverActive(activeQueries as ActiveCopyJobQuery, device, listGeneration);
@@ -154,6 +163,10 @@ class CopyJobRecovery extends ChangeNotifier {
       do {
         final page = await queries.listActiveJobs(cursor: cursor);
         if (!canRead(device) || generation != _generation) return;
+        if (!page.activeFilterSupported && !_activeFilterUnsupported) {
+          _activeFilterUnsupported = true;
+          notifyListeners();
+        }
         for (final item in page.items) {
           if (item.isFollowChild || item.state.isTerminal) continue;
           final detail = await readJob(device, item.copyJobId);

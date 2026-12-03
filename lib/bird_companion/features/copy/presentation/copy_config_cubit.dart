@@ -2,6 +2,7 @@ import 'package:aves/bird_companion/features/copy/data/copy_request_diagnostics.
 import 'dart:async';
 
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
+import 'package:aves/bird_companion/core/network/api_endpoints.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_repository.dart';
@@ -661,9 +662,9 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
       if (!_sameEnvironment(environment) || !_appActive || lifecycle != _lifecycleGeneration) return;
       if (!capabilities.copyReady || capabilities.revision != '1.0-rc3') throw StateError('盒子复制能力尚未就绪。');
       final results = await Future.wait<Object>([
-        _readConfiguration('/api/v1/storage/devices', _repository.devices),
-        _readConfiguration('/api/v1/storage/source', () => _repository.source(batchId: batchId)),
-        if (scope != CopyScope.mediaFullBackup) _readConfiguration('/api/v1/copy-preferences', _repository.preferences),
+        _readConfiguration(ApiEndpoints.storageDevices, _repository.devices),
+        _readConfiguration(ApiEndpoints.storageSource, () => _repository.source(batchId: batchId)),
+        if (scope != CopyScope.mediaFullBackup) _readConfiguration(ApiEndpoints.copyPreferences, _repository.preferences),
         _repository.scopeOptions(batchId: batchId, selectionId: selectionId, filter: filter),
       ], eagerError: true);
       if (!_sameEnvironment(environment) || !_appActive || lifecycle != _lifecycleGeneration) return;
@@ -756,9 +757,9 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
       final configuration = _configuration;
       final readPreferences = !state.fullBackup;
       final results = await Future.wait<Object>([
-        _readConfiguration('/api/v1/storage/devices', _repository.devices),
-        _readConfiguration('/api/v1/storage/source', () => _repository.source(batchId: state.batchId)),
-        if (readPreferences) _readConfiguration('/api/v1/copy-preferences', _repository.preferences),
+        _readConfiguration(ApiEndpoints.storageDevices, _repository.devices),
+        _readConfiguration(ApiEndpoints.storageSource, () => _repository.source(batchId: state.batchId)),
+        if (readPreferences) _readConfiguration(ApiEndpoints.copyPreferences, _repository.preferences),
       ], eagerError: true);
       if (!_sameEnvironment(environment) || !_appActive || readGeneration != _deviceReadGeneration) return false;
       _refreshFailures = 0;
@@ -1037,7 +1038,7 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     emit(state.copyWith(savingPreferences: true));
     try {
       if (checkLatest) {
-        final latest = await _readConfiguration('/api/v1/copy-preferences', _repository.preferences).timeout(const Duration(seconds: 5));
+        final latest = await _readConfiguration(ApiEndpoints.copyPreferences, _repository.preferences).timeout(const Duration(seconds: 5));
         if (!current()) return;
         if (latest.pairPolicy == value) {
           _persistedPairPolicy = value;

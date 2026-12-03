@@ -54,8 +54,11 @@ class ProductionTaskResultPage extends StatelessWidget {
           TaskSurface(
             child: Column(
               children: [
-                _metric('复制照片', '${report.successCount} 张'),
-                _metric('数据大小', _bytes(report.copiedBytes)),
+                _metric('候选文件', '${report.totalCount} 张'),
+                _metric('实际写入', '${report.successCount} 张 · ${_bytes(report.copiedBytes)}'),
+                if (report.totalBytes != null) _metric('候选源大小', _bytes(report.totalBytes)),
+                if (report.skippedCount > 0) _metric('按策略跳过', '${report.skippedCount} 个'),
+                if ((report.unprocessedCount ?? 0) > 0) _metric('取消时还没处理', '${report.unprocessedCount} 个'),
                 _metric('XMP 文件', '盒子未提供权威数量'),
                 _metric('耗时', _duration(report), divider: false),
               ],
@@ -71,7 +74,10 @@ class ProductionTaskResultPage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                '有 ${report.skippedCount} 个文件待人工确认，请在报告中查看详情。',
+                report.successCount == 0
+                    ? '有 ${report.skippedCount} 个文件按策略跳过，这次没有新增文件。'
+                    : '有 ${report.skippedCount} 个文件按策略跳过，没有写入；已写入 ${report.successCount} 个。',
+                key: const Key('production-task-skipped-note'),
                 style: const TextStyle(color: AppColors.ink),
               ),
             ),
@@ -190,7 +196,9 @@ class _ProductionTaskReportSheetState extends State<ProductionTaskReportSheet> {
                 _sheetRow('成功', '${widget.report.successCount}'),
                 _sheetRow('失败', '${widget.report.failedCount}'),
                 _sheetRow('跳过', '${widget.report.skippedCount}'),
-                _sheetRow('复制容量', _bytes(widget.report.copiedBytes)),
+                if (widget.report.totalBytes != null) _sheetRow('候选源大小', _bytes(widget.report.totalBytes)),
+                _sheetRow('实际写入容量', _bytes(widget.report.copiedBytes)),
+                if ((widget.report.unprocessedCount ?? 0) > 0) _sheetRow('取消时未处理', '${widget.report.unprocessedCount}'),
                 _sheetRow('耗时', _duration(widget.report)),
                 _sheetRow(
                   '清单 ID',
