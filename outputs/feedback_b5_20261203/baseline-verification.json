@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "before_matches_b3_final": true,
+  "head_unchanged": true,
+  "source_changes_match_b5_scope": true,
+  "changed_sources": [
+    "lib/bird_companion/app/app_dependencies.dart",
+    "lib/bird_companion/core/data/project_files_event_bridge.dart",
+    "lib/bird_companion/features/gallery/data/photo_api.dart",
+    "lib/bird_companion/features/gallery/data/photo_local_query_executor.dart",
+    "lib/bird_companion/features/gallery/data/photo_repository_impl.dart",
+    "lib/bird_companion/features/gallery/domain/photo_repository.dart",
+    "lib/bird_companion/features/gallery/presentation/gallery_cubit.dart",
+    "lib/bird_companion/features/gallery/presentation/gallery_page.dart"
+  ],
+  "native_unchanged": true,
+  "release_tools_unchanged": true,
+  "pubspec_and_lock_unchanged": true,
+  "lock_only_mirror_host_changes": true,
+  "old_apk_unchanged": true,
+  "apk_reference_snapshot": "../feedback_b3_20261203/baseline-verified-final.json",
+  "before_source_fingerprint": "5d9b72d1ac4e4205f9a59fe04abcd90666c33d64ee6785a8b70dc19e95adf174",
+  "final_source_fingerprint": "c396045119ee522ce85b1fb11263f041d1192fa437e39eb1a6e406dd24b2c2cf",
+  "source_count": 461,
+  "git_commit_created": false,
+  "apk_built": false,
+  "board_deployed": false,
+  "verified_snapshot": "baseline-verified-final.json",
+  "source_unchanged_during_checks": true
+}

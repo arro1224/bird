@@ -59,7 +59,7 @@ class JobCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 LinearProgressIndicator(value: progress, minHeight: 8, borderRadius: BorderRadius.circular(8), backgroundColor: AppColors.mist),
               ],
-              if (pendingCancellation) const Text('取消待确认，请核对原任务状态', style: TextStyle(color: AppColors.amber)),
+              if (pendingCancellation) Text(job.roundCancellationState?.description ?? '取消待确认，请核对原任务状态', style: const TextStyle(color: AppColors.amber)),
               Text('${stale ? '上次进度快照 · ' : ''}${job.updatedAt == null ? '盒子未提供更新时间' : '更新于 ${job.updatedAt!.toLocal().toIso8601String().split('.').first.replaceFirst('T', ' ')}'}', style: const TextStyle(color: AppColors.inkMuted)),
               if (job.currentFile?.isNotEmpty == true) ...[
                 const SizedBox(height: 11),
@@ -86,7 +86,7 @@ class JobCard extends StatelessWidget {
                     if (job.canRetry) FilledButton(onPressed: () => onControl?.call('retry'), child: const Text('重试')),
                     if (job.canRestore) OutlinedButton(onPressed: () => onControl?.call('resume'), child: const Text('继续处理')),
                     if (job.canCancelInCurrentPhase || pendingCancellation) TextButton(onPressed: () => onControl?.call('cancel'), child: Text(pendingCancellation ? '核对取消结果' : '取消')),
-                    if (job.canDelete) TextButton.icon(onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 18), label: const Text('删除')),
+                    if (job.canDelete && !pendingCancellation) TextButton.icon(onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 18), label: const Text('删除')),
                   ],
                 ),
               ],
@@ -133,12 +133,12 @@ class _StatePill extends StatelessWidget {
     decoration: BoxDecoration(color: _accent(job).withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
     child: Text(
       pendingCancellation
-          ? (job.roundStopping ? '正在停止' : '取消待确认')
+          ? (job.roundCancellationState?.label ?? (job.roundStopping ? '正在停止' : '取消待确认'))
           : waitingImport
           ? '等待导入完成'
           : job.isFinishing
           ? '正在收尾'
-          : job.state.label,
+          : job.roundCancellationState?.label ?? job.state.label,
       style: TextStyle(color: _accent(job), fontWeight: FontWeight.w800, fontSize: 12),
     ),
   );

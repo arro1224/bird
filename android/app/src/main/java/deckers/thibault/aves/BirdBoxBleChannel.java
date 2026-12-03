@@ -22,6 +22,7 @@ import android.content.Context;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageInfo;
 import android.location.LocationManager;
@@ -36,6 +37,8 @@ import android.util.SparseArray;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
+import androidx.core.content.IntentCompat;
+import androidx.core.content.IntentSanitizer;
 
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -48,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import io.flutter.plugin.common.BinaryMessenger;
@@ -64,13 +68,22 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     private static final String DIAGNOSTIC_CHANNEL = "bird_companion/birdbox_ble/diagnostics";
     // Optional Android bond broadcast diagnostic. This value is not a GATT status.
     private static final String EXTRA_BOND_FAILURE_REASON = "android.bluetooth.device.extra.REASON";
+    // Decode only public bond facts. Routing, URI grants, nested intents and
+    // pairing secrets are not needed; any supplied component becomes inert.
+    private static final IntentSanitizer BOND_BROADCAST_SANITIZER = new IntentSanitizer.Builder()
+            .allowComponent(new ComponentName("android", "java.lang.Void"))
+            .allowAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            .allowAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
+            .allowExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
+            .allowExtra(BluetoothDevice.EXTRA_BOND_STATE, Integer.class)
+            .allowExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, Integer.class)
+            .allowExtra(EXTRA_BOND_FAILURE_REASON, Integer.class)
+            .build();
     private static final int PERMISSION_REQUEST_CODE = 6204;
     // ATT error 0x0c is not exposed as a BluetoothGatt constant on all SDKs.
     static final int GATT_INSUFFICIENT_ENCRYPTION_KEY_SIZE = 0x0c;
     // ATT error 0x08 may be surfaced as a raw authorization failure by vendor stacks.
     static final int GATT_INSUFFICIENT_AUTHORIZATION = 0x08;
-    private static final long CONDITIONAL_BOND_FALLBACK_DELAY_MS =
-            BirdBoxConditionalBondFallbackPolicy.GRACE_PERIOD_MS;
     private static final long SECURITY_WRITE_CALLBACK_GUARD_MS = 2000L;
     private static final long SECURITY_DISCONNECT_GUARD_MS = 3000L;
     private static final long SECURITY_DISCONNECT_SETTLE_MS = 1000L;
@@ -172,6 +185,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     @Nullable private String activeScanSessionId;
     @Nullable private volatile String activeTraceId;
     @Nullable private BroadcastReceiver bondStateReceiver;
+    @Nullable private BroadcastReceiver publicBondObserver;
     @Nullable private String activeSecurityRequestId;
     @Nullable private String activeSecurityCommandType;
     @Nullable private String connectedDeviceAddressHash;
@@ -179,7 +193,6 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     @Nullable private Boolean pendingNotificationEnabled;
     @NonNull private volatile String installedApkSha256 = BuildConfig.APK_SHA256;
     @NonNull private String bondInitiationSource = "none";
-    private boolean securityBondingObserved;
     private boolean systemPairingInteraction;
     private boolean gattRebuilt;
     private boolean pairingMetadataResult;
@@ -204,10 +217,14 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     private final BirdBoxPairingCoordinator pairingCoordinator = new BirdBoxPairingCoordinator(
             securityWriteStateMachine, new BirdBoxPairingCoordinator.Platform() {
         @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-        public int bondState() { return connectedDevice == null ? BluetoothDevice.ERROR : platform.bondState(connectedDevice); }
+        public int bondState() {
+            final BluetoothDevice device = connectedDevice;
+            return device == null ? BluetoothDevice.ERROR : platform.bondState(device);
+        }
         public boolean gattUsable() {
             return gatt != null && linkReady
-                    && enabledNotifications.containsAll(Arrays.asList(NETWORK_STATUS_UUID, SCAN_RESULTS_UUID));
+                    && enabledNotifications.contains(NETWORK_STATUS_UUID)
+                    && enabledNotifications.contains(SCAN_RESULTS_UUID);
         }
         public void restoreNotificationsAfterBond() {
             // The bonded GATT is alive; refresh notifications so the encrypted gate sees
@@ -222,14 +239,20 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             cancelPreparationTimeout();
             emitDiagnostic("security_old_timers_cancelled", "preparePairing", -1, null, "complete");
         }
-        public void registerReceiver(long owner) { registerBondStateReceiver(connectedDevice); }
+        public void registerReceiver(long owner) {
+            final BluetoothDevice device = connectedDevice;
+            if (device == null) throw new IllegalStateException("No connected Bluetooth device");
+            registerBondStateReceiver(device);
+        }
         public boolean createBond() {
+            final BluetoothDevice device = connectedDevice;
+            if (device == null) throw new IllegalStateException("No connected Bluetooth device");
             securityWriteAttemptContext.recordCreateBondInvoked(bondStateName());
             systemBondAttempted = true;
             bondInitiationSource = "user_start_pairing";
             emitDiagnostic("create_bond_invoked", "preparePairing", -1, null, "invoked");
             try {
-                boolean value = platform.createBond(connectedDevice);
+                boolean value = platform.createBond(device);
                 securityWriteAttemptContext.recordCreateBondResult(value, bondStateName());
                 return value;
             } catch (SecurityException error) {
@@ -357,7 +380,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     returnError(result, call.method, "invalid_request", "Disconnect must name the active pairing owner.");
                     break;
                 }
-                if (call.argument("requestId") != null && !requireSecurityRequest(call, result)) break;
+                if (call.argument("requestId") != null && securityRequestRejected(call, result)) break;
                 disconnectRequested = true;
                 failPendingIfActive(
                         "gatt_operation_failed",
@@ -410,7 +433,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                 prepareControlledReconnect(call, result);
                 break;
             case "cancelPairing":
-                if (!requireSecurityRequest(call, result)) break;
+                if (securityRequestRejected(call, result)) break;
                 closeGatt(true, "user_cancelled", BluetoothGatt.GATT_SUCCESS);
                 result.success(null);
                 break;
@@ -434,7 +457,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                 failSecurityWrite(call, result);
                 break;
             case "dispose":
-                if (activeSecurityRequestId != null && !requireSecurityRequest(call, result)) break;
+                if (activeSecurityRequestId != null && securityRequestRejected(call, result)) break;
                 dispose();
                 result.success(null);
                 break;
@@ -486,7 +509,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             if (requiresLocationPermission()) {
                 addIfMissing(permissions, Manifest.permission.ACCESS_FINE_LOCATION);
             }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             addIfMissing(permissions, Manifest.permission.ACCESS_FINE_LOCATION);
         }
         return permissions;
@@ -501,14 +524,10 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final Map<String, Object> environment = new LinkedHashMap<>();
         environment.put("permissionGranted", missingPermissions().isEmpty());
         environment.put("adapterState", adapter == null ? "unavailable" : adapter.isEnabled() ? "enabled" : "disabled");
-        environment.put("scanPermission", permissionState(
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                Manifest.permission.BLUETOOTH_SCAN
-        ));
-        environment.put("connectPermission", permissionState(
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                Manifest.permission.BLUETOOTH_CONNECT
-        ));
+        environment.put("scanPermission", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? permissionState(true, Manifest.permission.BLUETOOTH_SCAN) : "not_required");
+        environment.put("connectPermission", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? permissionState(true, Manifest.permission.BLUETOOTH_CONNECT) : "not_required");
         environment.put("locationPermission", permissionState(
                 requiresLocationPermission(),
                 Manifest.permission.ACCESS_FINE_LOCATION
@@ -566,8 +585,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     private void addLocationFacts(Map<String, Object> value) {
         value.put("locationService", locationServiceState());
-        boolean granted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && applicationContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean granted = applicationContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         value.put("locationPermission", granted ? "granted" : requiresLocationPermission() ? "denied" : "not_requested");
         value.put("locationRequiredByApp", false);
         value.put("locationPermissionRequiredByPlatform", requiresLocationPermission());
@@ -576,12 +594,13 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                 : locationCompatibilityObserved ? "zero_raw_fallback" : "none");
     }
 
+    // The selected flavor is constant in the IDE; birdScanB deliberately selects full_scan.
+    @SuppressWarnings("ConstantValue")
     private boolean usesFullScanPermissionPolicy() {
         return FULL_SCAN_PERMISSION_POLICY.equals(BuildConfig.BLE_SCAN_PERMISSION_POLICY);
     }
 
     private boolean requiresLocationPermission() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
         return Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
                 && usesFullScanPermissionPolicy();
@@ -591,7 +610,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         return requiresLocationPermission();
     }
 
-    private boolean requireBluetooth(@NonNull String platformMethod, MethodChannel.Result result) {
+    private boolean bluetoothUnavailable(@NonNull String platformMethod, MethodChannel.Result result) {
         if (adapter == null || !adapter.isEnabled()) {
             returnError(
                     result,
@@ -599,7 +618,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "bluetooth_unavailable",
                     "Bluetooth is unavailable or disabled."
             );
-            return false;
+            return true;
         }
         if (!missingPermissions().isEmpty()) {
             returnError(
@@ -608,7 +627,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "bluetooth_permission_denied",
                     "Required Bluetooth permission is missing."
             );
-            return false;
+            return true;
         }
         if ("startScan".equals(platformMethod) && "disabled".equals(locationServiceState())
                 && (requiresLocationService() || knownLocationCompatibility())) {
@@ -620,13 +639,13 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "Location services are needed for nearby BLE scan compatibility. The App does not read or upload your location.",
                     scanEnvironment()
             );
-            return false;
+            return true;
         }
-        return true;
+        return false;
     }
 
     private void startScan(MethodCall call, MethodChannel.Result result) {
-        if (!requireBluetooth("startScan", result)) return;
+        if (bluetoothUnavailable("startScan", result)) return;
         if (scanning) {
             final Map<String, Object> details = new LinkedHashMap<>();
             details.put(
@@ -724,24 +743,23 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final ScanSettings settings;
         final List<ScanFilter> filters;
         switch (strategy.strategy) {
-            case NULL_FILTER_LOW_LATENCY:
+            case NULL_FILTER_LOW_LATENCY -> {
                 filters = null;
                 settings = new ScanSettings.Builder()
                         .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                         .build();
-                break;
-            case EMPTY_FILTER_LIST_LOW_LATENCY:
+            }
+            case EMPTY_FILTER_LIST_LOW_LATENCY -> {
                 filters = new ArrayList<>();
                 settings = new ScanSettings.Builder()
                         .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                         .build();
-                break;
-            case EMPTY_FILTER_LIST_DEFAULT_SETTINGS:
+            }
+            case EMPTY_FILTER_LIST_DEFAULT_SETTINGS -> {
                 filters = new ArrayList<>();
                 settings = new ScanSettings.Builder().build();
-                break;
-            default:
-                throw new IllegalStateException("Unknown BLE scan strategy");
+            }
+            default -> throw new IllegalStateException("Unknown BLE scan strategy");
         }
         final ScanCallback callback = scanCallback(strategy.generation);
         activeScanCallback = callback;
@@ -801,8 +819,6 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         stopActiveScanCallback();
         try {
             startActiveScanStrategy(decision.next, decision.reason);
-        } catch (SecurityException error) {
-            handleScanFailure(decision.next.generation, ScanCallback.SCAN_FAILED_INTERNAL_ERROR);
         } catch (RuntimeException error) {
             handleScanFailure(decision.next.generation, ScanCallback.SCAN_FAILED_INTERNAL_ERROR);
         }
@@ -924,7 +940,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         Integer companyIdentifier = null;
         byte[] manufacturerPayload = null;
         if (manufacturerData != null && manufacturerData.size() > 0) {
-            final int index = manufacturerData.indexOfKey(0xFFFF) >= 0 ? manufacturerData.indexOfKey(0xFFFF) : 0;
+            final int index = Math.max(manufacturerData.indexOfKey(0xFFFF), 0);
             companyIdentifier = manufacturerData.keyAt(index);
             manufacturerPayload = manufacturerData.valueAt(index);
         }
@@ -1111,7 +1127,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     private void connect(MethodCall call, MethodChannel.Result result) {
         final String traceId = call.argument("traceId");
         if (traceId != null && !traceId.isEmpty()) activeTraceId = traceId;
-        if (!requireBluetooth("connect", result)) return;
+        if (bluetoothUnavailable("connect", result)) return;
         if (pendingPreConnectResult != null || pendingControlledReleaseResult != null
                 || (parkedResetGatt != null && !parkedResetDisconnected)) {
             returnError(result, "connect", "gatt_busy",
@@ -1186,7 +1202,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final long settleRemaining = securityReconnectNotBefore - android.os.SystemClock.elapsedRealtime();
         if (settleRemaining > 0) {
             mainHandler.postDelayed(() -> {
-                if (disposed || call == null || result == null) return;
+                if (disposed) return;
                 if (pendingOperationResult != null || gatt != null) {
                     returnError(result, "connect", "gatt_busy", "Another GATT operation is active.");
                     return;
@@ -1246,13 +1262,15 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void emitReleaseDiagnostic(boolean preConnect, boolean confirmed, int status) {
-        final Map<String, Object> facts = new LinkedHashMap<>(lastGattRelease);
+        final Map<String, Object> release = lastGattRelease;
+        if (release == null) return;
+        final Map<String, Object> facts = new LinkedHashMap<>(release);
         if (preConnect && confirmed) facts.put("resultCode", "stale_gatt_disconnected");
         emitDiagnostic(preConnect
                         ? confirmed ? "pre_connect_reset_disconnect_confirmed" : "pre_connect_reset_disconnect_timeout"
                         : confirmed ? "controlled_release_disconnect_confirmed" : "controlled_release_disconnect_timeout",
                 "disconnect", status, null,
-                preConnect && confirmed ? "stale_gatt_disconnected" : (String) lastGattRelease.get("resultCode"),
+                preConnect && confirmed ? "stale_gatt_disconnected" : (String) release.get("resultCode"),
                 confirmed ? null : "gatt_release_unconfirmed", null, facts);
     }
 
@@ -1310,12 +1328,12 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         currentMtu = 23;
         connectionGeneration++;
         emitDiagnostic("connect_requested", "connect", -1, null, null);
-        if (!beginOperation("connect", result)) return;
+        if (beginOperationRejected("connect", result)) return;
         securityWriteStateMachine.reset();
         conditionalBondFallbackPolicy.reset();
         activeSecurityRequestId = null;
         activeSecurityCommandType = null;
-        securityBondingObserved = false;
+
         final String deviceId = call.argument("deviceId");
         if (deviceId == null || deviceId.isEmpty()) {
             failPending("invalid_request", "A platform device handle is required.");
@@ -1327,10 +1345,12 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             linkReady = false;
             securityFailureObserved = false;
             securityGattStatusObserved = false;
-            connectedDevice = adapter.getRemoteDevice(deviceId);
-            connectedDeviceAddressHash = saltedAddressHash(connectedDevice.getAddress(), activeTraceId);
-            previousBondState = bondStateName(platform.bondState(connectedDevice));
-            gatt = platform.connect(applicationContext, connectedDevice, gattCallback);
+            final BluetoothDevice device = adapter.getRemoteDevice(deviceId);
+            connectedDevice = device;
+            observePublicBond(device);
+            connectedDeviceAddressHash = saltedAddressHash(device.getAddress(), activeTraceId);
+            previousBondState = bondStateName(platform.bondState(device));
+            gatt = platform.connect(applicationContext, device, gattCallback);
             if (gatt == null) {
                 failPending("gatt_operation_failed", "GATT connection could not start.");
             } else {
@@ -1348,7 +1368,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     private void requestMtu(MethodCall call, MethodChannel.Result result) {
         final BluetoothGatt current = requireGatt("requestMtu", result);
-        if (current == null || !beginOperation("requestMtu", result)) return;
+        if (current == null || beginOperationRejected("requestMtu", result)) return;
         final Integer requested = call.argument("mtu");
         final int mtu = requested == null ? 517 : Math.max(23, Math.min(517, requested));
         try {
@@ -1360,7 +1380,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     private void readCharacteristic(MethodCall call, MethodChannel.Result result) {
         final BluetoothGatt current = requireGatt("readCharacteristic", result);
-        if (current == null || !beginOperation("read", result)) return;
+        if (current == null || beginOperationRejected("read", result)) return;
         final BluetoothGattCharacteristic characteristic = characteristic(call.argument("characteristicUuid"));
         pendingCharacteristicUuid = characteristic == null ? null : characteristic.getUuid();
         if (characteristic == null) {
@@ -1376,7 +1396,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     private void setNotify(MethodCall call, MethodChannel.Result result) {
         final BluetoothGatt current = requireGatt("setNotify", result);
-        if (current == null || !beginOperation("descriptor", result)) return;
+        if (current == null || beginOperationRejected("descriptor", result)) return;
         final BluetoothGattCharacteristic characteristic = characteristic(call.argument("characteristicUuid"));
         final Boolean enabledValue = call.argument("enabled");
         final boolean enabled = Boolean.TRUE.equals(enabledValue);
@@ -1435,11 +1455,12 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             return;
         }
         try {
-            if (sensitive && platform.bondState(connectedDevice) != BluetoothDevice.BOND_BONDED) {
+            final BluetoothDevice device = connectedDevice;
+            if (sensitive && (device == null || platform.bondState(device) != BluetoothDevice.BOND_BONDED)) {
                 returnError(result, call.method, "bond_lost", "System Bluetooth binding was lost.");
                 return;
             }
-            if (!beginOperation("write", result)) return;
+            if (beginOperationRejected("write", result)) return;
             pendingCharacteristicUuid = characteristic.getUuid();
             if (sensitive) {
                 securityWriteStateMachine.beginProtectedWrite(gattGeneration);
@@ -1477,7 +1498,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     /** Contract A8: real BluetoothAdapter bond state; Dart caches must never stand in. */
     private void getNativeBondState(MethodCall call, MethodChannel.Result result) {
-        if (!requireBluetooth("getNativeBondState", result)) return;
+        if (bluetoothUnavailable("getNativeBondState", result)) return;
         final String deviceId = call.argument("deviceId");
         if (deviceId == null || deviceId.isEmpty()) {
             returnError(result, call.method, "invalid_request", "A platform device handle is required.");
@@ -1545,8 +1566,8 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         if (gatt == null) {
             if (expectedConnection != null && lastGattRelease != null
                     && expectedConnection.intValue() > 0 && expectedInstance.intValue() > 0
-                    && expectedConnection.intValue() == (int) lastGattRelease.get("connectionGeneration")
-                    && expectedInstance.intValue() == (int) lastGattRelease.get("gattInstanceId")) {
+                    && Objects.equals(expectedConnection.intValue(), lastGattRelease.get("connectionGeneration"))
+                    && Objects.equals(expectedInstance.intValue(), lastGattRelease.get("gattInstanceId"))) {
                 if (!"confirmed".equals(lastGattRelease.get("state"))) {
                     result.error("gatt_release_unconfirmed", "This GATT release has not been confirmed.",
                             new LinkedHashMap<>(lastGattRelease));
@@ -1603,8 +1624,10 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
      * payload interpretation. Responses arrive as regular 0003 notifications.
      */
     private void writePairingPreflight(MethodCall call, MethodChannel.Result result) {
-        if (!requireBluetooth("writePairingPreflight", result)) return;
-        if (gatt == null || connectedDevice == null) {
+        if (bluetoothUnavailable("writePairingPreflight", result)) return;
+        final BluetoothGatt current = gatt;
+        final BluetoothDevice device = connectedDevice;
+        if (current == null || device == null) {
             returnError(result, call.method, "ble_gatt_not_ready", "Connect and discover services first.");
             return;
         }
@@ -1646,7 +1669,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         // write; bonding/bonded/unknown never write and never trigger createBond here.
         final int bondState;
         try {
-            bondState = platform.bondState(connectedDevice);
+            bondState = platform.bondState(device);
         } catch (SecurityException error) {
             returnError(result, call.method, "bluetooth_permission_denied", "Bluetooth connect permission is missing.");
             return;
@@ -1661,17 +1684,17 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "The public preflight write requires an unbound device.");
             return;
         }
-        if (!beginOperation("preflight", result)) return;
+        if (beginOperationRejected("preflight", result)) return;
         pendingCharacteristicUuid = characteristic.getUuid();
         try {
             final boolean accepted;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                accepted = gatt.writeCharacteristic(characteristic, value,
+                accepted = current.writeCharacteristic(characteristic, value,
                         BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS;
             } else {
                 characteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
                 characteristic.setValue(value);
-                accepted = gatt.writeCharacteristic(characteristic);
+                accepted = current.writeCharacteristic(characteristic);
             }
             if (!accepted) failPending("ble_gatt_operation_failed", "GATT rejected the preflight write.",
                     gattFailureDetails(-1, characteristic.getUuid()));
@@ -1683,14 +1706,15 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void beginSecurityWrite(MethodCall call, MethodChannel.Result result) {
-        if (!requireBluetooth(call.method, result)) return;
+        if (bluetoothUnavailable(call.method, result)) return;
         final String request = call.argument("requestId");
         final String command = call.argument("commandType");
         if (request == null || request.isEmpty() || command == null || command.isEmpty()) {
             returnError(result, call.method, "invalid_request", "A request_id and command type are required.");
             return;
         }
-        if (gatt == null || connectedDevice == null || !linkReady) {
+        final BluetoothDevice device = connectedDevice;
+        if (gatt == null || device == null || !linkReady) {
             returnError(result, call.method, "ble_gatt_not_ready", "Read and validate BirdBox Device Info before pairing.");
             return;
         }
@@ -1714,12 +1738,13 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         securityWriteAttemptContext.beginPairing(request, connectionGeneration, gattGeneration, SystemClock.uptimeMillis());
         if ("open_pairing".equals(command))
             emitDiagnostic("user_start_pairing", call.method, -1, null, "requested");
-        if (!beginOperation("preparePairing", result)) return;
+        if (beginOperationRejected("preparePairing", result)) return;
         // Later commands reuse a confirmed secure GATT rather than bonding/rebuilding each time.
         try {
             if (!"open_pairing".equals(command) && securedGattGeneration == gattGeneration
-                    && platform.bondState(connectedDevice) == BluetoothDevice.BOND_BONDED
-                    && enabledNotifications.containsAll(Arrays.asList(NETWORK_STATUS_UUID, SCAN_RESULTS_UUID))) {
+                    && platform.bondState(device) == BluetoothDevice.BOND_BONDED
+                    && enabledNotifications.contains(NETWORK_STATUS_UUID)
+                    && enabledNotifications.contains(SCAN_RESULTS_UUID)) {
                 securityWriteStateMachine.markGattReady(gattGeneration);
                 securityWriteStateMachine.beginReadyRequest(request, gattGeneration);
                 succeedPending(pairingMetadataResult ? securityReadyMetadata() : null);
@@ -1758,7 +1783,8 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     private void failProtectedWrite(int status, UUID uuid) {
         cancelSecurityWriteCallbackGuard();
         try {
-            if (connectedDevice == null || platform.bondState(connectedDevice) != BluetoothDevice.BOND_BONDED) {
+            final BluetoothDevice device = connectedDevice;
+            if (device == null || platform.bondState(device) != BluetoothDevice.BOND_BONDED) {
                 securityWriteStateMachine.failAttempt(BirdBoxSecurityWriteStateMachine.Failure.PAIRING_REJECTED);
                 failPending("bond_lost", "Bluetooth binding was lost.", gattFailureDetails(status, uuid));
                 closeGatt(true, "bond_lost", status);
@@ -1785,15 +1811,16 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void awaitSecurityReady(MethodCall call, MethodChannel.Result result) {
-        if (!requireSecurityRequest(call, result)) return;
+        if (securityRequestRejected(call, result)) return;
         if (securityWriteStateMachine.phase() != BirdBoxSecurityWriteStateMachine.Phase.BONDED_RECOVERING_GATT) {
             returnError(result, call.method, "ble_encrypted_retry_failed", "No bound recovery is permitted.");
             return;
         }
         pairingMetadataResult = "recoverPairing".equals(call.method);
-        if (!beginOperation("securityRecovery", result)) return;
+        if (beginOperationRejected("securityRecovery", result)) return;
         try {
-            if (connectedDevice == null || platform.bondState(connectedDevice) != BluetoothDevice.BOND_BONDED) {
+            final BluetoothDevice device = connectedDevice;
+            if (device == null || platform.bondState(device) != BluetoothDevice.BOND_BONDED) {
                 failNativePreparation("bond_lost");
                 return;
             }
@@ -1807,7 +1834,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void beginSecurityRetry(MethodCall call, MethodChannel.Result result) {
-        if (!requireSecurityRequest(call, result)) return;
+        if (securityRequestRejected(call, result)) return;
         if (securedGattGeneration != gattGeneration || !linkReady
                 || securityWriteStateMachine.phase() != BirdBoxSecurityWriteStateMachine.Phase.RETRYING_ENCRYPTED_WRITE) {
             returnError(result, call.method, "ble_encrypted_retry_failed", "The single retry GATT is not ready.");
@@ -1817,7 +1844,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void markSecurityWriteSent(MethodCall call, MethodChannel.Result result) {
-        if (!requireSecurityRequest(call, result)) return;
+        if (securityRequestRejected(call, result)) return;
         try {
             securityWriteStateMachine.onWriteSucceeded();
             emitDiagnostic("security_write_result", "write_command", 0, null, "success");
@@ -1834,7 +1861,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void completeSecurityWrite(MethodCall call, MethodChannel.Result result) {
-        if (!requireSecurityRequest(call, result)) return;
+        if (securityRequestRejected(call, result)) return;
         final String requestId = call.argument("requestId");
         try {
             if (!securityWriteStateMachine.onResponse(requestId)) {
@@ -1851,7 +1878,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "write_command",
                     -1,
                     null,
-                    (String) call.argument("responseType")
+                    call.argument("responseType")
             );
             finishSecuritySession("success");
             result.success(null);
@@ -1874,7 +1901,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             result.success(null);
             return;
         }
-        if (!requireSecurityRequest(call, result)) return;
+        if (securityRequestRejected(call, result)) return;
         final String errorCode = call.argument("errorCode");
         final BirdBoxSecurityWriteStateMachine.Phase phase = securityWriteStateMachine.phase();
         try {
@@ -1938,17 +1965,20 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final String request = activeSecurityRequestId;
         bondStateReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
-                if (!BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction())) return;
-                final BluetoothDevice changed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                        ? intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class)
-                        : intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                final int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR);
-                final int previous = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR);
+                final Intent safeIntent;
+                try { safeIntent = BOND_BROADCAST_SANITIZER.sanitizeByFiltering(intent); }
+                catch (RuntimeException malformed) { return; }
+                if (!BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(safeIntent.getAction())) return;
+                // Read only the typed Bluetooth peer; never forward the incoming Intent.
+                final BluetoothDevice changed = IntentCompat.getParcelableExtra(safeIntent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+                if (request == null || changed == null) return;
+                final int state = safeIntent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR);
+                final int previous = safeIntent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR);
                 final int bondReason = state == BluetoothDevice.BOND_NONE
-                        ? intent.getIntExtra(EXTRA_BOND_FAILURE_REASON, BluetoothDevice.ERROR) : BluetoothDevice.ERROR;
+                        ? safeIntent.getIntExtra(EXTRA_BOND_FAILURE_REASON, BluetoothDevice.ERROR) : BluetoothDevice.ERROR;
                 mainHandler.post(() -> {
                     if (!pairingCoordinator.owns(owner) || connection != connectionGeneration
-                            || !request.equals(activeSecurityRequestId) || changed == null || !device.equals(changed)) return;
+                            || !request.equals(activeSecurityRequestId) || !device.equals(changed)) return;
                     previousBondState = bondStateName(previous);
                     emitDiagnostic("bond_state_changed", "preparePairing", -1, null,
                             bondStateName(previous) + "_to_" + bondStateName(state), null,
@@ -1976,6 +2006,47 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         platform.register(applicationContext, bondStateReceiver, filter);
         emitDiagnostic("bond_receiver_registered", "preparePairing", -1, null, "before_create_bond");
+    }
+
+    /** Observe system-initiated SMP before public Device Info/preflight.
+     * This receiver never bonds, confirms, removes a bond or tears down GATT. */
+    private void observePublicBond(BluetoothDevice device) {
+        stopPublicBondObserver();
+        final int owner = connectionGeneration;
+        publicBondObserver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                final Intent safeIntent;
+                try { safeIntent = BOND_BROADCAST_SANITIZER.sanitizeByFiltering(intent); }
+                catch (RuntimeException malformed) { return; }
+                String action = safeIntent.getAction();
+                if (!BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(action)
+                        && !BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action)) return;
+                BluetoothDevice peer = IntentCompat.getParcelableExtra(safeIntent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
+                if (!device.equals(peer)) return;
+                final int before = safeIntent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR);
+                final int after = safeIntent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR);
+                final int reason = safeIntent.getIntExtra(EXTRA_BOND_FAILURE_REASON, BluetoothDevice.ERROR);
+                final boolean pairing = BluetoothDevice.ACTION_PAIRING_REQUEST.equals(action);
+                mainHandler.post(() -> {
+                    if (owner != connectionGeneration || connectedDevice != device || publicBondObserver != this) return;
+                    previousBondState = bondStateName(before);
+                    if (pairing) systemPairingInteraction = true;
+                    emitDiagnostic(pairing ? "system_pairing_request_observed" : "bond_state_changed", "connect", -1, null,
+                            pairing ? "system_pairing_request_no_secret_observed" : "public_" + bondStateName(before) + "_to_" + bondStateName(after), null,
+                            !pairing && after == BluetoothDevice.BOND_NONE
+                                    ? (reason >= 0 ? "android_bond_reason=" + reason : "android_bond_reason=unavailable") : null);
+                });
+            }
+        };
+        IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        filter.addAction(BluetoothDevice.ACTION_PAIRING_REQUEST);
+        platform.register(applicationContext, publicBondObserver, filter);
+        emitDiagnostic("public_bond_observer_registered", "connect", -1, null, "before_gatt_connect");
+    }
+    private void stopPublicBondObserver() {
+        BroadcastReceiver receiver = publicBondObserver;
+        publicBondObserver = null;
+        if (receiver != null) try { platform.unregister(applicationContext, receiver); } catch (RuntimeException ignored) {}
     }
 
     private void unregisterBondStateReceiver() {
@@ -2065,7 +2136,8 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         // Even a normal bonded preparation can reuse a physical ACL before
         // its previous ATT client has drained. Retire every owned old client
         // through the same bounded disconnect/settle gate.
-        if (gatt != null) closeGattForSecurity(gatt, true);
+        final BluetoothGatt old = gatt;
+        if (old != null) closeGattForSecurity(old, true);
         if (!preparing()) return;
         if (retiringGatt != null && !retiringGattDisconnected) {
             setPreparationStep("old_gatt_disconnect");
@@ -2089,6 +2161,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             return;
         }
         final BluetoothDevice device = connectedDevice;
+        if (device == null) { failNativePreparation("ble_gatt_recovery_failed"); return; }
         try {
             if (platform.bondState(device) != BluetoothDevice.BOND_BONDED) { failNativePreparation("bond_lost"); return; }
             emitDiagnostic("gatt_rebuild_started", pendingOperation, -1, null, "bonded");
@@ -2170,6 +2243,8 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private void subscribePreparedNotifications() {
+        final BluetoothGatt current = gatt;
+        if (current == null) { failNativePreparation("ble_gatt_recovery_failed"); return; }
         if (notificationIndex >= 2) {
             cancelPreparationTimeout();
             securityWriteStateMachine.onNotificationsRestored();
@@ -2186,7 +2261,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final BluetoothGattCharacteristic c = characteristic(uuid.toString());
         final BluetoothGattDescriptor descriptor = c == null ? null : c.getDescriptor(CLIENT_CONFIGURATION_UUID);
         try {
-            if (descriptor == null || !gatt.setCharacteristicNotification(c, true)) {
+            if (c == null || descriptor == null || !current.setCharacteristicNotification(c, true)) {
                 failNativePreparation("ble_gatt_recovery_failed"); return;
             }
             final byte[] value = (c.getProperties() & BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
@@ -2195,10 +2270,10 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             setPreparationStep("notification_" + notificationIndex);
             boolean accepted;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                accepted = gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS;
+                accepted = current.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS;
             } else {
                 descriptor.setValue(value);
-                accepted = gatt.writeDescriptor(descriptor);
+                accepted = current.writeDescriptor(descriptor);
             }
             if (!accepted) failNativePreparation("ble_gatt_recovery_failed");
         } catch (SecurityException error) {
@@ -2220,7 +2295,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         return value;
     }
 
-    private boolean requireSecurityRequest(MethodCall call, MethodChannel.Result result) {
+    private boolean securityRequestRejected(MethodCall call, MethodChannel.Result result) {
         final String requestId = call.argument("requestId");
         final String attempt = call.argument("attemptId");
         final Number connection = call.argument("connectionGeneration");
@@ -2233,9 +2308,9 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     "invalid_request",
                     "No matching security-write request is active."
             );
-            return false;
+            return true;
         }
-        return true;
+        return false;
     }
 
     private void finishSecuritySession(@NonNull String terminalOutcome) {
@@ -2281,7 +2356,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         }
         activeSecurityRequestId = null;
         activeSecurityCommandType = null;
-        securityBondingObserved = false;
+
         securityFailureObserved = false;
         securityGattStatusObserved = false;
         bondInitiationSource = "none";
@@ -2293,7 +2368,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     @Nullable
     private BluetoothGatt requireGatt(@NonNull String platformMethod, MethodChannel.Result result) {
-        if (!requireBluetooth(platformMethod, result)) return null;
+        if (bluetoothUnavailable(platformMethod, result)) return null;
         if (preparing()) {
             returnError(result, platformMethod, "ble_gatt_not_ready", "Bluetooth security preparation is still active.");
             return null;
@@ -2312,19 +2387,20 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     @Nullable
     private BluetoothGattCharacteristic characteristic(@Nullable String value) {
-        if (value == null || gatt == null) return null;
+        final BluetoothGatt current = gatt;
+        if (value == null || current == null) return null;
         try {
-            final BluetoothGattService service = gatt.getService(SERVICE_UUID);
+            final BluetoothGattService service = current.getService(SERVICE_UUID);
             return service == null ? null : service.getCharacteristic(UUID.fromString(value.toLowerCase(Locale.ROOT)));
         } catch (IllegalArgumentException error) {
             return null;
         }
     }
 
-    private synchronized boolean beginOperation(String operation, MethodChannel.Result result) {
+    private synchronized boolean beginOperationRejected(String operation, MethodChannel.Result result) {
         if (pendingOperationResult != null) {
             returnError(result, platformMethodName(operation), "gatt_busy", "Another GATT operation is active.");
-            return false;
+            return true;
         }
         pendingOperation = operation;
         pendingOperationResult = result;
@@ -2334,7 +2410,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final BluetoothGatt expectedGatt = gatt;
         emitDiagnostic("operation_started", operation, -1, null, null);
         // Preparation owns separate bond and per-stage GATT deadlines, never a generic 60s timer.
-        if ("preparePairing".equals(operation) || "securityRecovery".equals(operation)) return true;
+        if ("preparePairing".equals(operation) || "securityRecovery".equals(operation)) return false;
         pendingOperationTimeout = () -> {
             if (token != operationToken || connection != connectionGeneration || pendingOperationResult != result
                     || !operation.equals(pendingOperation)
@@ -2345,7 +2421,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             closeGatt(true, "operation_timeout", BluetoothGatt.GATT_FAILURE);
         };
         mainHandler.postDelayed(pendingOperationTimeout, "connect".equals(operation) ? 15_000L : 10_000L);
-        return true;
+        return false;
     }
 
     private synchronized void succeedPending(@Nullable Object value) {
@@ -2458,7 +2534,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
                     subscribePreparedNotifications();
                 } else if ("requestMtu".equals(pendingOperation)) {
                     if (status == BluetoothGatt.GATT_SUCCESS) { currentMtu = mtu; succeedPending(mtu); }
-                    else failGattStatus(status, "MTU negotiation failed.");
+                    else failGattStatus(status, "MTU negotiation failed.", null);
                 }
             });
         }
@@ -2466,7 +2542,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             byte[] value = c.getValue();
             dispatchRead(current, c.getUuid(), value == null ? null : Arrays.copyOf(value, value.length), status);
         }
-        @Override public void onCharacteristicRead(BluetoothGatt current, BluetoothGattCharacteristic c, byte[] value, int status) {
+        @Override public void onCharacteristicRead(@NonNull BluetoothGatt current, @NonNull BluetoothGattCharacteristic c, @NonNull byte[] value, int status) {
             dispatchRead(current, c.getUuid(), Arrays.copyOf(value, value.length), status);
         }
         @Override public void onCharacteristicWrite(BluetoothGatt current, BluetoothGattCharacteristic c, int status) {
@@ -2526,7 +2602,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             byte[] value = c.getValue();
             dispatchNotification(current, c.getUuid(), value == null ? null : Arrays.copyOf(value, value.length));
         }
-        @Override public void onCharacteristicChanged(BluetoothGatt current, BluetoothGattCharacteristic c, byte[] value) {
+        @Override public void onCharacteristicChanged(@NonNull BluetoothGatt current, @NonNull BluetoothGattCharacteristic c, @NonNull byte[] value) {
             dispatchNotification(current, c.getUuid(), Arrays.copyOf(value, value.length));
         }
     };
@@ -2738,10 +2814,6 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         else failGattStatus(status, "GATT read failed.", null);
     }
 
-    private void failGattStatus(int status, @NonNull String message) {
-        failGattStatus(status, message, null);
-    }
-
     private void failGattStatus(int status, @NonNull String message, @Nullable UUID characteristicUuid) {
         if (isGattSecurityFailure(status)) {
             securityFailureObserved = true;
@@ -2807,11 +2879,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
 
     @NonNull
     private static String stableErrorCode(@NonNull String code) {
-        return switch (code) {
-            case "gatt_operation_failed" -> "ble_gatt_operation_failed";
-
-            default -> code;
-        };
+        return "gatt_operation_failed".equals(code) ? "ble_gatt_operation_failed" : code;
     }
 
     @NonNull
@@ -2864,7 +2932,8 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
             );
         }
         addSecurityWriteAttemptFacts(details);
-        if (activeTraceId != null && !activeTraceId.isEmpty()) details.put("traceId", activeTraceId);
+        final String traceId = activeTraceId;
+        if (traceId != null && !traceId.isEmpty()) details.put("traceId", traceId);
         if (connectedDeviceAddressHash != null) details.put("deviceAddressHash", connectedDeviceAddressHash);
         if (gattStatus >= 0) details.put("gattStatus", gattStatus);
         if (characteristicUuid != null) {
@@ -3005,6 +3074,9 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     /** Permission can be revoked between the preflight check and teardown. */
+    // Keep SecurityException explicit for Android Lint; either failure must leave
+    // release unconfirmed. Merging these catches hides that permission handling.
+    @SuppressWarnings("TryWithIdenticalCatches")
     private static boolean disconnectGattClient(@NonNull BluetoothGatt client) {
         try {
             client.disconnect();
@@ -3016,6 +3088,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         }
     }
 
+    @SuppressWarnings("TryWithIdenticalCatches")
     private static boolean closeGattClient(@NonNull BluetoothGatt client) {
         try {
             client.close();
@@ -3052,6 +3125,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     }
 
     private synchronized void closeGatt(boolean emitDisconnect, @NonNull String reason, int status) {
+        stopPublicBondObserver();
         final boolean hadNativeSession = gatt != null
                 || connectedDevice != null
                 || linkReady
@@ -3138,7 +3212,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         pendingNotificationEnabled = null;
         securityFailureObserved = false;
         securityGattStatusObserved = false;
-        securityBondingObserved = false;
+
         systemPairingInteraction = false;
         gattRebuilt = false;
         currentMtu = 23;
@@ -3198,6 +3272,7 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
         final Map<String, Object> event = new LinkedHashMap<>();
         event.put("traceId", traceId);
         event.put("occurredAtMs", System.currentTimeMillis());
+        event.put("nativeElapsedRealtimeMs", SystemClock.elapsedRealtime());
         event.put("eventType", eventType);
         event.put("manufacturer", Build.MANUFACTURER);
         event.put("model", Build.MODEL);
@@ -3460,10 +3535,6 @@ public final class BirdBoxBleChannel implements MethodChannel.MethodCallHandler 
     private static void emitSuccess(@Nullable EventChannel.EventSink sink, Object event) {
         if (sink == null) return;
         new Handler(Looper.getMainLooper()).post(() -> sink.success(event));
-    }
-
-    private static void emitError(@Nullable EventChannel.EventSink sink, String code, String message) {
-        emitError(sink, code, message, null);
     }
 
     private static void emitError(

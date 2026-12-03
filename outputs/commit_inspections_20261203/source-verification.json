@@ -1,0 +1,37 @@
+{
+  "verified_snapshot": "baseline-verified-final.json",
+  "head": "942ad182660ee0df15e46a903afef43ba62184c6",
+  "before_matches_b5": true,
+  "only_android_app_sources_changed": true,
+  "dart_and_pubspec_unchanged": true,
+  "old_apk_unchanged": true,
+  "changed_sources": [
+    "android/app/build.gradle.kts",
+    "android/app/src/main/AndroidManifest.xml",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxBleChannel.java",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxBlePlatform.java",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxRadioChannel.java",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxWifiProbeActivity.java",
+    "android/app/src/main/res/values/birdbox_diagnostics_strings.xml",
+    "android/app/src/main/res/xml/birdbox_data_extraction_rules.xml",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxBleBridgeTest.java",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxRadioChannelTest.java",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxWifiProbeActivityTest.java"
+  ],
+  "before_fingerprint": "c396045119ee522ce85b1fb11263f041d1192fa437e39eb1a6e406dd24b2c2cf",
+  "final_fingerprint": "4ef7f3ae0261fe025485b95931bf27b2011dc2d94f9da2f8a607077de12b51c9",
+  "source_count": 463,
+  "final_sources_sha256": {
+    "android/app/build.gradle.kts": "b1490dd7250445783947ec71e586efe5d8cbc468761bfef17303dc4c8d39c7e6",
+    "android/app/src/main/AndroidManifest.xml": "d2355495282c7205a1e79afc97039ea0c089641a093c8db7efa985fc8ab50d81",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxBleChannel.java": "dac8849ce73dd780bcd1fe230ed690e72f5e5d286a0741c8e8cfe10b999836c7",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxBlePlatform.java": "1719d25ec9212bddb94dac7a975e6254e906e860ad9cc69376ffc7dbca5c2e1d",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxRadioChannel.java": "2d4c524308fc6444d01f1d980ff2813d0f41af449ca706d61685fed954158a88",
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxWifiProbeActivity.java": "1fdd26c875f7b395e34c380333905df8af150bcfdcd80a74aef2533c94428877",
+    "android/app/src/main/res/values/birdbox_diagnostics_strings.xml": "6bd78588191d9920dbe4f7f67140debe91964e44daf6a2c09d323775d37778cd",
+    "android/app/src/main/res/xml/birdbox_data_extraction_rules.xml": "7e301a32178e9a72e8287b1b6be5c2713c2349766806ab74fbf7ba19874ed25e",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxBleBridgeTest.java": "b0d300860ba3a577b23fc200909ac7b6b3363bb344c0a7bcf55d56443c24566c",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxRadioChannelTest.java": "a9a914401f4def34a01f091b68edde6599078331af2b24adf8f41d0adefebcaf",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxWifiProbeActivityTest.java": "69f984b7b11eefb2a29fdc33b6b832f2bff66ae784a7d8d39f2f83a2aa50f715"
+  }
+}

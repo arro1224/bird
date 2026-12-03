@@ -141,17 +141,16 @@ void main() {
     expect(requests.where((r) => r.$1 == 'POST' && r.$2.endsWith('/analysis-jobs')), isEmpty);
   });
 
-  test('cancel registered queued analysis prevents dispatch after import completion and replay', () async {
+  test('queued analysis cancellation is refused before HTTP; import may finish and dispatch actual AI', () async {
     await open();
     final service = phone();
     final started = await service.start(name: 'Cancel before import', cardId: 'card-mock-001', analysis: const AutoAnalysisRequest());
-    await service.controlAnalysis(started.workflow.projectId, 'cancel', jobId: started.analysisJob.id);
+    await expectLater(service.controlAnalysis(started.workflow.projectId, 'cancel', jobId: started.analysisJob.id), throwsStateError);
+    expect(requests.where((r) => r.$1 == 'POST' && r.$2.endsWith('/actions')), isEmpty);
     await box.completeJob(started.importJob.id);
     final restored = await phone().refresh(started.workflow.projectId);
-    expect(restored.analysisJob.state, BirdJobState.cancelled);
-    expect(restored.workflow.dispatchState, 'stopped');
-    final actions = requests.where((r) => r.$1 == 'POST' && r.$2.endsWith('/actions'));
-    expect(actions.single.$3, isNotEmpty);
+    expect(restored.analysisJob.state, BirdJobState.running);
+    expect(restored.analysisJob.workflowStage, 'analyzing');
     expect(box.jobs.where((j) => j['job_type'] == 'analysis'), hasLength(1));
   });
 
@@ -170,8 +169,9 @@ void main() {
     expect(service.snapshot(started.workflow.projectId)!.analysisJob.version, started.analysisJob.version);
     final cancelled = await service.controlAnalysis(started.workflow.projectId, 'cancel', jobId: started.analysisJob.id);
     expect(cancelled.state, BirdJobState.cancelled);
+    expect(cancelled.roundCancellationState, RoundCancellationState.unsupported, reason: 'The existing HTTP fixture has no safe-stop capability.');
     expect(analysis().state, BirdJobState.cancelled);
-    expect(service.cancelPending(started.analysisJob.id), isFalse);
+    expect(service.cancelPending(started.analysisJob.id), isTrue);
     expect(requests.where((r) => r.$1 == 'POST' && r.$2.endsWith('/actions')), hasLength(1));
   });
 
@@ -192,6 +192,7 @@ void main() {
     );
     final first = phone();
     final started = await first.start(name: 'Lost cancel', cardId: 'card-mock-001', analysis: const AutoAnalysisRequest());
+    await box.completeJob(started.importJob.id);
     await expectLater(first.controlAnalysis(started.workflow.projectId, 'cancel', jobId: started.analysisJob.id), throwsA(isA<ImportAnalysisPending>()));
     expect(first.cancelPending(started.analysisJob.id), isTrue);
     // The box applied the cancel; only the ACK was lost.
@@ -199,7 +200,7 @@ void main() {
     final restored = phone();
     final resolved = await restored.controlAnalysis(started.workflow.projectId, 'cancel', jobId: started.analysisJob.id);
     expect(resolved.state, BirdJobState.cancelled);
-    expect(restored.cancelPending(started.analysisJob.id), isFalse);
+    expect(restored.cancelPending(started.analysisJob.id), isTrue);
     expect(requests.where((r) => r.$1 == 'POST' && r.$2.endsWith('/actions')), hasLength(1));
   });
 

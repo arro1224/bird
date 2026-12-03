@@ -1,3 +1,6 @@
+export 'package:aves/bird_companion/core/models/round_cancellation.dart';
+import 'package:aves/bird_companion/core/models/round_cancellation.dart';
+
 enum TaskRunState { queued, running, paused, failed, completed, cancelled }
 
 enum TaskType { importIndex, aiAnalysis, copy, fullBackup, sync }
@@ -76,6 +79,7 @@ class TaskSummary {
     this.photoPreparation = false,
     this.pendingCancellation = false,
     this.roundStopping = false,
+    this.roundCancellationState,
     this.availableActions = const {},
   });
 
@@ -102,6 +106,7 @@ class TaskSummary {
   final bool photoPreparation;
   final bool pendingCancellation;
   final bool roundStopping;
+  final RoundCancellationState? roundCancellationState;
   bool get waitingForImport => workflowStage == 'waiting_import' && state == TaskRunState.queued;
   bool get isFinishing => state == TaskRunState.running && (workflowStage == 'finalizing' || progressPercent >= 100);
   String get etaLabel => waitingForImport
@@ -127,11 +132,13 @@ class TaskSummary {
 
   final Set<TaskAction> availableActions;
 
-  TaskGroup get group => switch (state) {
-    TaskRunState.queued || TaskRunState.running => TaskGroup.active,
-    TaskRunState.paused || TaskRunState.failed => TaskGroup.attention,
-    TaskRunState.completed || TaskRunState.cancelled => TaskGroup.completed,
-  };
+  TaskGroup get group => pendingCancellation
+      ? TaskGroup.attention
+      : switch (state) {
+          TaskRunState.queued || TaskRunState.running => TaskGroup.active,
+          TaskRunState.paused || TaskRunState.failed => TaskGroup.attention,
+          TaskRunState.completed || TaskRunState.cancelled => TaskGroup.completed,
+        };
 
   TaskSummary copyWith({
     TaskRunState? state,
@@ -168,6 +175,7 @@ class TaskSummary {
     photoPreparation: photoPreparation,
     pendingCancellation: pendingCancellation ?? this.pendingCancellation,
     roundStopping: roundStopping,
+    roundCancellationState: roundCancellationState,
     availableActions: availableActions ?? this.availableActions,
   );
 }

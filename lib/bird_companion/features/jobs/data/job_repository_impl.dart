@@ -7,9 +7,11 @@ import 'package:aves/bird_companion/features/jobs/domain/job_report.dart';
 import 'package:aves/bird_companion/features/jobs/domain/job_page.dart';
 import 'package:aves/bird_companion/features/jobs/domain/import_analysis_models.dart';
 
-class JobRepositoryImpl implements JobRepository, ImportWorkflowRepository {
+class JobRepositoryImpl implements JobRepository, ImportWorkflowRepository, PendingJobCancellation {
   JobRepositoryImpl(this._a);
   final JobApi _a;
+  @override
+  bool cancellationPending(String jobId) => _a.cancellationPending(jobId);
   @override
   Future<List<BirdJobStatus>> list() async {
     final items = <BirdJobStatus>[];

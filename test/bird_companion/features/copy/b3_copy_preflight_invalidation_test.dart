@@ -29,6 +29,38 @@ Future<void> until(bool Function() predicate) async {
 }
 
 void main() {
+  test('B2 storage 503 retains choices and cached devices, invalidates preflight and exports request context', () async {
+    final repository = FakeCopyEnvironment();
+    final records = <Map<String, dynamic>>[];
+    final cubit = CopyConfigCubit(repository, batchId: 'b2-batch', scope: CopyScope.batchAllAssets, pollInterval: Duration.zero, diagnostic: records.add);
+    addTearDown(cubit.close);
+    await cubit.initialize();
+    cubit.selectTarget('target');
+    cubit.setConflictStrategy(ConflictStrategy.skip);
+    expect(await cubit.fetchPreview(), true);
+    final previous = List.of(cubit.state.devices);
+    records.clear();
+    repository.readDevices = () async => throw const ApiException(message: 'private storage path', code: 'STORAGE_UNAVAILABLE', statusCode: 503, details: {'request_id': 'b2-storage-request', 'device_state': 'unknown'});
+    expect(await cubit.refreshDevices(), false);
+    expect(cubit.state.devices, previous);
+    expect(cubit.state.sourceMediaId, 'source');
+    expect(cubit.state.targetMediaId, 'target');
+    expect(cubit.state.devicesFresh, false);
+    expect(cubit.state.preview, isNull);
+    expect(await cubit.submit(), false);
+    expect(repository.createCalls, 0);
+    final request = records.singleWhere((r) => r['event'] == 'copy_request_result' && r['route'] == '/api/v1/storage/devices');
+    expect(request['http_status'], 503);
+    expect(request['request_id'], 'b2-storage-request');
+    expect(request['device_state'], 'unknown');
+    expect(request['generation'], isA<int>());
+    expect(request['elapsed_ms'], isNonNegative);
+    expect(records.toString(), isNot(contains('private storage path')));
+    repository.readDevices = null;
+    expect(await cubit.refreshDevices(), true);
+    expect(cubit.state.devicesFresh, true);
+    expect(await cubit.fetchPreview(), true);
+  });
   test('a preflight for another source never enables Start', () async {
     final repository = FakeCopyEnvironment();
     final cubit = await ready(repository);
@@ -519,8 +551,7 @@ void main() {
     // 允许周期设备刷新跑几轮：空间不足不在豁免清除列表，提示必须原样保留。
     await Future<void>.delayed(const Duration(milliseconds: 40));
     expect(repository.deviceCalls, greaterThan(0));
-    expect(cubit.state.invalidationReason, CopyPreflightInvalidation.insufficientSpace,
-        reason: '盘还是那块盘，刷新不能把空间不足结论冲成「设备已恢复」');
+    expect(cubit.state.invalidationReason, CopyPreflightInvalidation.insufficientSpace, reason: '盘还是那块盘，刷新不能把空间不足结论冲成「设备已恢复」');
     expect(cubit.state.preflightNotice, contains('空间不足'));
 
     // 用户换小批次后重新预检成功，提示才消失。

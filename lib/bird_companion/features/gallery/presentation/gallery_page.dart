@@ -83,7 +83,14 @@ class GalleryPage extends StatelessWidget {
   final BatchSummary? batchSummary;
 
   @override
-  Widget build(BuildContext context) => MultiBlocProvider(
+  Widget build(BuildContext context) => BlocBuilder<DeviceSessionCubit, DeviceSessionState>(
+    bloc: BirdCompanionScope.of(context).deviceSessionCubit,
+    buildWhen: (previous, current) => previous.device?.id != current.device?.id,
+    builder: (context, session) => _buildGallery(context, session.device?.id),
+  );
+
+  Widget _buildGallery(BuildContext context, String? deviceId) => MultiBlocProvider(
+    key: ValueKey((deviceId, batchId)),
     providers: [
       BlocProvider(
         create: (_) =>
@@ -99,6 +106,9 @@ class GalleryPage extends StatelessWidget {
                 BirdCompanionScope.of(context).settingsStore,
                 BirdCompanionScope.of(context).batchRepository is BatchSummaryReader ? BirdCompanionScope.of(context).batchRepository as BatchSummaryReader : null,
               )
+              ..diagnostic = (event) {
+                BirdCompanionScope.of(context).connectionAttempts.record(event);
+              }
               ..seedReviewCounts(
                 pendingCount: pendingCount,
                 keepCount: keepCount,
@@ -497,7 +507,7 @@ class _GalleryView extends StatelessWidget {
                       child: ErrorNotice(
                         title: '暂时无法加载照片',
                         message: message.message,
-                        onRetry: () => context.read<GalleryCubit>().refresh(),
+                        onRetry: () => context.read<GalleryCubit>().refresh(force: true),
                       ),
                     ),
                   ),
@@ -507,7 +517,7 @@ class _GalleryView extends StatelessWidget {
                 child: Stack(
                   children: [
                     RefreshIndicator(
-                      onRefresh: () => context.read<GalleryCubit>().refresh(),
+                      onRefresh: () => context.read<GalleryCubit>().refresh(force: true),
                       child: NotificationListener<ScrollNotification>(
                         onNotification: (notification) {
                           final prefetchDistance = MediaQuery.sizeOf(context).height * .75;
@@ -722,7 +732,7 @@ class _GalleryView extends StatelessWidget {
           child: ErrorNotice(
             title: '暂时无法加载照片',
             message: UserMessageMapper.fromError(error).message,
-            onRetry: gallery.refresh,
+            onRetry: () => gallery.refresh(force: true),
           ),
         );
       },
@@ -906,7 +916,7 @@ class _GalleryHeader extends StatelessWidget {
             ],
             if (!rootMode && !state.filtering && !state.resultComplete && !state.fromCache && state.items.isNotEmpty)
               TextButton(
-                onPressed: () => context.read<GalleryCubit>().refresh(),
+                onPressed: () => context.read<GalleryCubit>().refresh(force: true),
                 child: const Text('筛选未完成，点击重新筛选'),
               ),
             if (!rootMode && state.fromCache)
@@ -916,7 +926,7 @@ class _GalleryHeader extends StatelessWidget {
                 resultComplete: state.resultComplete,
                 offline: offline,
                 onReconnect: () => openReconnectConnection(context),
-                onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query),
+                onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
               ),
             _GalleryCountsNotice(state: state, offline: offline),
             if (rootMode) ...[
@@ -946,7 +956,7 @@ class _GalleryHeader extends StatelessWidget {
                   reconnecting: session.isVerifying,
                   pendingSyncCount: offline && state.conflictOperationCount == 0 ? state.pendingOperationCount : 0,
                   onReconnect: () => openReconnectConnection(context),
-                  onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query),
+                  onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
                 ),
             ] else ...[
               _QuickFilters(query: state.query, pendingCount: state.pendingCount, keepCount: state.keepCount, discardCount: state.discardCount, recognizedCount: state.recognizedCount, filteredCount: state.filteredCount, offline: offline),

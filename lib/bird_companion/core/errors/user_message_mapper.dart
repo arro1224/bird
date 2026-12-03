@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/core/network/api_client.dart';
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
@@ -61,6 +62,16 @@ abstract final class UserMessageMapper {
   }
 
   static UserMessage fromError(Object error) {
+    if (error is PhoneRadioException) {
+      final name = error.radio == PhoneRadio.bluetooth ? '蓝牙' : 'Wi-Fi';
+      return switch (error.failure) {
+        PhoneRadioFailure.declined => UserMessage(title: '$name 仍未开启', message: '本次开启已取消。开启后可继续原连接流程。', actionLabel: '重新开启'),
+        PhoneRadioFailure.permissionDenied => UserMessage(title: '需要$name权限', message: '请允许所需系统权限后再连接。', actionLabel: '前往设置'),
+        PhoneRadioFailure.unsupported => UserMessage(title: '当前手机不支持$name连接', message: '请使用支持此连接方式的手机。', actionLabel: '返回'),
+        _ => UserMessage(title: '$name开启未完成', message: '可在系统设置中开启$name后返回，或重试系统开启请求。', actionLabel: '重试开启'),
+      };
+    }
+
     if (error is ImportAnalysisPending) return UserMessage(title: error.cancel ? '取消待确认' : '开始结果待确认', message: error.toString(), actionLabel: '查询原任务');
     if (error is BleControlRecoveryException) {
       return error.reason == BleControlRecoveryFailure.notFound
@@ -478,8 +489,8 @@ abstract final class UserMessageMapper {
       case ProvisioningErrorCode.bluetoothUnavailable:
         return const UserMessage(
           title: '手机蓝牙未开启或不可用',
-          message: '请在手机系统设置中开启蓝牙，然后返回重新搜索。若蓝牙已开启，请关闭再打开后重试。',
-          actionLabel: '重新搜索',
+          message: '点击开启蓝牙，在系统确认后会自动继续搜索；也可在系统设置开启后返回。',
+          actionLabel: '开启蓝牙',
         );
       case ProvisioningErrorCode.locationServicesDisabled:
         return const UserMessage(

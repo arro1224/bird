@@ -22,7 +22,7 @@ import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/sync/sync_coordinator.dart';
 import 'package:aves/bird_companion/features/connection/domain/request_id_factory.dart';
 
-class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionRepository, ProjectBatchReviewRepository, PhotoCachedQueryRepository {
+class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionRepository, ProjectBatchReviewRepository, PhotoCachedQueryRepository, PhotoFreshQueryRepository {
   PhotoRepositoryImpl(
     this._api,
     this._connectivity,
@@ -44,6 +44,19 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
   final bool Function()? _isDeviceConnected;
   final _reads = <(_PhotoScope, String), _PhotoRead>{};
   final _invalidations = <_PhotoScope, Future<void>>{};
+  final _queryWrites = <_PhotoScope, Future<void>>{};
+
+  Future<void> _serializeQueryWrite(_PhotoScope scope, Future<void> Function() write) async {
+    final previous = _queryWrites[scope] ?? Future<void>.value();
+    final task = previous.catchError((Object _) {}).then((_) => write());
+    _queryWrites[scope] = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_queryWrites[scope], task)) _queryWrites.removeWhere((key, _) => key == scope);
+    }
+  }
+
   final _handledChanges = Expando<Set<_PhotoScope>>();
   String? _readingNamespace;
   late final PhotoLocalQueryExecutor _localQueryExecutor = PhotoLocalQueryExecutor(
@@ -75,7 +88,13 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     PhotoQuery q, {
     PhotoQueryProgressCallback? onProgress,
     PhotoQueryCancellationToken? cancellationToken,
-  }) async {
+  }) => _pageWithProgress(id, q, onProgress: onProgress, cancellationToken: cancellationToken);
+
+  @override
+  Future<PhotoPage> freshPage(String id, PhotoQuery q, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken}) =>
+      _pageWithProgress(id, q, onProgress: onProgress, cancellationToken: cancellationToken, preferFresh: true);
+
+  Future<PhotoPage> _pageWithProgress(String id, PhotoQuery q, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken, bool preferFresh = false}) async {
     final scope = _captureScope(id);
     bool isCurrent() => scope.$1 == _cacheNamespace();
     var pending = _invalidations[scope];
@@ -85,7 +104,7 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     }
     cancellationToken?.throwIfCancelled();
     if (!isCurrent()) throw const PhotoQueryCancelled();
-    final key = (scope, jsonEncode(q.toJson()));
+    final key = (scope, jsonEncode({...q.toJson(), if (preferFresh) 'fresh_read': true}));
     final previous = _reads[key];
     if (previous != null && !previous.hasSubscribers) {
       _reads.remove(key);
@@ -93,7 +112,7 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     }
     final read = _reads[key] ??= _PhotoRead(
       isCurrent: isCurrent,
-      load: (report, token) => _readPage(scope, q, report, token),
+      load: (report, token) => _readPage(scope, q, report, token, preferFresh: preferFresh),
       onDone: (read) {
         if (identical(_reads[key], read)) _reads.remove(key);
       },
@@ -118,8 +137,9 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     _PhotoScope scope,
     PhotoQuery q,
     PhotoQueryProgressCallback onProgress,
-    PhotoQueryCancellationToken cancellationToken,
-  ) async {
+    PhotoQueryCancellationToken cancellationToken, {
+    bool preferFresh = false,
+  }) async {
     final (namespace, id) = scope;
     final sessionOnline = _isDeviceConnected?.call();
     if (q.cursor?.startsWith(PhotoCachedQuery.cursorPrefix) == true || sessionOnline == false || sessionOnline == null && !await _connectivity.hasNetwork) {
@@ -139,12 +159,14 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
               matchedCount: progress.matchedCount,
               fromCache: progress.fromCache,
               complete: progress.complete,
+              projectVersion: progress.projectVersion,
               previewItems: preview == null ? null : const PhotoLocalFilterEngine().filterAndSort(_cachedQuery(id).project(preview), q),
             ),
           );
         },
         cancellationToken: cancellationToken,
         cacheNamespace: namespace,
+        preferFresh: preferFresh,
       );
       cancellationToken.throwIfCancelled();
       if (_cachedQuery(id).scopedOperations.any((op) => op.remainingFileIds.isNotEmpty)) {
@@ -167,7 +189,8 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     if (raw == null || raw['complete'] != true) return null;
     final cachedAt = DateTime.tryParse(raw['cached_at']?.toString() ?? '');
     if (cachedAt == null || DateTime.now().difference(cachedAt) > _candidateTtl) {
-      unawaited(_cache.remove(_candidateKey(batchId, serverQuery)));
+      final key = _candidateKey(batchId, serverQuery);
+      unawaited(_serializeQueryWrite((_cacheNamespace(), batchId), () => _cache.remove(key)).catchError((Object _) {}));
       return null;
     }
     final items = (raw['items'] as List? ?? const []).whereType<Map>().map((item) => PhotoSummary.fromJson(Map<String, dynamic>.from(item))).toList(growable: false);
@@ -181,7 +204,7 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     if (items.any((photo) => currentById[photo.id] != null && jsonEncode(currentById[photo.id]!.toJson()) != jsonEncode(photo.toJson())) || known.any((photo) => filter.matches(photo, wireQuery) && !candidateIds.contains(photo.id))) {
       return null;
     }
-    return PhotoCandidateSnapshot(items: items, cachedAt: cachedAt);
+    return PhotoCandidateSnapshot(items: items, cachedAt: cachedAt, projectVersion: raw['project_version'] is int ? raw['project_version'] as int : null);
   }
 
   Future<void> _writeCandidateSnapshot(
@@ -193,10 +216,18 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     cancellationToken?.throwIfCancelled();
     final timing = GalleryTiming.current;
     final started = timing?.elapsedUs ?? 0;
-    await _cache.write(_candidateKey(batchId, serverQuery), {
-      'complete': true,
-      'items': snapshot.items.map((item) => item.toJson()).toList(growable: false),
-      'cached_at': snapshot.cachedAt.toIso8601String(),
+    final scope = (_cacheNamespace(), batchId);
+    final key = _candidateKey(batchId, serverQuery);
+    await _serializeQueryWrite(scope, () async {
+      cancellationToken?.throwIfCancelled();
+      final previous = _cache.read<Map>(key)?['project_version'];
+      if (previous is int && (snapshot.projectVersion == null || previous > snapshot.projectVersion!)) return;
+      await _cache.write(key, {
+        'complete': true,
+        'items': snapshot.items.map((item) => item.toJson()).toList(growable: false),
+        'cached_at': snapshot.cachedAt.toIso8601String(),
+        if (snapshot.projectVersion != null) 'project_version': snapshot.projectVersion,
+      });
     });
     if (timing != null) {
       timing.event('candidate_cache_written', {'items': snapshot.items.length, 'duration_us': timing.elapsedUs - started});
@@ -224,10 +255,12 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
             for (final key in keys) {
               _reads.remove(key)?.cancel();
             }
-            final prefix = '$_candidatePrefix${scope.$1}:$batchId:';
-            for (final key in _cache.keysWithPrefix(prefix)) {
-              await _cache.remove(key);
-            }
+            await _serializeQueryWrite(scope, () async {
+              final prefix = '$_candidatePrefix${scope.$1}:$batchId:';
+              for (final key in _cache.keysWithPrefix(prefix)) {
+                await _cache.remove(key);
+              }
+            });
           }).whenComplete(() {
             _invalidations.remove(scope);
           }));
@@ -277,11 +310,18 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     cancellationToken?.throwIfCancelled();
     final timing = GalleryTiming.current;
     final started = timing?.elapsedUs ?? 0;
-    await _cache.write(key, {
-      'items': page.items.map((item) => item.toJson()).toList(),
-      'has_more': page.hasMore,
-      'next_cursor': page.nextCursor,
-      'cached_at': DateTime.now().toIso8601String(),
+    final scope = (_cacheNamespace(), batchId);
+    await _serializeQueryWrite(scope, () async {
+      cancellationToken?.throwIfCancelled();
+      final previous = _cache.read<Map>(key)?['project_version'];
+      if (previous is int && (page.projectVersion == null || previous > page.projectVersion!)) return;
+      await _cache.write(key, {
+        'items': page.items.map((item) => item.toJson()).toList(),
+        'has_more': page.hasMore,
+        'next_cursor': page.nextCursor,
+        'cached_at': DateTime.now().toIso8601String(),
+        if (page.projectVersion != null) 'project_version': page.projectVersion,
+      });
     });
     if (timing != null) {
       timing.event('page_cache_written', {'request': timing.requests, 'duration_us': timing.elapsedUs - started});

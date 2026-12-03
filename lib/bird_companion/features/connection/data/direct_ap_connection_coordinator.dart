@@ -223,7 +223,7 @@ final class DirectApConnectionCoordinator {
   }
 
   Future<void> release({required String reason, String? intentId, String? deviceId, bool force = false}) {
-    if (intentId != null && intentId != _intentId || deviceId != null && deviceId != _deviceId) return Future<void>.value();
+    if (intentId != null && intentId != _intentId || deviceId != null && deviceId != _deviceId && !(force && _deviceId == null)) return Future<void>.value();
     ++_generation;
     _phase = reason == 'cancelled' ? DirectApConnectionPhase.cancelled : DirectApConnectionPhase.idle;
     _record('direct_ap_lease_released', reason: reason);

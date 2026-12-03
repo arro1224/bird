@@ -1,3 +1,5 @@
+import 'package:aves/bird_companion/features/connection/domain/direct_ap_stop_intent.dart';
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
@@ -176,6 +178,22 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
   }
 
   final ProvisioningRepository _repository;
+  CancelToken? _phoneRadioCancellation;
+  int _nextGeneration() {
+    _phoneRadioCancellation?.cancel('Network intent ended');
+    _phoneRadioCancellation = null;
+    return ++_generation;
+  }
+
+  Future<void> openNativeWifiProbe() async {
+    if (directApHandoff?.state.active == true) await directApHandoff!.cancel();
+    if (_repository case final PhoneRadioReadiness radios) await radios.openNativeWifiProbe();
+  }
+
+  Future<void> openWifiSettings() async {
+    if (_repository case final PhoneRadioReadiness radios) await radios.openPhoneRadioSettings(PhoneRadio.wifi);
+  }
+
   int? _savedStaGeneration;
   String? _savedStaHandoffId;
 
@@ -299,7 +317,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
 
   Future<void> startDirectAp(ProvisioningDeviceInfo info) async {
     if (state.phase == NetworkProvisioningPhase.startingDirectAp || directApHandoff?.state.active == true) return;
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     if (!info.capabilities.directAp) {
       emit(
         NetworkProvisioningState(
@@ -321,6 +339,13 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     );
     _beginIntent('ap_intent_started');
     try {
+      if (_repository case final PhoneRadioReadiness radios) {
+        final cancellation = _phoneRadioCancellation = CancelToken();
+        await radios.ensurePhoneRadio(PhoneRadio.wifi, cancellation);
+        if (isClosed || generation != _generation) return;
+        _phoneRadioCancellation = null;
+      }
+
       if (directApHandoff != null) {
         final current = await _repository.getNetworkStatus();
         if (isClosed || generation != _generation) return;
@@ -390,7 +415,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
         _stopValidationInFlight = false;
       }
     }
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     if (reconcileStop) _beginIntent('stop_ap_intent_started');
     emit(
       state.copyWith(
@@ -439,14 +464,13 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     _stopStaReconciliation();
     _stopStopReconciliation();
     final repository = _repository;
-    if (handoffDirectAp && verifyBusiness && cancelToken == null && info.capabilities.staSavedConfigReuse &&
-        repository is SavedStaRepository && (repository as SavedStaRepository).pendingSavedStaRequestId != null) {
+    if (handoffDirectAp && verifyBusiness && cancelToken == null && info.capabilities.staSavedConfigReuse && repository is SavedStaRepository && (repository as SavedStaRepository).pendingSavedStaRequestId != null) {
       _resume = null;
       _clearScanAccumulator();
       emit(NetworkProvisioningState(trustedDeviceId: info.deviceId, capabilities: info.capabilities));
       return resumeSavedSta();
     }
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     final previous = state;
     final request = _resume = _NetworkResume(info, generation, handoffDirectAp, verifyBusiness, cancelToken, previous);
     if (cancelToken != null) {
@@ -509,6 +533,10 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     final handoffDirectAp = request.handoff;
     final verifyBusiness = request.verify;
     try {
+      final repository = _repository;
+      final stop = reconcileStop && repository is DirectApStopIntentRepository ? await _boundedResume(request, (repository as DirectApStopIntentRepository).readStopIntent(info.deviceId)) : null;
+      if (!_resumeCurrent(request)) return;
+      if (stop?.operationId != null) _lastStopOperationId ??= stop!.operationId;
       final status = await _boundedResume(request, _repository.getNetworkStatus());
       if (!_resumeCurrent(request)) return;
       request.token.throwIfCancellationRequested();
@@ -524,6 +552,16 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
         },
       );
       emit(_observed(state, status));
+      if (stop != null && !status.busy && status.activeMode == ProvisioningNetworkMode.directAp) {
+        _finishResume(request, allowRetry: true);
+        emit(state.copyWith(phase: NetworkProvisioningPhase.failure, error: const NetworkStatusConfirmationException(), canCancel: false));
+        return; // An old AP endpoint cannot override the persisted stop intention.
+      }
+      if (stop != null && !status.busy && status.activeMode == ProvisioningNetworkMode.none) {
+        _finishResume(request, allowRetry: true);
+        emit(state.copyWith(phase: NetworkProvisioningPhase.stopped, stoppedStaRestored: false, canCancel: false, clearError: true));
+        return;
+      }
       if (reconcileStop && _lastStopOperationId != null && status.operationId == _lastStopOperationId && !status.busy && status.activeMode != ProvisioningNetworkMode.directAp) {
         _finishResume(request);
         _beginIntent('resume_stop_terminal');
@@ -575,13 +613,21 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
         );
         return;
       }
-      if (status.activeMode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected && status.baseUri != null) {
-        if (directApHandoff != null && handoffDirectAp) {
-          _finishResume(request);
-          _staReady(status.baseUri!, status.operationId ?? 'existing-sta');
+      if (status.activeMode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected && (status.baseUri != null || resolveStaEndpoint != null)) {
+        if (stop != null) emit(state.copyWith(phase: NetworkProvisioningPhase.stopped, stoppedStaRestored: true));
+        final endpoint = status.baseUri ?? await _boundedResume(request, resolveStaEndpoint?.call(info.deviceId).timeout(const Duration(seconds: 5)) ?? Future<Uri?>.value());
+        if (!_resumeCurrent(request)) return;
+        if (endpoint == null) {
+          _pollResumedStatus(request);
           return;
         }
-        if (verifyBusiness) await _boundedResume(request, _verifyResumedTerminal(status));
+        final resolved = _withStaEndpoint(status, endpoint);
+        if (directApHandoff != null && handoffDirectAp) {
+          _finishResume(request);
+          _staReady(endpoint, status.operationId ?? 'existing-sta');
+          return;
+        }
+        if (verifyBusiness) await _boundedResume(request, _verifyResumedTerminal(resolved));
         if (!_resumeCurrent(request) || request.token.isCancelled) return;
         _finishResume(request);
         emit(
@@ -590,7 +636,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
             activeOperationId: status.operationId,
             clearOperation: status.operationId == null,
             operationState: status.operationState,
-            baseUri: status.baseUri,
+            baseUri: endpoint,
             confirmedMode: ProvisioningNetworkMode.infrastructureSta,
             canCancel: false,
             clearError: true,
@@ -739,14 +785,17 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
           await _boundedNetworkRead((_repository as StoppedDirectApCleanup).confirmStoppedNetwork(state.trustedDeviceId!, _lastStopOperationId!), token);
           if (isClosed || generation != _generation || token.isCancelled) return;
         }
-        if (status.activeMode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected && status.baseUri != null) {
+        if (status.activeMode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected) {
+          emit(state.copyWith(phase: NetworkProvisioningPhase.stopped, stoppedStaRestored: true));
+          final endpoint = status.baseUri ?? await _boundedNetworkRead(resolveStaEndpoint?.call(state.trustedDeviceId!).timeout(const Duration(seconds: 5)) ?? Future<Uri?>.value(), token);
+          if (isClosed || generation != _generation || token.isCancelled || endpoint == null) return;
           if (directApHandoff != null) {
-            _staReady(status.baseUri!, _lastStopOperationId!);
+            _staReady(endpoint, _lastStopOperationId!);
           } else {
-            await _boundedNetworkRead(_verifyResumedTerminal(status), token);
+            await _boundedNetworkRead(_verifyResumedTerminal(_withStaEndpoint(status, endpoint)), token);
             if (isClosed || generation != _generation || token.isCancelled) return;
             _stopStopReconciliation();
-            emit(state.copyWith(phase: NetworkProvisioningPhase.success, baseUri: status.baseUri, confirmedMode: ProvisioningNetworkMode.infrastructureSta, stoppedStaRestored: true, clearError: true));
+            emit(state.copyWith(phase: NetworkProvisioningPhase.success, baseUri: endpoint, confirmedMode: ProvisioningNetworkMode.infrastructureSta, stoppedStaRestored: true, clearError: true));
           }
           return;
         }
@@ -760,8 +809,8 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       // complete an operation whose BLE result disappeared with the AP.
       if (state.phase == NetworkProvisioningPhase.stopped && state.stoppedStaRestored == true) {
         final id = state.trustedDeviceId;
-        final endpoint = id == null ? null : await resolveStaEndpoint?.call(id).timeout(const Duration(seconds: 5));
-        if (!isClosed && generation == _generation && endpoint != null && directApHandoff != null) _staReady(endpoint, _lastStopOperationId!);
+        final endpoint = id == null ? null : await _boundedNetworkRead(resolveStaEndpoint?.call(id).timeout(const Duration(seconds: 5)) ?? Future<Uri?>.value(), token);
+        if (!isClosed && generation == _generation && !token.isCancelled && endpoint != null && directApHandoff != null) _staReady(endpoint, _lastStopOperationId!);
       }
     } catch (error, stack) {
       if (!isClosed && generation == _generation) _trace('stop_network_verification_pending', error: error, stack: stack);
@@ -776,7 +825,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     _stopStopReconciliation();
     _lastStopOperationId = null;
     if (directApHandoff?.state.active == true) unawaited(directApHandoff!.cancel());
-    _generation++;
+    _nextGeneration();
     _clearScanAccumulator();
     emit(const NetworkProvisioningState());
   }
@@ -788,7 +837,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
 
   Future<void> retryCredentialSave() async {
     if (state.phase != NetworkProvisioningPhase.failure || state.error is! ProvisioningCredentialSaveException) return;
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     emit(state.copyWith(phase: NetworkProvisioningPhase.confirmingNetwork, clearError: true));
     try {
       final status = await _repository.getNetworkStatus();
@@ -808,7 +857,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
   void openWifiProvisioning(ProvisioningDeviceInfo info) {
     _stopStopReconciliation();
     _lastStopOperationId = null;
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     _clearScanAccumulator();
     // The status read that led here stays valid evidence for the same box: the
     // form must be able to show "the box is already on this network" and the
@@ -952,7 +1001,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       );
       return;
     }
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     _clearScanAccumulator();
     emit(
       state.copyWith(
@@ -967,7 +1016,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     );
     _scanDeadline = Timer(wifiScanTimeout, () {
       if (isClosed || state.phase != NetworkProvisioningPhase.scanningWifi) return;
-      _generation++;
+      _nextGeneration();
       emit(state.copyWith(phase: NetworkProvisioningPhase.failure, error: const NetworkOperationFailedException(), failureOrigin: NetworkProvisioningFailureOrigin.wifiScan, clearOperation: true, canCancel: false));
     });
     try {
@@ -1008,7 +1057,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
   }
 
   void returnToWifiMethodSelection() {
-    _generation++;
+    _nextGeneration();
     _clearScanAccumulator();
     emit(
       state.copyWith(
@@ -1042,7 +1091,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       emit(state.copyWith(phase: NetworkProvisioningPhase.methodUnavailable));
       return;
     }
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     _beginIntent('network_intent_started');
     _trace('sta_intent_started', fields: {'network_identity_hash': sha256.convert(utf8.encode(configuration.ssid)).toString()});
     emit(
@@ -1089,21 +1138,23 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     if (repository == null || isClosed || networkOperationBusy || directApHandoff?.state.active == true) return;
     final previous = repository.pendingSavedStaRequestId;
     if (profile == null && previous == null) return;
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     final deviceId = state.trustedDeviceId;
     bool current() => !isClosed && generation == _generation && state.trustedDeviceId == deviceId;
     _savedStaGeneration = generation;
     _beginIntent('saved_sta_intent_started');
-    emit(state.copyWith(
-      phase: NetworkProvisioningPhase.configuringSta,
-      operationState: NetworkOperationState.connectingSta,
-      clearFailureOrigin: true,
-      clearOperation: true,
-      clearConfirmedMode: true,
-      clearBaseUri: true,
-      clearError: true,
-      canCancel: false,
-    ));
+    emit(
+      state.copyWith(
+        phase: NetworkProvisioningPhase.configuringSta,
+        operationState: NetworkOperationState.connectingSta,
+        clearFailureOrigin: true,
+        clearOperation: true,
+        clearConfirmedMode: true,
+        clearBaseUri: true,
+        clearError: true,
+        canCancel: false,
+      ),
+    );
     try {
       String? acceptedId;
       if (previous == null) {
@@ -1138,10 +1189,12 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
         if (operation != null) {
           if ((acceptedId != null && operation.id != acceptedId) || (profile != null && operation.profileId != profile.id)) throw const NetworkStatusConfirmationException();
           acceptedId = operation.id;
-          emit(_observed(state, operation.networkStatus).copyWith(
-            activeOperationId: operation.id,
-            canCancel: operation.outcome == null && _cancellingOperationId != operation.id,
-          ));
+          emit(
+            _observed(state, operation.networkStatus).copyWith(
+              activeOperationId: operation.id,
+              canCancel: operation.outcome == null && _cancellingOperationId != operation.id,
+            ),
+          );
           if (operation.outcome != null && (operation.outcome != SavedStaOutcome.succeeded || !operation.networkStatus.busy)) {
             await _finishSavedSta(repository, operation, current);
             return;
@@ -1180,11 +1233,13 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       await repository.clearSavedStaRequest(operation.requestId);
       if (!current()) return;
       final cancelled = operation.outcome == SavedStaOutcome.cancelled;
-      emit(state.copyWith(
-        phase: cancelled ? NetworkProvisioningPhase.cancelled : NetworkProvisioningPhase.failure,
-        error: cancelled ? null : operation.targetError ?? const NetworkOperationFailedException(),
-        canCancel: false,
-      ));
+      emit(
+        state.copyWith(
+          phase: cancelled ? NetworkProvisioningPhase.cancelled : NetworkProvisioningPhase.failure,
+          error: cancelled ? null : operation.targetError ?? const NetworkOperationFailedException(),
+          canCancel: false,
+        ),
+      );
       return;
     }
     if (status.busy || status.activeMode != ProvisioningNetworkMode.infrastructureSta || status.operationState != NetworkOperationState.staConnected || status.baseUri == null) {
@@ -1219,7 +1274,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
   /// password.
   Future<void> continueOnCurrentNetwork() async {
     if (isClosed || networkOperationBusy || directApHandoff?.state.active == true) return;
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     emit(
       state.copyWith(
         phase: NetworkProvisioningPhase.confirmingNetwork,
@@ -1236,8 +1291,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       emit(_observed(state, status));
       final mode = status.activeMode;
       final terminal =
-          (mode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected) ||
-          (mode == ProvisioningNetworkMode.directAp && status.operationState == NetworkOperationState.apReady);
+          (mode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected) || (mode == ProvisioningNetworkMode.directAp && status.operationState == NetworkOperationState.apReady);
       if (status.busy || !terminal || status.baseUri == null) throw const NetworkStatusConfirmationException();
       if (directApHandoff != null) {
         if (mode == ProvisioningNetworkMode.infrastructureSta) {
@@ -1286,7 +1340,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
         ? NetworkProvisioningPhase.choosingWifiNetwork
         : null;
     if (phase == null) return;
-    _generation++;
+    _nextGeneration();
     _clearScanAccumulator();
     emit(
       state.copyWith(
@@ -1303,10 +1357,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
   bool get canRetryLastWifiTarget => state.lastWifiTarget != null && (state.capabilities?.wifiManual == true || state.capabilities?.wifiScan == true);
 
   /// True when the box itself reported a reachable target network.
-  bool get canContinueOnCurrentNetwork =>
-      state.observedMode == ProvisioningNetworkMode.infrastructureSta &&
-      (state.observedSta?.ssid?.isNotEmpty ?? false) &&
-      !networkOperationBusy;
+  bool get canContinueOnCurrentNetwork => state.observedMode == ProvisioningNetworkMode.infrastructureSta && (state.observedSta?.ssid?.isNotEmpty ?? false) && !networkOperationBusy;
 
   Future<void> startDppProvisioning() async {
     final currentError = state.error;
@@ -1320,7 +1371,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       emit(state.copyWith(phase: NetworkProvisioningPhase.methodUnavailable));
       return;
     }
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     emit(
       state.copyWith(
         phase: NetworkProvisioningPhase.preparingDpp,
@@ -1365,7 +1416,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     }
     final resume = _resume;
     final wasResumed = resume != null && _resumeCurrent(resume);
-    final generation = ++_generation;
+    final generation = _nextGeneration();
     _cancellingOperationId = operationId;
     emit(state.copyWith(canCancel: false));
     try {
@@ -1536,8 +1587,13 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
       return;
     }
     if (payload is NetworkRecovered) {
-      if (reconcileStop && state.phase == NetworkProvisioningPhase.stoppingDirectAp && payload.recoveredMode == ProvisioningNetworkMode.infrastructureSta && payload.baseUri != null) {
-        _staReady(payload.baseUri!, payload.operationId);
+      if (reconcileStop && state.phase == NetworkProvisioningPhase.stoppingDirectAp && payload.recoveredMode == ProvisioningNetworkMode.infrastructureSta) {
+        if (payload.baseUri != null) {
+          _staReady(payload.baseUri!, payload.operationId);
+        } else {
+          emit(state.copyWith(phase: NetworkProvisioningPhase.stopped, stoppedStaRestored: true, observedMode: ProvisioningNetworkMode.infrastructureSta));
+          unawaited(_pollStoppedNetwork(_generation));
+        }
         return;
       }
       final acceptsRecovery = switch (state.phase) {
@@ -1813,7 +1869,7 @@ final class NetworkProvisioningCubit extends Cubit<NetworkProvisioningState> {
     _stopStopReconciliation();
     _endIntent();
     _stopStaReconciliation();
-    _generation++;
+    _nextGeneration();
     await _eventSubscription.cancel();
     return super.close();
   }
@@ -1860,6 +1916,7 @@ final class NetworkOperationFailedException implements Exception {
 }
 
 Object _safePresentationError(Object error) {
+  if (error is PhoneRadioException) return error;
   if (error is ProvisioningException) {
     return ProvisioningException(
       code: error.code,
@@ -1872,3 +1929,16 @@ Object _safePresentationError(Object error) {
   }
   return const NetworkOperationFailedException();
 }
+
+ProvisioningNetworkStatus _withStaEndpoint(ProvisioningNetworkStatus status, Uri endpoint) => ProvisioningNetworkStatus(
+  activeMode: status.activeMode,
+  desiredMode: status.desiredMode,
+  operationState: status.operationState,
+  operationId: status.operationId,
+  busy: status.busy,
+  baseUri: endpoint,
+  directAp: status.directAp,
+  infrastructureSta: status.infrastructureSta,
+  lastError: status.lastError,
+  updatedAt: status.updatedAt,
+);

@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "batch": "20261203-B3",
+  "execution_status": "pending_real_board_and_phones",
+  "acceptance": [
+    {
+      "id": "B3-H01",
+      "case": "Production old backend with feedback-capabilities 404",
+      "checks": [
+        "AI cancelled is separate from whole-round safe stop",
+        "show unsupported/manual confirmation",
+        "no repeated requests to nonexistent round endpoint",
+        "no premature delete"
+      ]
+    },
+    {
+      "id": "B3-H02",
+      "case": "New backend returns data=null",
+      "checks": [
+        "show no round record and keep pending",
+        "do not cache this as confirmed",
+        "manual refresh may obtain a later valid record"
+      ]
+    },
+    {
+      "id": "B3-H03",
+      "case": "Import/queued/missing-stage/unknown-stage/actual AI stages on every entry",
+      "checks": [
+        "cancel appears only for actual analyzing running/paused analysis job",
+        "home/detail/job-center controls agree",
+        "cancel target is original analysis_job_id"
+      ]
+    },
+    {
+      "id": "B3-H04",
+      "case": "Cancel with RAW Worker, smart-follow file and legacy child copy still active",
+      "checks": [
+        "show stopping until safe boundary actually exits",
+        "pending worker/follow/copy IDs and in-flight count must all clear before whole-round completion",
+        "bounded foreground polling and manual check beyond 90 seconds"
+      ]
+    },
+    {
+      "id": "B3-H05",
+      "case": "Cross-project, cross-round and unrelated ordinary-copy isolation",
+      "checks": [
+        "only the confirmed analysis job is posted",
+        "other projects/rounds/copies keep running",
+        "board logs prove the backend association scope"
+      ]
+    },
+    {
+      "id": "B3-H06",
+      "case": "Lost ACK, App restart, progress/version movement and explicit VERSION_CONFLICT",
+      "checks": [
+        "original key/body/version retained for unknown results",
+        "only explicit refusal retires an attempt",
+        "read latest state on 409",
+        "do not silently cancel a different round"
+      ]
+    },
+    {
+      "id": "B3-H07",
+      "case": "Switch endpoint/device during summary, round and action response",
+      "checks": [
+        "late response rejected by session generation",
+        "new device record cannot be cleared by old response",
+        "same job IDs on different devices remain isolated"
+      ]
+    },
+    {
+      "id": "B3-H08",
+      "case": "Delete while stopping and retain completed artifacts",
+      "checks": [
+        "App prevents pending deletion",
+        "backend returns job_worker_still_stopping for actual in-flight work",
+        "original files and completed derivatives/copy results remain intact",
+        "valid safe-stop receipt allows subsequent user-directed removal of job record"
+      ]
+    }
+  ],
+  "evidence": [
+    "APK build identity",
+    "phone and board UTC timeline",
+    "analysis_job_id / import_job_id / child IDs",
+    "X-Idempotency-Key and version",
+    "round-cancellation response and Worker/file boundary logs"
+  ],
+  "backend_boundary": "App implements contract, UI, bounded polling and intent safety. Actual Worker exit, association isolation and file retention require the new backend on a test board.",
+  "deployments": "No new APK, phone install or board deployment performed"
+}

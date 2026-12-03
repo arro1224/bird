@@ -295,9 +295,10 @@ void main() {
     expect((env.store.values['import-analysis-intents:v1:box-a'] as Map)['format'], 2);
   });
 
-  test('pre-import cancellation persists stable job action key and confirms only box state', () async {
+  test('AI-stage cancellation persists stable job action key and confirms only box state', () async {
     final env = Environment();
     await env.start();
+    env.enterAnalysis();
     final job = await env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1');
     expect(job.state, BirdJobState.cancelled);
     expect(env.service.cancelPending(job.id), isFalse);
@@ -312,6 +313,7 @@ void main() {
     test('unknown cancel ${applied ? 'after' : 'before'} commit stays pending and replays no newer version', () async {
       final env = Environment();
       await env.start();
+      env.enterAnalysis();
       if (applied) {
         env.backend.afterControlError = const ApiException(message: 'lost ACK');
       } else {
@@ -319,7 +321,7 @@ void main() {
       }
       await expectLater(env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1'), throwsA(isA<ImportAnalysisPending>().having((e) => e.cancel, 'cancel', true)));
       expect(env.service.cancelPending('analysis-project-1'), isTrue);
-      expect(env.service.snapshot('project-1')!.analysisJob.state, BirdJobState.queued);
+      expect(env.service.snapshot('project-1')!.analysisJob.state, BirdJobState.running);
       env.restartPhone();
       final recovered = await env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1');
       expect(recovered.state, BirdJobState.cancelled);
@@ -331,6 +333,7 @@ void main() {
   test('pending cancel keeps the original request identity when the box ran a newer version without refusing it', () async {
     final env = Environment();
     await env.start();
+    env.enterAnalysis();
     env.backend.beforeControlError = const ApiException(message: 'lost');
     await expectLater(env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1'), throwsA(isA<ImportAnalysisPending>()));
     env.backend.current['project-1'] = result('project-1', version: 3, state: BirdJobState.running, dispatch: 'dispatched');
@@ -347,6 +350,7 @@ void main() {
   test('definite not-prepared action rejection is explained and does not leave false cancellation pending', () async {
     final env = Environment();
     await env.start();
+    env.enterAnalysis();
     env.backend.beforeControlError = const ApiException(message: 'not ready', code: 'import_analysis_not_prepared', statusCode: 422);
     await expectLater(env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'import_analysis_not_prepared')));
     expect(env.service.cancelPending('analysis-project-1'), isFalse);
@@ -359,6 +363,7 @@ void main() {
     while (env.backend.current.isEmpty) {
       await Future<void>.delayed(Duration.zero);
     }
+    env.enterAnalysis(version: 1);
     await env.service.refresh('project-1');
     env.backend.beforeControlError = const ApiException(message: 'lost cancel');
     await expectLater(env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1'), throwsA(isA<ImportAnalysisPending>()));
@@ -366,7 +371,7 @@ void main() {
     env.backend.responseGate!.complete();
     await assertion;
     expect(env.service.cancelPending('analysis-project-1'), isTrue);
-    expect(env.service.snapshot('project-1')!.analysisJob.state, BirdJobState.queued);
+    expect(env.service.snapshot('project-1')!.analysisJob.state, BirdJobState.running);
     env.backend.readError = null;
     await env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1');
     expect(env.backend.controls.map((c) => c.$4).toSet(), hasLength(1));
@@ -375,6 +380,7 @@ void main() {
   test('queued ACK plus failed status query remains cancellation pending, never cancelled', () async {
     final env = Environment();
     await env.start();
+    env.enterAnalysis();
     env.backend.ackQueued = true;
     env.backend.afterControl = () => env.backend.readError = StateError('lost query');
     await expectLater(env.service.controlAnalysis('project-1', 'cancel', jobId: 'analysis-project-1'), throwsA(isA<ImportAnalysisPending>()));
@@ -422,6 +428,7 @@ class Environment {
   late ImportAnalysisService service = makeService();
   ImportAnalysisService makeService() => ImportAnalysisService(repository: backend, batches: projects, cache: store, readCapabilities: () async => caps, deviceId: () => device, contextKey: () => context);
   void restartPhone() => service = makeService();
+  void enterAnalysis({int version = 0}) => backend.current['project-1'] = result('project-1', version: version, state: BirdJobState.running, dispatch: 'dispatched');
   Future<ImportStartResult> start() => service.start(name: 'One start', cardId: 'card-1', analysis: const AutoAnalysisRequest());
   List<Map> get records => ((store.values['import-analysis-intents:v1:$device'] as Map?)?['records'] as Map? ?? {}).values.cast<Map>().toList();
 }

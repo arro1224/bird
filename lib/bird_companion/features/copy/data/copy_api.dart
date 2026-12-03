@@ -92,11 +92,13 @@ class CopyApi {
 
   Future<CopyDeviceList> devices() async {
     final generation = ++_deviceReadGeneration;
+    final session = _c.sessionGeneration;
     final baseUri = _c.baseUri;
     final raw = await _c.get(
       ApiEndpoints.storageDevices,
       headers: _protocolHeader,
     );
+    if (session != _c.sessionGeneration || baseUri != _c.baseUri) throw const ApiException(message: 'Device session changed while reading storage', code: 'COPY_SESSION_CHANGED', retryable: true);
     final list = raw['devices'];
     if (list is! List) {
       throw const ProtocolCompatibilityException('devices', '必须是设备列表');
@@ -253,7 +255,9 @@ class CopyApi {
       final request = _createAtomic(draft, previewToken, slot);
       _atomicRequests[slot] = request;
       _atomicActiveIntents[slot] = intent;
-      try { return await request; } finally {
+      try {
+        return await request;
+      } finally {
         if (identical(_atomicRequests[slot], request)) {
           _atomicRequests.removeWhere((key, _) => key == slot);
           _atomicActiveIntents.remove(slot);
@@ -286,11 +290,18 @@ class CopyApi {
       if (saved['intent'] != intent) throw const CopyCreationPending();
       record = Map<String, dynamic>.from(saved);
     } else {
-      record = {'intent': intent, 'key': 'copy-atomic-$previewToken', 'body': {...draft.toJson(), 'preview_token': previewToken, 'save_preferences_on_create': true}};
+      record = {
+        'intent': intent,
+        'key': 'copy-atomic-$previewToken',
+        'body': {...draft.toJson(), 'preview_token': previewToken, 'save_preferences_on_create': true},
+      };
       await creationStorage?.write(slot, record);
       _atomicPending[slot] = record;
     }
-    void check() { if (_creationSlot != slot) throw StateError('盒子连接已变化，请返回原盒子查询复制创建结果。'); }
+    void check() {
+      if (_creationSlot != slot) throw StateError('盒子连接已变化，请返回原盒子查询复制创建结果。');
+    }
+
     check();
     try {
       final response = await _c.post(ApiEndpoints.copyJobs, data: Map<String, dynamic>.from(record['body'] as Map), idempotencyKey: record['key'] as String, headers: _protocolHeader);

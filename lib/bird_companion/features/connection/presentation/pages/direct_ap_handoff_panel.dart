@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
@@ -10,9 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class DirectApHandoffPanel extends StatelessWidget {
-  const DirectApHandoffPanel({super.key, required this.cubit, required this.onBack});
+  const DirectApHandoffPanel({super.key, required this.cubit, required this.onBack, this.onOpenNativeProbe});
   final DirectApHandoffCubit cubit;
   final VoidCallback onBack;
+  final Future<void> Function()? onOpenNativeProbe;
   static const _wifi = MethodChannel('bird_companion/birdbox_wifi/methods');
 
   @override
@@ -94,6 +96,7 @@ class DirectApHandoffPanel extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           // 按钮之间必须留缝：三个实心绿块贴在一起会被看成一整块（现场反馈）。
           ..._actions(cubit, state, failed: failed, sta: pending.isSta, onBack: onBack, onOpenWifiSettings: () => unawaited(openWifiSettings())),
+          if (kDebugMode && failed && !pending.isSta && onOpenNativeProbe != null) TextButton(onPressed: () => unawaited(onOpenNativeProbe!()), child: const Text('打开原生 Wi-Fi 诊断探针')),
           if (!failed) TextButton(onPressed: onBack, child: const Text('返回连接方式')),
           if (dependencies != null)
             TextButton(

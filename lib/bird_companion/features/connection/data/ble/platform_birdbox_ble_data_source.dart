@@ -543,7 +543,7 @@ final class MethodChannelBirdBoxBlePlatform implements BirdBoxBlePlatform, BirdB
   }
 }
 
-final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleScanDiagnosticSource, BleProvisioningControl, BirdBoxPairingPreparation, BleFailureDiagnostics, BleNativeReleaseState {
+final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleScanDiagnosticSource, BleProvisioningControl, BirdBoxPairingPreparation, BirdBoxBondLossRecovery, BleFailureDiagnostics, BleNativeReleaseState {
   PlatformBirdBoxBleDataSource({
     BirdBoxBlePlatform? platform,
     this._diagnosticSink,
@@ -572,6 +572,17 @@ final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleSca
   final BirdBoxBlePlatform _platform;
   final Duration preparationTimeout, preflightResponseTimeout, freshAdvertisementTimeout, releaseTimeout;
   _PublicPreparation? _publicPreparation;
+  String? _bondRecoveryPeer;
+  DateTime? _bondRecoveryExpiry;
+  @override
+  void consentToBondLossRecovery(BirdBoxAdvertisement advertisement) {
+    if (_publicPreparation != null) throw const ProvisioningException(code: ProvisioningErrorCode.bleOperationBusy, retryable: true);
+    final peer = advertisement.platformDeviceId;
+    if (peer == null || peer.isEmpty) throw const ProvisioningException(code: ProvisioningErrorCode.invalidRequest, retryable: false);
+    _bondRecoveryPeer = peer;
+    _bondRecoveryExpiry = _clock().add(const Duration(seconds: 30));
+  }
+
   _PublicRequest? _publicRequest;
   _ExpectedReset? _expectedReset;
   int? _controlledReleaseGeneration;
@@ -655,6 +666,8 @@ final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleSca
   final _pairingProgress = StreamController<BlePairingProgress>.broadcast(sync: true);
   @override
   Object claimSession() {
+    _bondRecoveryPeer = null;
+    _bondRecoveryExpiry = null;
     _cancelPublicPreparation();
     _flowId = 'flow-${_clock().microsecondsSinceEpoch}-${_scanSessionSequence++}';
     _nextScanTrigger = 'user_scan';
@@ -666,6 +679,8 @@ final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleSca
   @override
   Future<void> endSession(Object owner) async {
     if (!ownsSession(owner)) return;
+    _bondRecoveryPeer = null;
+    _bondRecoveryExpiry = null;
     _cancelPublicPreparation();
     await stopScan();
     if (!ownsSession(owner)) return;
@@ -1353,6 +1368,10 @@ final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleSca
       throw const ProvisioningException(code: ProvisioningErrorCode.blePairingPreflightUnavailable, retryable: false);
     }
     final run = _PublicPreparation(_sessionOwner, _preflightIds.create());
+    run.allowBondLossRecovery = _bondRecoveryPeer != null && _bondRecoveryPeer == advertisement.platformDeviceId && _bondRecoveryExpiry?.isAfter(_clock()) == true;
+    _bondRecoveryPeer = null; // One explicit selection; never retained across a retry loop.
+    _bondRecoveryExpiry = null;
+
     _publicCleanupOwned = true;
     final failure = BleAttemptFailure(attemptId: run.id, traceId: _lastTraceId ?? _activeTraceId, flowId: _flowId);
     _publicPreparation = run;
@@ -1531,6 +1550,13 @@ final class PlatformBirdBoxBleDataSource implements BirdBoxBleDataSource, BleSca
           requestId: run.id,
           resultCode: evidence.bondDisappearedDiagnostic,
         );
+        if (run.allowBondLossRecovery && !run.bondLossRecovered && !run.preflightRequested) {
+          // No destructive action here: continue only to public Device Info and
+          // the existing identity-correlated, token-scoped preflight protocol.
+          run.bondLossRecovered = true;
+          await _recordConnectionDiagnostic(eventType: 'pairing_preflight_recovery_consented', operationName: 'pairing_preflight', requestId: run.id, resultCode: 'public_preflight_once_after_bond_loss');
+          return bond;
+        }
         throw ProvisioningException(
           code: evidence.bondDisappearedCode,
           retryable: true,
@@ -2447,6 +2473,8 @@ final class _PublicPreparation {
 
   /// v10 问题 9 的证据位：本轮是否真的发出过预检请求/收到结果，以及原生
   /// 是否主动调用过 createBond。仅用于错误归因，不改变配对时序。
+  bool allowBondLossRecovery = false;
+  bool bondLossRecovered = false;
   bool preflightRequested = false;
   bool preflightResultReceived = false;
   bool createBondInvoked = false;

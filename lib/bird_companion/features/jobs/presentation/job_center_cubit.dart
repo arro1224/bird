@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/core/session/session_refresh_coordinator.dart';
@@ -7,6 +8,7 @@ import 'package:aves/bird_companion/core/models/job_models.dart';
 import 'package:aves/bird_companion/features/jobs/domain/job_repository.dart';
 import 'package:aves/bird_companion/features/jobs/data/import_analysis_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/widgets.dart';
 
 class JobCenterState {
   const JobCenterState({this.loading = false, this.loadingMore = false, this.jobs = const [], this.hasMore = false, this.nextCursor, this.error, this.actingJobId});
@@ -37,12 +39,15 @@ class JobCenterCubit extends Cubit<JobCenterState> {
   }
   final JobRepository _repository;
   final ImportAnalysisService? importAnalysis;
-  bool cancellationPending(String id) => state.jobs.any((job) => job.id == id && job.pendingCancellation) || importAnalysis?.cancelPending(id) == true;
+  bool cancellationPending(String id) =>
+      state.jobs.any((job) => job.id == id && job.pendingCancellation) || importAnalysis?.cancelPending(id) == true || (_repository is PendingJobCancellation && (_repository as PendingJobCancellation).cancellationPending(id));
   final AppDataChangeBus? _dataChanges;
   StreamSubscription<int>? _refreshSubscription;
   StreamSubscription<DeviceEvent>? _eventSubscription;
   StreamSubscription<AppDataChange>? _dataSubscription;
   bool _loadInFlight = false;
+  Timer? _cancelPollTimer;
+  final _cancelPollWindow = CancellationPollWindow();
   bool _authorityReady = false;
 
   void _mergeEvent(Map<String, dynamic> payload) {
@@ -100,6 +105,7 @@ class JobCenterCubit extends Cubit<JobCenterState> {
       );
     } finally {
       _loadInFlight = false;
+      _configureCancellationPolling();
     }
   }
 
@@ -143,7 +149,7 @@ class JobCenterCubit extends Cubit<JobCenterState> {
       return;
     }
     final wireAction = action == 'retry' ? 'retry_failed' : action;
-    if (wireAction == 'cancel' && current.pendingCancellation && current.isTerminal) {
+    if (wireAction == 'cancel' && cancellationPending(current.id) && (current.isTerminal || !current.canCancelInCurrentPhase)) {
       await load();
       return;
     }
@@ -165,8 +171,7 @@ class JobCenterCubit extends Cubit<JobCenterState> {
       // intent for this job, so a stale page version never blocks it.
       final version = current.version;
       if (!ownedAnalysis && version == null) throw StateError('The task version is unavailable');
-      final updated =
-          ownedAnalysis
+      final updated = ownedAnalysis
           ? await importAnalysis!.controlAnalysis(project, wireAction, jobId: jobId)
           : await _repository.control(
               jobId,
@@ -177,16 +182,31 @@ class JobCenterCubit extends Cubit<JobCenterState> {
       _dataChanges?.publish({AppDataResource.jobs, AppDataResource.device}, reason: 'job_$action');
       emit(state.copyWith(jobs: jobs, clearActing: true));
     } catch (error) {
+      if (error is ApiException && error.statusCode == 409) await load();
+      if (isClosed) return;
       final snapshots = <String, BirdJobStatus>{for (final result in importAnalysis?.snapshots ?? []) result.analysisJob.id: result.analysisJob};
       emit(state.copyWith(jobs: state.jobs.map((job) => snapshots[job.id]?.canReplace(job) == true ? snapshots[job.id]! : job).toList(), error: error, clearActing: true));
+    } finally {
+      _configureCancellationPolling();
     }
+  }
+
+  void _configureCancellationPolling() {
+    _cancelPollTimer?.cancel();
+    if (isClosed) return;
+    final pending = state.jobs.where((job) => _cancelPollWindow.shouldPoll(job.id, pending: cancellationPending(job.id), pollable: job.roundCancellationState?.canPoll ?? true)).toList();
+    if (pending.isEmpty) return;
+    _cancelPollTimer = Timer(const Duration(seconds: 3), () {
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (!isClosed && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) unawaited(load());
+    });
   }
 
   Future<void> delete(String jobId) async {
     if (state.actingJobId != null) return;
     if (!_authorityReady || _loadInFlight) return;
     final current = state.jobs.where((job) => job.id == jobId).firstOrNull;
-    if (current?.canDelete != true) {
+    if (current?.canDelete != true || cancellationPending(jobId)) {
       emit(
         state.copyWith(
           error: StateError('delete is unavailable for $jobId'),
@@ -206,6 +226,7 @@ class JobCenterCubit extends Cubit<JobCenterState> {
 
   @override
   Future<void> close() async {
+    _cancelPollTimer?.cancel();
     await _refreshSubscription?.cancel();
     await _eventSubscription?.cancel();
     await _dataSubscription?.cancel();

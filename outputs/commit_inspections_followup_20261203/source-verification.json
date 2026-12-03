@@ -1,0 +1,16 @@
+{
+  "head_unchanged": true,
+  "old_apk_unchanged": true,
+  "only_three_native_files_changed": true,
+  "dart_pubspec_and_native_build_configuration_unchanged": true,
+  "changed_sources": [
+    "android/app/src/main/java/deckers/thibault/aves/BirdBoxBleChannel.java",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxBleBridgeTest.java",
+    "android/app/src/test/java/deckers/thibault/aves/BirdBoxRadioChannelTest.java"
+  ],
+  "current_source_fingerprint": "6d4cf3d73765ece9754da50ca41d0d032b132863c4f48269f7c9d960c46bc4aa",
+  "source_count": 463,
+  "gitignore_sha256": "3f0a80e445446a0a7bea1c83957671ae69304d11127e6e09f1b46e0b0cd32aae",
+  "all_unrelated_index_entries_unchanged": true,
+  "temporary_added_files_unstaged": 32
+}

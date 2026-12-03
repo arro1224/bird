@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-03",
+  "batch": "B5",
+  "status": "app_implemented_physical_validation_pending",
+  "scope": [
+    "F14/F15 gallery first refresh",
+    "monotonic project version and bounded fresh retries",
+    "consistent filtered scans and serialized cache invalidation",
+    "device/project/query lifecycle isolation",
+    "production project_updated bridge with local HTTP and dual WebSocket tests"
+  ],
+  "checks": {
+    "round1": {
+      "passed": 223,
+      "failed": 0,
+      "log": "round1-tests.log"
+    },
+    "round2": {
+      "passed": 2526,
+      "skipped": 10,
+      "failed": 0,
+      "suite": "test/bird_companion",
+      "log": "round2-full-regression.log"
+    },
+    "original_race_recheck": {
+      "passed": 1,
+      "failed": 0,
+      "log": "original-race-recheck.log"
+    },
+    "analyze": {
+      "result": "No issues found",
+      "log": "analyze-final.log"
+    },
+    "diff_check": "passed",
+    "baseline": {
+      "schema_version": 1,
+      "before_matches_b3_final": true,
+      "head_unchanged": true,
+      "source_changes_match_b5_scope": true,
+      "changed_sources": [
+        "lib/bird_companion/app/app_dependencies.dart",
+        "lib/bird_companion/core/data/project_files_event_bridge.dart",
+        "lib/bird_companion/features/gallery/data/photo_api.dart",
+        "lib/bird_companion/features/gallery/data/photo_local_query_executor.dart",
+        "lib/bird_companion/features/gallery/data/photo_repository_impl.dart",
+        "lib/bird_companion/features/gallery/domain/photo_repository.dart",
+        "lib/bird_companion/features/gallery/presentation/gallery_cubit.dart",
+        "lib/bird_companion/features/gallery/presentation/gallery_page.dart"
+      ],
+      "native_unchanged": true,
+      "release_tools_unchanged": true,
+      "pubspec_and_lock_unchanged": true,
+      "lock_only_mirror_host_changes": true,
+      "old_apk_unchanged": true,
+      "apk_reference_snapshot": "../feedback_b3_20261203/baseline-verified-final.json",
+      "before_source_fingerprint": "5d9b72d1ac4e4205f9a59fe04abcd90666c33d64ee6785a8b70dc19e95adf174",
+      "final_source_fingerprint": "c396045119ee522ce85b1fb11263f041d1192fa437e39eb1a6e406dd24b2c2cf",
+      "source_count": 461,
+      "git_commit_created": false,
+      "apk_built": false,
+      "board_deployed": false,
+      "verified_snapshot": "baseline-verified-final.json",
+      "source_unchanged_during_checks": true
+    }
+  },
+  "new_b5_test_cases": 30,
+  "new_cases_by_file": {
+    "b5_version_convergence_test.dart": 16,
+    "b5_snapshot_pipeline_test.dart": 11,
+    "b5_gallery_binding_test.dart": 3
+  },
+  "test_files_sha256": {
+    "test/bird_companion/features/gallery/b5_gallery_binding_test.dart": "d5f8e0dbf3c7b99278abc169b9c19e2b6c355d3d9d23ef85d3d94c32cf5e05d8",
+    "test/bird_companion/features/gallery/b5_snapshot_pipeline_test.dart": "1b3481fbeb3694d7faf6cc0ff27c2804b04e3ad10597362e311390845cf49ba6",
+    "test/bird_companion/features/gallery/b5_version_convergence_test.dart": "2bba8e191cc3593811c2684257d77f84581b630913eb2e388e7a09397b26a3af"
+  },
+  "fixture_skip_notices": [
+    {
+      "test": "00:33 +471 ~1: D:/Androidstudio2/project/4/test/bird_companion/features/connection/business_http_disconnect_reproduction_test.dart: repeated real HTTP business timeouts no longer downgrade a reachable box",
+      "reason": "Skip: Start serve_disconnect_reproduction.py on loopback first."
+    },
+    {
+      "test": "00:35 +514 ~2: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python directAp RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "00:35 +514 ~3: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python infrastructureSta RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "01:07 +1293 ~4: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_atomic_creation_test.dart: real Python: atomic create, same-token replay, preference CAS and copied-file hashes agree",
+      "reason": "Skip: Requires separate loopback Python atomic-create fixture."
+    },
+    {
+      "test": "01:07 +1293 ~5: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_backend_contract_test.dart: actual Python HTTP: RC3 DTOs, export failures and >1000 event replay",
+      "reason": "Skip: Requires the separately started Python HTTP contract fixture."
+    },
+    {
+      "test": "01:08 +1293 ~6: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_metadata_backend_test.dart: real Python: SmartFollow and ordinary CopyJob update metadata without recopy",
+      "reason": "Skip: Requires isolated production Python metadata fixture."
+    },
+    {
+      "test": "01:44 +1965 ~8: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_continuous_backend_test.dart: current Python: import, incremental Pipeline, one continuous task, pages and hashes",
+      "reason": "Skip: Requires loopback current-backend fixture."
+    },
+    {
+      "test": "01:45 +1969 ~9: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_control_backend_test.dart: actual Python HTTP: pause, committed backlog, frozen finish and verified RC3 files",
+      "reason": "Skip: Start the isolated Python SmartFollow control fixture first."
+    }
+  ],
+  "physical_validation_matrix": "physical-validation-matrix.json",
+  "physical_cases_pending": 10,
+  "adb_devices": 0,
+  "apk": {
+    "path": "D:\\Androidstudio2\\project\\4\\build\\app\\outputs\\flutter-apk\\app-bird-debug.apk",
+    "sha256": "e386b639e313cde0b1deb35dd1881dde449fde9ced871d056ee2836207da8882",
+    "bytes": 120348617,
+    "package_id": "deckers.thibault.aves.bird",
+    "version_code": 179,
+    "version_name": "1.14.12",
+    "certificate_sha256": "542da17c96faff1e6c346e9eca9546b09331633b9bfb9ae60c36675e320081b8",
+    "inspection": "verified"
+  },
+  "git_commit_created": false,
+  "apk_built": false,
+  "board_deployed": false,
+  "next_batches": [
+    "B4",
+    "B6",
+    "B7"
+  ]
+}

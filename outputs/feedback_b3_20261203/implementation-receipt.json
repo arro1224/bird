@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "batch": "20261203-B3",
+  "recorded_at_utc": "2026-12-03T09:46:01.575956+00:00",
+  "authorization": "User requested B3 implementation; supplied documents are contract/evidence input",
+  "implementation": "complete_local",
+  "physical_acceptance": "pending_test_board_and_phones",
+  "scope": [
+    "F10 actual AI-stage cancel entry",
+    "F11 whole-round safe-stop confirmation",
+    "durable request identity and version conflict handling",
+    "foreground bounded polling and manual confirmation",
+    "session isolation and pending deletion guard"
+  ],
+  "checks": {
+    "round1": {
+      "passed": 159,
+      "failed": 0,
+      "log": "round1-tests.log"
+    },
+    "round2": {
+      "passed": 2496,
+      "skipped": 10,
+      "failed": 0,
+      "log": "round2-final-regression.log",
+      "suite": "test/bird_companion"
+    },
+    "analyze": {
+      "result": "No issues found",
+      "log": "analyze-final.log"
+    },
+    "diff_check": "passed",
+    "baseline": {
+      "schema_version": 1,
+      "verified_snapshot": "baseline-verified-final.json",
+      "before_matches_b2": true,
+      "head_unchanged": true,
+      "native_unchanged": true,
+      "release_tools_unchanged": true,
+      "lock_unchanged": true,
+      "lock_only_mirror_host_changes": true,
+      "b2_recovery_and_storage_sources_preserved": true,
+      "b2_dependency_wiring_preserved": "Only JobApi construction gains durable control storage; prior B2 callbacks remain in place",
+      "old_apk_unchanged": true,
+      "b3_changed_sources": [
+        "lib/bird_companion/app/app_dependencies.dart",
+        "lib/bird_companion/core/models/job_models.dart",
+        "lib/bird_companion/core/models/round_cancellation.dart",
+        "lib/bird_companion/features/jobs/data/import_analysis_service.dart",
+        "lib/bird_companion/features/jobs/data/job_api.dart",
+        "lib/bird_companion/features/jobs/data/job_repository_impl.dart",
+        "lib/bird_companion/features/jobs/domain/job_repository.dart",
+        "lib/bird_companion/features/jobs/presentation/job_center_cubit.dart",
+        "lib/bird_companion/features/jobs/presentation/job_detail_cubit.dart",
+        "lib/bird_companion/features/jobs/presentation/widgets/job_card.dart",
+        "lib/bird_companion/features/tasks/domain/task_experience.dart",
+        "lib/bird_companion/features/tasks/presentation/adapters/job_status_view_adapter.dart",
+        "lib/bird_companion/features/tasks/presentation/pages/task_detail_page.dart",
+        "lib/bird_companion/features/tasks/presentation/pages/task_home_page.dart",
+        "lib/bird_companion/features/tasks/presentation/repository_task_experience_controller.dart",
+        "lib/bird_companion/features/tasks/presentation/widgets/import_analysis_progress.dart"
+      ],
+      "before_source_fingerprint": "8d21d680e473040186cbee77d41447977b60b68f85263f36a551e63d043dbbef",
+      "final_source_fingerprint": "5d9b72d1ac4e4205f9a59fe04abcd90666c33d64ee6785a8b70dc19e95adf174",
+      "git_commit_created": false,
+      "apk_built": false,
+      "board_deployed": false
+    }
+  },
+  "new_b3_test_cases": 58,
+  "new_cases_by_file": {
+    "b3_round_cancellation_test.dart": 29,
+    "b3_cancellation_policy_test.dart": 29
+  },
+  "test_files_sha256": {
+    "test/bird_companion/features/jobs/b3_round_cancellation_test.dart": "b2432d65dd2d2d0459aa8993795699990111e8bccfa4034c469f1c8d25607b21",
+    "test/bird_companion/features/tasks/b3_cancellation_policy_test.dart": "9a16f6cce34fecbaef8f7c0c95509f1edc534c2effd4613e932f7b4bc64054be",
+    "test/bird_companion/features/tasks/import_analysis_service_test.dart": "06a69dd7583a15147548063037fe87c9691bea66f3df9962899bb4beff2a050d",
+    "test/bird_companion/features/tasks/f25_b6_import_workflow_ui_test.dart": "2a6572304772f38f834fe48be734dd6751a46479c95c86935d3de834233d56b8",
+    "test/bird_companion/features/tasks/f25_b5_task_semantics_test.dart": "5f49ca2e391fa0ea71b4a23122128c3b61dffaa7f9df9a7bc21ca5a8ebaaaf98",
+    "test/bird_companion/features/tasks/import_analysis_http_test.dart": "23b3b54b1b09ee0861572a38f1c9a1d306a69ab17b869c2e0a4f4c4e56f77507"
+  },
+  "fixture_skip_notices": [
+    {
+      "test": "00:28 +462 ~1: D:/Androidstudio2/project/4/test/bird_companion/features/connection/business_http_disconnect_reproduction_test.dart: repeated real HTTP business timeouts no longer downgrade a reachable box",
+      "reason": "Skip: Start serve_disconnect_reproduction.py on loopback first."
+    },
+    {
+      "test": "00:30 +514 ~2: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python directAp RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "00:30 +514 ~3: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python infrastructureSta RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "01:00 +1292 ~4: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_atomic_creation_test.dart: real Python: atomic create, same-token replay, preference CAS and copied-file hashes agree",
+      "reason": "Skip: Requires separate loopback Python atomic-create fixture."
+    },
+    {
+      "test": "01:00 +1293 ~5: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_backend_contract_test.dart: actual Python HTTP: RC3 DTOs, export failures and >1000 event replay",
+      "reason": "Skip: Requires the separately started Python HTTP contract fixture."
+    },
+    {
+      "test": "01:00 +1293 ~6: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_metadata_backend_test.dart: real Python: SmartFollow and ordinary CopyJob update metadata without recopy",
+      "reason": "Skip: Requires isolated production Python metadata fixture."
+    },
+    {
+      "test": "01:34 +1931 ~8: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_continuous_backend_test.dart: current Python: import, incremental Pipeline, one continuous task, pages and hashes",
+      "reason": "Skip: Requires loopback current-backend fixture."
+    },
+    {
+      "test": "01:35 +1936 ~9: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_control_backend_test.dart: actual Python HTTP: pause, committed backlog, frozen finish and verified RC3 files",
+      "reason": "Skip: Start the isolated Python SmartFollow control fixture first."
+    }
+  ],
+  "skip_notice_note": "Reporter total is 10; explicit reason lines may be fewer. No skipped test is counted as passed.",
+  "apk_built": false,
+  "deployed_to_phone": false,
+  "deployed_to_board": false,
+  "git_commit_created": false,
+  "adb": "no devices attached",
+  "physical_matrix": "physical-validation-matrix.json",
+  "backend_boundary": "Actual worker/file exit, association isolation and artifact retention require the new backend on a test board.",
+  "review_corrections": [
+    "Do not interpret 404 or data=null as whole-round completion",
+    "Do not retire a managed cancellation while round confirmation remains pending",
+    "Protect newer intents from old terminal snapshots",
+    "Reject cross-session reads including paged chunks",
+    "Show durable non-managed unknown results immediately",
+    "Update old tests to actual AI-stage prerequisites and unsupported-backend semantics without removing recovery checks"
+  ],
+  "remaining_batches": "B4-B7 outside this implementation"
+}

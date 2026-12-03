@@ -1,3 +1,5 @@
+import 'round_cancellation.dart';
+export 'round_cancellation.dart';
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
 import 'package:equatable/equatable.dart';
 
@@ -94,6 +96,7 @@ class BirdJobStatus extends Equatable {
     this.pendingReviewCount,
     this.pendingCancellation = false,
     this.roundStopping = false,
+    this.roundCancellationState,
   });
 
   final String id;
@@ -130,6 +133,8 @@ class BirdJobStatus extends Equatable {
   /// 不会出现 true；App 另有本机「取消结果待确认」状态，两者取并集展示。
   final bool pendingCancellation;
   final bool roundStopping;
+  final RoundCancellationState? roundCancellationState;
+  bool get cancellationPollable => pendingCancellation && (roundCancellationState?.canPoll ?? true);
 
   bool get isPhotoPreparation => type == BirdJobType.sync;
   bool get isTerminal => state == BirdJobState.completed || state == BirdJobState.failed || state == BirdJobState.cancelled;
@@ -141,9 +146,9 @@ class BirdJobStatus extends Equatable {
   bool get canResume => state != BirdJobState.cancelled && allowsControl('resume');
   bool get canRetry => allowsControl('retry_failed');
   bool get canCancel => allowsControl('cancel');
-  bool get canCancelInCurrentPhase => canCancel && type != BirdJobType.import && (type != BirdJobType.analysis || ((workflowStage == null || workflowStage == 'analyzing') && (state == BirdJobState.running || state == BirdJobState.paused)));
+  bool get canCancelInCurrentPhase => canCancel && type != BirdJobType.import && (type != BirdJobType.analysis || (workflowStage == 'analyzing' && (state == BirdJobState.running || state == BirdJobState.paused)));
   bool get canSkipFailed => allowsControl('skip_failed');
-  bool get canDelete => availableActions.contains('delete');
+  bool get canDelete => !pendingCancellation && availableActions.contains('delete');
   bool get canRestore => state == BirdJobState.cancelled && allowsControl('resume');
 
   /// Same identity and version scope only. Equal-version or unversioned late
@@ -213,11 +218,10 @@ class BirdJobStatus extends Equatable {
       errorMessage: json['error_message']?.toString(),
       version: ProtocolValidation.optionalNonNegativeInt(json, 'version'),
       smartFollowSessionId: json['smart_follow_session_id']?.toString(),
-      pendingReviewCount: json['pending_review_count'] == null
-          ? null
-          : ProtocolValidation.nonNegativeInt(json, 'pending_review_count'),
+      pendingReviewCount: json['pending_review_count'] == null ? null : ProtocolValidation.nonNegativeInt(json, 'pending_review_count'),
       pendingCancellation: json['pending_cancellation'] == true,
       roundStopping: json['round_stopping'] == true,
+      roundCancellationState: RoundCancellationPresentation.parse(json['round_cancellation_state']),
     );
   }
 
@@ -248,6 +252,7 @@ class BirdJobStatus extends Equatable {
     if (pendingReviewCount != null) 'pending_review_count': pendingReviewCount,
     'pending_cancellation': pendingCancellation,
     if (roundStopping) 'round_stopping': true,
+    if (roundCancellationState != null) 'round_cancellation_state': roundCancellationState!.name,
   };
 
   @override
@@ -255,6 +260,7 @@ class BirdJobStatus extends Equatable {
     pendingReviewCount,
     pendingCancellation,
     roundStopping,
+    roundCancellationState,
     smartFollowSessionId,
     id,
     type,

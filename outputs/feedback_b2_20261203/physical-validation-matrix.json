@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "batch": "20261203-B2",
+  "execution_status": "pending_physical_devices_and_board",
+  "devices": [
+    "OPPO",
+    "Huawei"
+  ],
+  "board": "K7 production service baseline",
+  "acceptance": [
+    {
+      "id": "B2-H01",
+      "case": "Stop AP with a saved STA profile",
+      "checks": [
+        "AP actually stops on the box",
+        "phone returns to its previous router/hotspot",
+        "same device_id passes public identity, protected REST and authenticated WS"
+      ],
+      "evidence": [
+        "timestamps on phone and board",
+        "operation_id / request_id",
+        "new STA endpoint and session generations"
+      ]
+    },
+    {
+      "id": "B2-H02",
+      "case": "Stop with no previous STA profile",
+      "checks": [
+        "observe none rather than business success",
+        "no subsequent automatic AP start on foreground or ordinary reconnect"
+      ]
+    },
+    {
+      "id": "B2-H03",
+      "case": "Lose BLE acknowledgement, kill and reopen App",
+      "checks": [
+        "stop intention remains",
+        "query current mode instead of resending a new request",
+        "ordinary reconnect never issues start_direct_ap"
+      ]
+    },
+    {
+      "id": "B2-H04",
+      "case": "STA mode confirmed while base_uri is absent, then changes",
+      "checks": [
+        "old AP lease and restore flag cleared first",
+        "mDNS candidate restricted to same device_id",
+        "old IP probe bounded",
+        "authorized BLE STA fallback used when mDNS absent",
+        "REST/WS verified before online"
+      ]
+    },
+    {
+      "id": "B2-H05",
+      "case": "Another box occupies the old IP or current lease belongs to another box",
+      "checks": [
+        "no credential sent before identity validation",
+        "old device cleanup cannot release a newer other-device lease",
+        "new endpoint cannot overwrite identity"
+      ]
+    },
+    {
+      "id": "B2-H06",
+      "case": "New explicit Direct AP choice following stop",
+      "checks": [
+        "explicit acceptance clears stop intention",
+        "old stop status and callbacks cannot disable the new AP"
+      ]
+    },
+    {
+      "id": "B2-H07",
+      "case": "Storage read returns 503 with device_state unknown",
+      "checks": [
+        "cached source/target selections retained and marked stale",
+        "no false physical absence claim",
+        "old preflight cannot submit",
+        "route/request_id/time/generation recorded",
+        "successful retry can re-preflight"
+      ]
+    },
+    {
+      "id": "B2-H08",
+      "case": "Source card present, target unplugged with a successful devices read",
+      "checks": [
+        "source remains visible",
+        "only missing target is reported",
+        "no alternate disk chosen automatically"
+      ]
+    }
+  ],
+  "deployment": "No APK or board deployment performed in B2",
+  "open_release_gates": [
+    "Original signing key and cover-install migration test",
+    "K7 backend deployment baseline and contract alignment",
+    "OPPO/Huawei real radio/network behavior"
+  ]
+}

@@ -128,8 +128,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('production cancellation with lost ACK retains queued task and pending state instead of local cancelled', (tester) async {
+  testWidgets('production cancellation with lost ACK retains actual AI task and pending state instead of local cancelled', (tester) async {
     final deps = _Dependencies()..existing();
+    deps.jobRepository.backend.current['project-1'] = fixture.result('project-1', state: BirdJobState.running, dispatch: 'dispatched');
     addTearDown(deps.close);
     await mount(tester, deps);
     deps.jobRepository.backend.beforeControlError = const ApiException(message: 'offline after send');
@@ -138,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     await assertion;
     final task = controller(tester).taskById('analysis-project-1');
-    expect(task.state, TaskRunState.queued);
+    expect(task.state, TaskRunState.running);
     expect(task.pendingCancellation, isTrue);
     expect(deps.jobRepository.legacyControl, 0);
     expect(deps.jobRepository.backend.controls.single.$3, 0);
@@ -147,6 +148,7 @@ void main() {
 
   testWidgets('progress that raised the version does not block the confirmed cancellation', (tester) async {
     final deps = _Dependencies()..existing();
+    deps.jobRepository.backend.current['project-1'] = fixture.result('project-1', state: BirdJobState.running, dispatch: 'dispatched');
     addTearDown(deps.close);
     await mount(tester, deps);
     // The page still holds version 0 while the box has moved on to 3 because
@@ -232,6 +234,7 @@ void main() {
 
   test('secondary job center uses same durable cancellation service and reconciles unknown ACK', () async {
     final deps = _Dependencies()..existing();
+    deps.jobRepository.backend.current['project-1'] = fixture.result('project-1', state: BirdJobState.running, dispatch: 'dispatched');
     deps.jobRepository.backend.current['project-1'] = fixture.result('project-1', state: BirdJobState.running, dispatch: 'dispatched');
     addTearDown(deps.close);
     final cubit = JobCenterCubit(deps.jobRepository, null, null, null, deps.importAnalysisService);

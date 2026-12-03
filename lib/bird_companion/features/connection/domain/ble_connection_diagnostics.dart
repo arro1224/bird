@@ -5,6 +5,7 @@ final class BleConnectionDiagnosticEvent {
     this.recordSequence,
     this.flowId,
     required this.occurredAt,
+    this.nativeElapsedRealtimeMs,
     required this.eventType,
     required this.source,
     this.systemBondAttempted,
@@ -97,6 +98,7 @@ final class BleConnectionDiagnosticEvent {
   final int? recordSequence;
   final String? flowId;
   final DateTime occurredAt;
+  final int? nativeElapsedRealtimeMs;
   final String eventType;
   final String source;
   final bool? systemBondAttempted;
@@ -201,6 +203,7 @@ final class BleConnectionDiagnosticEvent {
     if (recordSequence != null) 'record_sequence': recordSequence,
     if (flowId != null) 'flow_id': flowId,
     'occurred_at': occurredAt.toUtc().toIso8601String(),
+    if (nativeElapsedRealtimeMs != null) 'native_elapsed_realtime_ms': nativeElapsedRealtimeMs,
     'event_type': eventType,
     'source': source,
     if (deviceAddressHash != null) 'device_address_hash': deviceAddressHash,
@@ -281,6 +284,7 @@ final class BleConnectionDiagnosticEvent {
     recordSequence: value['record_sequence'] as int?,
     flowId: value['flow_id'] as String?,
     occurredAt: DateTime.parse(value['occurred_at'] as String),
+    nativeElapsedRealtimeMs: value['native_elapsed_realtime_ms'] as int?,
     eventType: value['event_type'] as String,
     source: value['source'] as String,
     systemBondAttempted: value['system_bond_attempted'] as bool?,
@@ -393,6 +397,7 @@ final class BleConnectionDiagnosticEvent {
       flowId: value['flowId'] as String?,
       occurredAt: occurredAtMs is int ? DateTime.fromMillisecondsSinceEpoch(occurredAtMs, isUtc: true) : DateTime.now().toUtc(),
       eventType: eventType,
+      nativeElapsedRealtimeMs: value['nativeElapsedRealtimeMs'] as int?,
       source: 'android',
       systemBondAttempted: value['systemBondAttempted'] as bool?,
       createBondCallCount: value['createBondCallCount'] as int?,

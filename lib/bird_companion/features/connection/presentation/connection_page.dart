@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'package:aves/bird_companion/features/connection/domain/ble_pairing_progress.dart';
 import 'dart:async';
 import 'package:aves/bird_companion/features/connection/presentation/direct_ap_handoff_cubit.dart';
@@ -317,7 +318,7 @@ class _BleConnectionHostState extends State<_BleConnectionHost> with WidgetsBind
             ),
             body: ConnectionBackground(
               child: SafeArea(
-                child: DirectApHandoffPanel(cubit: _handoff!, onBack: () => unawaited(_leaveDirectAp())),
+                child: DirectApHandoffPanel(cubit: _handoff!, onOpenNativeProbe: _networkCubit.openNativeWifiProbe, onBack: () => unawaited(_leaveDirectAp())),
               ),
             ),
           )
@@ -441,10 +442,31 @@ class _BleConnectionView extends StatelessWidget {
               onRetry: state.releaseBlocked
                   ? cubit.returnToDiscovery
                   : switch (state.error) {
+                      ProvisioningException(code: ProvisioningErrorCode.bluetoothUnavailable) => cubit.enableBluetooth,
+                      PhoneRadioException(failure: PhoneRadioFailure.permissionDenied) => cubit.openPermissionSettings,
+                      PhoneRadioException(failure: PhoneRadioFailure.unsupported) => cubit.returnToDiscovery,
+                      PhoneRadioException() => cubit.enableBluetooth,
+                      ProvisioningException(code: ProvisioningErrorCode.bleBondLost) => () async {
+                        final consent = await showDialog<bool>(
+                          context: context,
+                          builder: (dialog) => AlertDialog(
+                            title: const Text('尝试恢复此盒子的配对？'),
+                            content: const Text('系统绑定已丢失。将核对此盒子的身份和配对预检结果，仅按受控协议恢复当前手机与盒子的配对；不会清除其他手机授权。'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('取消')),
+                              TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('尝试恢复')),
+                            ],
+                          ),
+                        );
+                        if (consent == true && context.mounted && identical(cubit.state.selectedDevice, state.selectedDevice) && identical(cubit.state.error, state.error)) await cubit.retryAfterBondLoss();
+                      },
                       ProvisioningException(code: ProvisioningErrorCode.locationServicesDisabled) => cubit.openLocationSettings,
                       ProvisioningException(code: ProvisioningErrorCode.bluetoothPermissionDenied) => cubit.openPermissionSettings,
                       _ => cubit.retry,
                     },
+              onOpenBluetoothSettings: state.error is PhoneRadioException || state.error is ProvisioningException && (state.error as ProvisioningException).code == ProvisioningErrorCode.bluetoothUnavailable
+                  ? cubit.openBluetoothSettings
+                  : null,
               onCopyDiagnostic: state.latestScanDiagnostic == null
                   ? null
                   : () => _copyBleDiagnostic(
@@ -687,6 +709,7 @@ class _BleDiscoveryView extends StatelessWidget {
     required this.onSelectDevice,
     required this.onRetry,
     this.onCopyDiagnostic,
+    this.onOpenBluetoothSettings,
     this.connectionEnabled = true,
     this.currentBleInfo,
     this.currentBusiness,
@@ -704,7 +727,7 @@ class _BleDiscoveryView extends StatelessWidget {
   final Future<void> Function() onDiscover;
   final Future<void> Function(ProvisioningDevice) onSelectDevice;
   final Future<void> Function() onRetry;
-  final Future<void> Function()? onCopyDiagnostic;
+  final Future<void> Function()? onCopyDiagnostic, onOpenBluetoothSettings;
   final bool connectionEnabled;
   final ProvisioningDeviceInfo? currentBleInfo;
   final DeviceConnection? currentBusiness;
@@ -778,6 +801,7 @@ class _BleDiscoveryView extends StatelessWidget {
           onRetry: onRetry,
         ),
       ],
+      if (onOpenBluetoothSettings != null) TextButton(onPressed: onOpenBluetoothSettings, child: const Text('打开系统蓝牙设置（备用）')),
       if (!searching && diagnosticId != null) ...[
         const SizedBox(height: AppSpacing.xs),
         Text(

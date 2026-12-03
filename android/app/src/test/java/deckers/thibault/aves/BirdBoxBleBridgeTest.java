@@ -10,11 +10,11 @@ import android.app.Activity;
 import android.app.Application;
 import android.bluetooth.*;
 import android.content.*;
-import android.location.LocationManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Build;
 import android.provider.Settings;
+import androidx.annotation.NonNull;
 import java.time.Duration;
 import java.util.*;
 import org.junit.*;
@@ -50,8 +50,8 @@ public final class BirdBoxBleBridgeTest {
     private Map<?, ?> lastEvent(String type) {
         return diagnostics.stream().filter(e -> type.equals(e.get("eventType"))).reduce((a, b) -> b).orElseThrow();
     }
-    private Map<?, ?> findEvent(String type) {
-        return diagnostics.stream().filter(e -> type.equals(e.get("eventType"))).findFirst().orElse(null);
+    private Map<?, ?> findConfirmedRelease() {
+        return diagnostics.stream().filter(e -> "controlled_release_disconnect_confirmed".equals(e.get("eventType"))).findFirst().orElse(null);
     }
 
     private final class TestPlatform extends BirdBoxBlePlatform {
@@ -59,7 +59,8 @@ public final class BirdBoxBleBridgeTest {
         boolean accepted = true, connectFails;
         RuntimeException bondError;
         boolean bondStateThrows;
-        BroadcastReceiver receiver;
+        BroadcastReceiver receiver, publicReceiver;
+        int publicUnregisters;
         BluetoothGattCallback callback;
         final List<String> calls = new ArrayList<>();
         @Override int bondState(BluetoothDevice ignored) {
@@ -73,10 +74,14 @@ public final class BirdBoxBleBridgeTest {
             return accepted;
         }
         @Override void register(Context context, BroadcastReceiver value, IntentFilter filter) {
+            if (filter.hasAction(BluetoothDevice.ACTION_PAIRING_REQUEST)) { publicReceiver = value; calls.add("public_observe"); return; }
             receiver = value; calls.add("register");
             if (afterRegister != -1) bond = afterRegister;
         }
-        @Override void unregister(Context context, BroadcastReceiver ignored) { receiver = null; unregisters++; }
+        @Override void unregister(Context context, BroadcastReceiver value) {
+            if (value == publicReceiver) { publicReceiver = null; publicUnregisters++; }
+            else if (value == receiver) { receiver = null; unregisters++; }
+        }
         @Override BluetoothGatt connect(Context context, BluetoothDevice ignored, BluetoothGattCallback value) {
             assertSame(app, context); callback = value; connections++;
             calls.add("connect");
@@ -97,7 +102,7 @@ public final class BirdBoxBleBridgeTest {
         Object value, details;
         String code;
         public void success(Object value) { completions++; this.value = value; }
-        public void error(String code, String message, Object details) { completions++; this.code = code; this.details = details; }
+        public void error(@NonNull String code, String message, Object details) { completions++; this.code = code; this.details = details; }
         public void notImplemented() { fail("Unexpected unimplemented method"); }
         void failed(String expected) { assertEquals(1, completions); assertEquals(expected, code); }
     }
@@ -169,6 +174,65 @@ public final class BirdBoxBleBridgeTest {
         connected(oldGatt); assertEquals(1, connection.completions); assertNull(connection.code);
     }
     @After public void cleanup() { channel.dispose(); drain(); }
+
+    @Test public void systemBondBeforePreflightIsObservedWithoutStartingOrClosingPairing() {
+        assertTrue(platform.calls.indexOf("public_observe") < platform.calls.indexOf("connect"));
+        assertNotNull(platform.publicReceiver);
+        Intent intent = new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_BONDING)
+                .putExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                .putExtra("android.bluetooth.device.extra.REASON", 7);
+        platform.publicReceiver.onReceive(app, intent); drain();
+        Map<?, ?> event = lastEvent("bond_state_changed");
+        assertEquals("public_bonding_to_not_bonded", event.get("resultCode"));
+        assertNotNull(event.get("nativeElapsedRealtimeMs"));
+        assertTrue(Objects.requireNonNull(event.get("sanitizedMessage")).toString().contains("android_bond_reason=7"));
+        assertEquals(0, platform.creates);
+        verify(oldGatt, never()).disconnect();
+    }
+
+    @Test public void publicBondObserverIgnoresNonBluetoothParcelables() {
+        Map<?, ?> before = lastEvent("connect_requested");
+        Intent injected = new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, new Intent("untrusted.destination"))
+                .putExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_BONDED);
+        platform.publicReceiver.onReceive(app, injected); drain();
+        assertSame(before, lastEvent("connect_requested"));
+        assertEquals(0, platform.creates);
+        verify(oldGatt, never()).disconnect();
+    }
+
+    @Test public void publicBondFactsRemainUsableAfterUntrustedRoutingIsFiltered() {
+        Intent broadcast = new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                .setComponent(new ComponentName("untrusted.package", "untrusted.package.Component"))
+                .setData(android.net.Uri.parse("content://fixture/untrusted"))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                .putExtra(Intent.EXTRA_INTENT, new Intent(Intent.ACTION_VIEW))
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, device)
+                .putExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.BOND_BONDING)
+                .putExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                .putExtra("android.bluetooth.device.extra.REASON", 7);
+        platform.publicReceiver.onReceive(app, broadcast); drain();
+        Map<?, ?> event = lastEvent("bond_state_changed");
+        assertEquals("public_bonding_to_not_bonded", event.get("resultCode"));
+        assertTrue(Objects.requireNonNull(event.get("sanitizedMessage")).toString().contains("android_bond_reason=7"));
+        assertNull(shadowOf(app).getNextStartedActivity());
+        assertEquals(0, platform.creates);
+        verify(oldGatt, never()).disconnect();
+    }
+
+    @Test public void activeBondReceiverIgnoresNonBluetoothParcelables() {
+        Result result = prepare();
+        int creates = platform.creates;
+        Intent broadcast = new Intent(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, new Intent(Intent.ACTION_VIEW))
+                .putExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_BONDED);
+        platform.receiver.onReceive(app, broadcast); drain();
+        assertEquals(0, result.completions);
+        assertEquals(creates, platform.creates);
+        assertNull(shadowOf(app).getNextStartedActivity());
+    }
 
     @Test public void ordinaryConnectWithoutCallbackTerminatesAtNativeDeadline() {
         call("disconnect", Collections.emptyMap());
@@ -426,7 +490,7 @@ public final class BirdBoxBleBridgeTest {
         Map<?, ?> event = lastEvent("gatt_service_discovery_timeout");
         assertEquals("callback_missing", event.get("resultCode"));
         assertEquals(true, event.get("serviceDiscoveryApiAccepted"));
-        assertTrue(((Number) event.get("serviceDiscoveryElapsedMs")).longValue() >= 15_000);
+        assertTrue(((Number) Objects.requireNonNull(event.get("serviceDiscoveryElapsedMs"))).longValue() >= 15_000);
         platform.callback.onServicesDiscovered(freshGatt, 0); drain();
         assertEquals("stale_gatt", lastEvent("gatt_service_discovery_callback_ignored").get("resultCode"));
         assertEquals(1, result.completions);
@@ -449,7 +513,7 @@ public final class BirdBoxBleBridgeTest {
         } else connected(freshGatt);
         advance(15_001);
         result.failed("ble_gatt_recovery_failed"); mtu(); notification(3, 0); assertEquals(1, result.completions);
-        assertTrue(((String) ((Map<?, ?>) result.details).get("sanitizedMessage")).contains("mtu"));
+        assertTrue(Objects.requireNonNull(((Map<?, ?>) result.details).get("sanitizedMessage")).toString().contains("mtu"));
     }
     @Test public void firstCccdFailurePreventsSecondSubscription() {
         Result result = prepare(); platform.bonded(); connected(freshGatt); mtu(); notification(3, 133);
@@ -648,7 +712,7 @@ public final class BirdBoxBleBridgeTest {
         prepare(); ready();
         java.lang.reflect.Field heldField = BirdBoxBleChannel.class.getDeclaredField("heldLegacyRegistrations");
         heldField.setAccessible(true);
-        List<BluetoothGatt> held = (List<BluetoothGatt>) heldField.get(channel);
+        List<BluetoothGatt> held = (List<BluetoothGatt>) Objects.requireNonNull(heldField.get(channel));
         List<BluetoothGatt> owned = new ArrayList<>();
         for (int i = 0; i < 8; i++) { BluetoothGatt extra = mock(BluetoothGatt.class); held.add(extra); owned.add(extra); }
         Result written = write(); advance(2_001);
@@ -1019,7 +1083,7 @@ public final class BirdBoxBleBridgeTest {
 
     @Test public void ordinaryDisconnectPublishesFrozenIdentityOnlyAfterClose() {
         call("disconnect", Collections.emptyMap());
-        assertNull(findEvent("controlled_release_disconnect_confirmed"));
+        assertNull(findConfirmedRelease());
         assertEquals("disconnecting", releaseRecord().get("state"));
         verify(oldGatt, never()).close();
         // A rejected foreign dial changes the active trace; it cannot retag the retiree.
@@ -1048,7 +1112,7 @@ public final class BirdBoxBleBridgeTest {
                 "expectedGattInstanceId", 1)).failed("gatt_release_unconfirmed");
         retire(oldGatt);
         assertEquals("unconfirmed", releaseRecord().get("state"));
-        assertNull(findEvent("controlled_release_disconnect_confirmed"));
+        assertNull(findConfirmedRelease());
     }
 
     @Test public void controlledTimeoutRetryPreservesFailureAndOneCompletion() {

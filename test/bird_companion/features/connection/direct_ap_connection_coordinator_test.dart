@@ -42,6 +42,15 @@ void main() {
     expect(owner.phase, DirectApConnectionPhase.online);
   });
 
+  test('B2 forced cleanup for another device preserves the current online lease', () async {
+    await connect();
+    owner.markOnline('intent');
+    await owner.release(reason: 'network_mode_changed', deviceId: 'another-box', force: true);
+    expect(wifi.releaseCount, 0);
+    expect(wifi.boundNetwork, isNotNull);
+    expect(owner.phase, DirectApConnectionPhase.online);
+  });
+
   test('explicit exit releases once and stale cancellation cannot release a new intent', () async {
     await connect();
     owner.markOnline('intent');

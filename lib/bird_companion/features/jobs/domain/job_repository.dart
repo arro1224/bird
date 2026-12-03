@@ -30,3 +30,9 @@ abstract interface class JobRepository {
   Future<List<JobFailure>> failures(String jobId);
   Future<JobFailurePage> failurePage(String jobId, {String? cursor, int pageSize = 50});
 }
+
+/// Locally durable requests whose exact result still belongs to the original
+/// job/device. Presentation may show a pending check without inventing a state.
+abstract interface class PendingJobCancellation {
+  bool cancellationPending(String jobId);
+}

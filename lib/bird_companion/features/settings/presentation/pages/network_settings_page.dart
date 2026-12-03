@@ -400,6 +400,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
           Expanded(
             child: DirectApHandoffPanel(
               cubit: handoff,
+              onOpenNativeProbe: _cubit.openNativeWifiProbe,
               onBack: () async {
                 await handoff.cancel();
                 if (mounted) setState(() {});
@@ -558,7 +559,9 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
                         : StreamBuilder<DirectApHandoffState>(
                             stream: handoff.stream,
                             initialData: handoff.state,
-                            builder: (_, snapshot) => snapshot.data?.active == true && snapshot.data?.phase != DirectApHandoffPhase.directApConnected ? DirectApHandoffPanel(cubit: handoff, onBack: back) : provisioning,
+                            builder: (_, snapshot) => snapshot.data?.active == true && snapshot.data?.phase != DirectApHandoffPhase.directApConnected
+                                ? DirectApHandoffPanel(cubit: handoff, onOpenNativeProbe: _cubit.openNativeWifiProbe, onBack: back)
+                                : provisioning,
                           ),
                   ),
                 );

@@ -1,0 +1,8 @@
+{
+  "file_count": 1031,
+  "after": "3e6a132df590706aad261071dab966c167a032b689583f8c81969731cf4b5ef6",
+  "algorithm": "tool/release/build_android_apks.ps1 Get-BuildSourceIdentity",
+  "stable_after_new_audit_file": true,
+  "script_parse_errors": 0,
+  "before": "3e6a132df590706aad261071dab966c167a032b689583f8c81969731cf4b5ef6"
+}

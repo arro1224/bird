@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
@@ -281,7 +283,9 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
           (state.failureOrigin == NetworkProvisioningFailureOrigin.wifiScan && const {NetworkProvisioningPhase.failure, NetworkProvisioningPhase.cancelled}.contains(state.phase));
       final savedSta = state.observedSta ?? cubit.savedStaSnapshot;
       final reuse = cubit.canUseSavedSta
-          ? cubit.hasPendingSavedSta ? StaSavedReuseOption.pending : StaSavedReuseOption.catalog
+          ? cubit.hasPendingSavedSta
+                ? StaSavedReuseOption.pending
+                : StaSavedReuseOption.catalog
           : StaSavedReuseOption.of(capabilities: state.capabilities, saved: savedSta);
       final content = formPhase
           ? StaNetworkForm(
@@ -408,6 +412,13 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
       return Column(
         children: [
           Expanded(child: content),
+          if (state.phase == NetworkProvisioningPhase.failure && state.error is PhoneRadioException)
+            TextButton(
+              onPressed: () => unawaited((state.error as PhoneRadioException).failure == PhoneRadioFailure.permissionDenied ? openAppSettings().then<void>((_) {}) : cubit.openWifiSettings()),
+              child: Text((state.error as PhoneRadioException).failure == PhoneRadioFailure.permissionDenied ? '打开权限设置' : '打开系统 Wi-Fi 设置（备用）'),
+            ),
+          if (kDebugMode && !widget.demoMode && state.phase == NetworkProvisioningPhase.failure) TextButton(onPressed: () => unawaited(cubit.openNativeWifiProbe()), child: const Text('打开原生 Wi-Fi 诊断探针')),
+
           if (widget.onExportDiagnostic != null) TextButton.icon(onPressed: widget.onExportDiagnostic, icon: const Icon(Icons.description_outlined), label: const Text('导出本次连接诊断')),
         ],
       );
@@ -659,14 +670,16 @@ class _SavedStaPickerState extends State<_SavedStaPicker> {
                     enabled: profile.reusable,
                     leading: const Icon(Icons.wifi),
                     title: Text(profile.ssid),
-                    subtitle: Text([
-                      if (profiles.where((other) => other.ssid == profile.ssid).length > 1) '配置 ${index + 1}',
-                      if (profile.current) '当前连接',
-                      if (profile.lastGood) '上次可用',
-                      if (profile.security != null) profile.security!,
-                      if (profile.lastSuccessAt != null) MaterialLocalizations.of(context).formatShortDate(profile.lastSuccessAt!.toLocal()),
-                      if (!profile.reusable) profile.unavailableReason == 'unsupported_security' ? '安全类型不支持' : '保存的凭据不可用',
-                    ].join(' · ')),
+                    subtitle: Text(
+                      [
+                        if (profiles.where((other) => other.ssid == profile.ssid).length > 1) '配置 ${index + 1}',
+                        if (profile.current) '当前连接',
+                        if (profile.lastGood) '上次可用',
+                        if (profile.security != null) profile.security!,
+                        if (profile.lastSuccessAt != null) MaterialLocalizations.of(context).formatShortDate(profile.lastSuccessAt!.toLocal()),
+                        if (!profile.reusable) profile.unavailableReason == 'unsupported_security' ? '安全类型不支持' : '保存的凭据不可用',
+                      ].join(' · '),
+                    ),
                     onTap: profile.reusable ? () => Navigator.of(context).pop(profile) : null,
                   ),
               ],
@@ -710,8 +723,7 @@ class _FailureView extends StatelessWidget {
 
   /// Only a real authentication rejection blames the password; a missing, weak
   /// or timed-out network must not be presented as a wrong password.
-  static bool isCredentialFailure(Object? error) =>
-      error is ProvisioningException && const {ProvisioningErrorCode.wifiPasswordInvalid, ProvisioningErrorCode.dppAuthenticationFailed}.contains(error.code);
+  static bool isCredentialFailure(Object? error) => error is ProvisioningException && const {ProvisioningErrorCode.wifiPasswordInvalid, ProvisioningErrorCode.dppAuthenticationFailed}.contains(error.code);
 
   @override
   Widget build(BuildContext context) {
@@ -745,9 +757,7 @@ class _FailureView extends StatelessWidget {
           Text('加入 Wi-Fi 失败', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            isCredentialFailure(error)
-                ? '目标网络名称已保留，请重新输入密码后重试。上一次可用的网络不会被这次尝试覆盖。'
-                : '盒子没能加入这个网络。上一次可用的网络不会被这次尝试覆盖，也不需要重新配对。',
+            isCredentialFailure(error) ? '目标网络名称已保留，请重新输入密码后重试。上一次可用的网络不会被这次尝试覆盖。' : '盒子没能加入这个网络。上一次可用的网络不会被这次尝试覆盖，也不需要重新配对。',
           ),
           const SizedBox(height: AppSpacing.md),
         ],

@@ -65,6 +65,7 @@ abstract final class JobStatusViewAdapter {
       pendingReviewCount: job.pendingReviewCount,
       pendingCancellation: job.pendingCancellation,
       roundStopping: job.roundStopping,
+      roundCancellationState: job.roundCancellationState,
       failureReason: job.errorMessage == null && job.errorCode == null
           ? null
           : UserMessageMapper.fromJobFailure(

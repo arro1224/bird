@@ -16,12 +16,14 @@ class PhotoQueryProgress {
     this.complete = false,
     this.fromCache = false,
     this.previewItems,
+    this.projectVersion,
   });
 
   final int scannedCount;
   final int matchedCount;
   final bool complete;
   final bool fromCache;
+  final int? projectVersion;
 
   /// The first visible batch of matches, before the remaining pages finish.
   final List<PhotoSummary>? previewItems;
@@ -47,6 +49,21 @@ class PhotoQueryCancellationToken {
 
 class PhotoQueryCancelled implements Exception {
   const PhotoQueryCancelled();
+}
+
+/// A scan/page cannot be merged with a different project snapshot. The caller
+/// may retry from the first page, retaining the greatest observed version.
+class PhotoSnapshotChanged implements Exception {
+  const PhotoSnapshotChanged(this.requiredVersion, {this.receivedVersion});
+  final int? requiredVersion, receivedVersion;
+  @override
+  String toString() => '照片列表已变化，请重新读取。';
+}
+
+/// Explicit refresh/reconnect must bypass a completed local candidate scan,
+/// while keeping ordinary filter switching and shared reads reusable.
+abstract interface class PhotoFreshQueryRepository {
+  Future<PhotoPage> freshPage(String batchId, PhotoQuery query, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken});
 }
 
 typedef PhotoQueryProgressCallback = void Function(PhotoQueryProgress progress);

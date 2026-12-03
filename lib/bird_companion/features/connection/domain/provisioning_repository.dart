@@ -2,6 +2,12 @@ import 'package:aves/bird_companion/features/connection/domain/ble_scan_diagnost
 import 'package:aves/bird_companion/features/connection/domain/provisioning_models.dart';
 import 'package:dio/dio.dart';
 
+/// Single explicit retry of a failed automatic system bond, scoped to the
+/// selected advertisement. It cannot grant business authorization.
+abstract interface class BondLossRecoveryRepository {
+  void consentToBondLossRecovery(ProvisioningDevice device);
+}
+
 abstract interface class SavedStaRepository {
   String? get pendingSavedStaRequestId;
   Future<List<SavedStaProfile>> listSavedStaProfiles();

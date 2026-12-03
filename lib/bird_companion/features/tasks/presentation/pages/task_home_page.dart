@@ -133,7 +133,11 @@ class TaskHomePage extends StatelessWidget {
               ),
               const SizedBox(width: 7),
               Text(
-                connected ? '已连接' : reconnecting ? '重连中' : '已断开',
+                connected
+                    ? '已连接'
+                    : reconnecting
+                    ? '重连中'
+                    : '已断开',
                 key: const Key('task-connection-chip'),
                 style: TextStyle(
                   fontSize: 14,
@@ -221,8 +225,7 @@ class TaskHomePage extends StatelessWidget {
             children: [
               for (var index = 0; index < needs.length; index++) ...[
                 _NeedRow(item: needs[index]),
-                if (index != needs.length - 1)
-                  const Divider(height: 1.5, thickness: 1.5, color: Color(0xE6E1DBCC)),
+                if (index != needs.length - 1) const Divider(height: 1.5, thickness: 1.5, color: Color(0xE6E1DBCC)),
               ],
             ],
           ),
@@ -466,7 +469,7 @@ class _RunningCard extends StatelessWidget {
                 waiting
                     ? '盒子正在导入照片，完成后自动开始识别。'
                     : task.pendingCancellation
-                    ? (task.roundStopping ? '盒子正在安全停止本轮处理。' : '停止结果待确认，请核对原任务。')
+                    ? (task.roundCancellationState?.description ?? (task.roundStopping ? '盒子正在安全停止本轮处理。' : '停止结果待确认，请核对原任务。'))
                     : '已经处理完，等盒子核对结果。',
                 style: TaskUi.bodyText,
               )
@@ -562,7 +565,7 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (String label, Color background, Color foreground) = switch (task) {
       _ when task.waitingForImport => ('等待导入完成', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ when task.pendingCancellation => (task.roundStopping ? '正在停止' : '待确认', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
+      _ when task.pendingCancellation => (task.roundCancellationState?.label ?? (task.roundStopping ? '正在停止' : '待确认'), const Color(0x8CD8DDCF), TaskUi.secondaryInk),
       _ when task.isFinishing => ('收尾中', AppColors.forestSoft, AppColors.forestPrimary),
       _ when task.state == TaskRunState.failed => (
         (task.failedCount ?? 0) > 0 ? '有 ${task.failedCount} 张没成功' : '失败',
@@ -578,7 +581,12 @@ class _StatusChip extends StatelessWidget {
       key: const Key('task-current-status'),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(9)),
-      child: Text(label, maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: foreground)),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: foreground),
+      ),
     );
   }
 }
@@ -648,9 +656,7 @@ class _StartTile extends StatelessWidget {
           color: enabled ? AppColors.surface : const Color(0xB8FFFEFB),
           borderRadius: BorderRadius.circular(TaskUi.tileRadius),
           border: Border.all(color: const Color(0xF2CFD6C4), width: 1.5),
-          boxShadow: enabled
-              ? const [BoxShadow(color: Color(0x0D0E351D), blurRadius: 12, offset: Offset(0, 4))]
-              : null,
+          boxShadow: enabled ? const [BoxShadow(color: Color(0x0D0E351D), blurRadius: 12, offset: Offset(0, 4))] : null,
         ),
         child: Stack(
           children: [
@@ -825,12 +831,8 @@ class _TaskHistorySectionState extends State<_TaskHistorySection> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final finished = controller.tasks
-        .where((task) => task.state == TaskRunState.completed || task.state == TaskRunState.cancelled)
-        .toList(growable: false);
-    final visible = _onlyProblems
-        ? finished.where((task) => (task.failedCount ?? 0) > 0 || task.failureReason != null).toList(growable: false)
-        : finished;
+    final finished = controller.tasks.where((task) => task.state == TaskRunState.completed || task.state == TaskRunState.cancelled).toList(growable: false);
+    final visible = _onlyProblems ? finished.where((task) => (task.failedCount ?? 0) > 0 || task.failureReason != null).toList(growable: false) : finished;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -892,8 +894,7 @@ class _TaskHistorySectionState extends State<_TaskHistorySection> {
                       widget.onOpenCurrentTask?.call();
                     },
                   ),
-                  if (index != visible.length - 1)
-                    const Divider(height: 1.5, thickness: 1.5, color: Color(0xE6E1DBCC)),
+                  if (index != visible.length - 1) const Divider(height: 1.5, thickness: 1.5, color: Color(0xE6E1DBCC)),
                 ],
               ],
             ),
@@ -1014,9 +1015,7 @@ class _HistoryRow extends StatelessWidget {
 
 // ================================================================== helpers
 
-List<TaskSummary> _runningTasks(List<TaskSummary> tasks) => tasks
-    .where((task) => task.state == TaskRunState.running || task.state == TaskRunState.queued)
-    .toList(growable: false);
+List<TaskSummary> _runningTasks(List<TaskSummary> tasks) => tasks.where((task) => task.state == TaskRunState.running || task.state == TaskRunState.queued).toList(growable: false);
 
 String _actionLabel(TaskType type) => switch (type) {
   TaskType.importIndex => '导入照片',

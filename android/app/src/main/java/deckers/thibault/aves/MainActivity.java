@@ -42,6 +42,7 @@ public final class MainActivity extends FlutterActivity {
     private static final String SESSION_KEY_ALIAS = "bird_companion_session_key_v1";
     private static final String CLIENT_IDENTITY_PREFERENCE = "installation_client_identity";
     private BirdBoxWifiChannel birdBoxWifiChannel;
+    private BirdBoxRadioChannel birdBoxRadioChannel;
     private BirdBoxDppChannel birdBoxDppChannel;
     private BirdBoxBleDiagnosticFileChannel birdBoxBleDiagnosticFileChannel;
 
@@ -53,6 +54,7 @@ public final class MainActivity extends FlutterActivity {
         }
         birdBoxBleDiagnosticFileChannel = new BirdBoxBleDiagnosticFileChannel(this, flutterEngine.getDartExecutor().getBinaryMessenger());
         birdBoxWifiChannel = new BirdBoxWifiChannel(this, flutterEngine.getDartExecutor().getBinaryMessenger());
+        birdBoxRadioChannel = new BirdBoxRadioChannel(this, flutterEngine.getDartExecutor().getBinaryMessenger());
         birdBoxDppChannel = new BirdBoxDppChannel(this, flutterEngine.getDartExecutor().getBinaryMessenger());
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), DISCOVERY_CHANNEL)
                 .setMethodCallHandler((call, result) -> {
@@ -70,6 +72,7 @@ public final class MainActivity extends FlutterActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (birdBoxRadioChannel != null && birdBoxRadioChannel.onActivityResult(requestCode)) return;
         if (birdBoxBleDiagnosticFileChannel != null && birdBoxBleDiagnosticFileChannel.onActivityResult(requestCode, resultCode, data)) return;
         if (birdBoxWifiChannel != null && birdBoxWifiChannel.onActivityResult(requestCode, resultCode, data)) return;
         final boolean handledByDpp = birdBoxDppChannel != null
@@ -89,6 +92,7 @@ public final class MainActivity extends FlutterActivity {
 
     @Override
     public void cleanUpFlutterEngine(@NonNull FlutterEngine flutterEngine) {
+        if (birdBoxRadioChannel != null) { birdBoxRadioChannel.dispose(); birdBoxRadioChannel = null; }
         if (birdBoxBleDiagnosticFileChannel != null) { birdBoxBleDiagnosticFileChannel.dispose(); birdBoxBleDiagnosticFileChannel = null; }
         if (birdBoxWifiChannel != null) {
             birdBoxWifiChannel.dispose();

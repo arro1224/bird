@@ -36,7 +36,7 @@ function Get-BuildSourceIdentity([string]$repositoryRoot) {
 $sourcePaths = @(
     & git -C $repositoryRoot -c core.quotepath=false ls-files --cached --others --exclude-standard |
         Where-Object {
-            $_ -notmatch '^(docs|doc|\.run)/' -and $_ -notmatch '(^|/)README\.md$'
+            $_ -notmatch '^(docs|doc|\.run|\.codex-tmp|outputs|qa|work)/' -and $_ -notmatch '(^|/)README\.md$'
         }
 )
 if ($LASTEXITCODE -ne 0 -or $sourcePaths.Count -eq 0) {

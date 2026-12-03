@@ -55,7 +55,7 @@ class CopyRequestDiagnostics {
         ? cause
         : null;
     final data = dio?.response?.data;
-    final requestId = (data is Map ? data['request_id'] : null) ?? dio?.response?.headers.map['x-request-id']?.firstOrNull;
+    final requestId = dio?.response?.headers.map['x-request-id']?.firstOrNull ?? api?.details['request_id'] ?? (data is Map ? data['request_id'] : null);
     String? identifier(Object? value) => value is String && RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(value) ? value : null;
     try {
       sink({
@@ -71,6 +71,7 @@ class CopyRequestDiagnostics {
         'error_class': error?.runtimeType.toString(),
         'platform_error': dio?.type.name,
         'protocol_error': error is ProtocolCompatibilityException,
+        if (api?.details['device_state'] == 'unknown') 'device_state': 'unknown',
         'outcome': error == null ? 'ok' : 'failed',
       });
     } catch (_) {

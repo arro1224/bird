@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/connection/domain/direct_ap_stop_intent.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 
@@ -10,6 +11,61 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fakes/fake_provisioning_repository.dart';
 
 void main() {
+  test('B2 restart with a pending stop cannot hand off an old AP status', () async {
+    final repository = _B2StoppedRepository();
+    final cubit = NetworkProvisioningCubit(repository, reconcileStop: true);
+    addTearDown(() async {
+      await cubit.close();
+      await repository.dispose();
+    });
+    await cubit.resumeAfterBleReconnect(_deviceInfo());
+    expect(cubit.state.phase, NetworkProvisioningPhase.failure);
+    expect(repository.verifications, 0);
+    expect(repository.calls.where((c) => c == 'startDirectAp'), isEmpty);
+  });
+
+  test('B2 lost stop acceptance still reconciles an observed no-network mode after restart', () async {
+    final repository = _B2StoppedRepository();
+    repository.networkStatus = _networkStatus(mode: ProvisioningNetworkMode.none, operationState: NetworkOperationState.idle, operationId: 'unrelated-previous-operation', baseUri: null);
+    final cubit = NetworkProvisioningCubit(repository, reconcileStop: true);
+    addTearDown(() async {
+      await cubit.close();
+      await repository.dispose();
+    });
+    await cubit.resumeAfterBleReconnect(_deviceInfo());
+    expect(cubit.state.phase, NetworkProvisioningPhase.stopped);
+    expect(cubit.state.stoppedStaRestored, false);
+    expect(repository.verifications, 0);
+    expect(repository.calls.where((c) => c == 'stopDirectAp'), isEmpty);
+  });
+
+  test('B2 restored STA without base URI cleans stop state then verifies the resolved endpoint', () async {
+    final repository = _StopReconciliationRepository();
+    final endpoint = Uri.parse('http://192.0.2.99:8080');
+    final cubit = NetworkProvisioningCubit(
+      repository,
+      reconcileStop: true,
+      pollInterval: const Duration(milliseconds: 5),
+      reconciliationWindow: const Duration(seconds: 1),
+      resolveStaEndpoint: (device) async {
+        expect(device, _deviceInfo().deviceId);
+        expect(repository.cleanups, greaterThanOrEqualTo(1));
+        return endpoint;
+      },
+    );
+    addTearDown(() async {
+      await cubit.close();
+      await repository.dispose();
+    });
+    await cubit.resumeAfterBleReconnect(_deviceInfo(), verifyBusiness: false);
+    await cubit.stopDirectAp();
+    repository.networkStatus = _networkStatus(mode: ProvisioningNetworkMode.infrastructureSta, operationState: NetworkOperationState.staConnected, operationId: 'op_stop_reconcile', baseUri: null);
+    await cubit.stream.firstWhere((s) => s.phase == NetworkProvisioningPhase.success).timeout(const Duration(seconds: 1));
+    expect(cubit.state.baseUri, endpoint);
+    expect(cubit.state.stoppedStaRestored, true);
+    expect(repository.verifications, 1);
+    expect(repository.calls.where((c) => c == 'stopDirectAp'), hasLength(1));
+  });
   group('T1 B4 stopped network reconciliation', () {
     test('original-page BLE refresh resumes a stop terminal without resending stop', () async {
       final repository = _StopReconciliationRepository();
@@ -1390,7 +1446,7 @@ ProvisioningNetworkStatus _networkStatus({
   required ProvisioningNetworkMode mode,
   required NetworkOperationState operationState,
   required String operationId,
-  required Uri baseUri,
+  required Uri? baseUri,
 }) => ProvisioningNetworkStatus(
   activeMode: mode,
   desiredMode: mode,
@@ -1433,3 +1489,8 @@ ProvisioningDeviceInfo _deviceInfo({
     apBand5Ghz: false,
   ),
 );
+
+class _B2StoppedRepository extends _StopReconciliationRepository implements DirectApStopIntentRepository {
+  @override
+  Future<DirectApStopIntent?> readStopIntent(String deviceId) async => DirectApStopIntent(deviceId: deviceId, requestId: 'b2-request', requestedAt: DateTime.utc(2026, 12, 3));
+}

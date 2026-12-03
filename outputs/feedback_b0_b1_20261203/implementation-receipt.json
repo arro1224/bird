@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-03",
+  "scope": [
+    "B0",
+    "B1"
+  ],
+  "status": "local_implementation_and_checks_complete; physical_acceptance_pending",
+  "git_head": "942ad182660ee0df15e46a903afef43ba62184c6",
+  "working_source_fingerprint": "764b944158a19e4822e57c04aa6f9b1f91e31d6649939e9ef7f6b346d9383d30",
+  "b0": {
+    "local_baseline": "complete",
+    "public_existing_apk_identity": "verified",
+    "production_live_fingerprints": "pending_external",
+    "signing_private_key_and_real_cover_migration": "not_tested"
+  },
+  "b1": {
+    "F01": "system_enable_and_scan_continuation_implemented",
+    "F16": "readiness_permission_gate_and_native_probe_implemented; OEM_RF_pending",
+    "F18": "public_bond_evidence_and_single_consented_recovery_implemented; SMP_cause_unresolved",
+    "R01": "diagnostics_only; reproduction_pending"
+  },
+  "tests": {
+    "analyze": "passed",
+    "dart": {
+      "passed": 253,
+      "failed": 0,
+      "skipped": 0,
+      "files": 14
+    },
+    "android_native": {
+      "tests": 288,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "python_tools_syntax": "passed",
+    "git_diff_check": "passed"
+  },
+  "physical_test_matrix": {
+    "dual_unbonded": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "phone_forgets_new_app": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "phone_forgets_existing_app": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "board_forgets_phone_retains": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "reinstall_only": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "ordinary_reconnect": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "system_accept": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "system_reject": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "system_timeout": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "background_foreground": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "bluetooth_off_enable_or_decline": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "wifi_off_enable_or_cancel": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "wifi_permission_denied": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    },
+    "production_selector_vs_native_probe": {
+      "OPPO_PMA110": "not_run_no_device_attached",
+      "Huawei_MIS_AL00": "not_run_no_device_attached"
+    }
+  },
+  "board_deployed": false,
+  "new_apk_built_or_installed": false,
+  "N04_enabled": false,
+  "known_remaining_scope": [
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7"
+  ],
+  "evidence_files": [
+    "baseline-final.json",
+    "release-source-verification.json",
+    "analyze.log",
+    "dart-regression.log",
+    "native-regression.log",
+    "native-test-summary.json"
+  ]
+}

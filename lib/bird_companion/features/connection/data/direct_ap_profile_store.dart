@@ -86,6 +86,6 @@ final class DirectApProfileStore {
     final raw = await storage.load(deviceId);
     if (raw == null) return;
     final profile = DirectApProfile.fromEncryptedJson(raw, deviceId);
-    await storage.write(deviceId, profile.withAutomaticRestore(enabled).toEncryptedJson());
+    if (profile.automaticRestore != enabled) await storage.write(deviceId, profile.withAutomaticRestore(enabled).toEncryptedJson());
   });
 }

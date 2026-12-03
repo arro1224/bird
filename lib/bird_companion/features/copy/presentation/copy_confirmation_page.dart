@@ -297,10 +297,7 @@ class _CopyConfigFlowState extends State<CopyConfigFlow> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) => BlocConsumer<CopyConfigCubit, CopyConfigState>(
-    listenWhen: (before, after) =>
-        before.submitted != after.submitted ||
-        before.createdJob?.copyJobId != after.createdJob?.copyJobId ||
-        before.pendingReviewPrompt != after.pendingReviewPrompt,
+    listenWhen: (before, after) => before.submitted != after.submitted || before.createdJob?.copyJobId != after.createdJob?.copyJobId || before.pendingReviewPrompt != after.pendingReviewPrompt,
     listener: (context, state) {
       final prompt = state.pendingReviewPrompt;
       if (prompt != null) {
@@ -653,10 +650,11 @@ class CopyContentStep extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const _SectionTitle('源设备'),
+      if (!state.devicesFresh && !state.loadingDevices && state.devices.isNotEmpty) const Text('设备状态待确认，当前显示上次记录。', key: Key('copy-devices-cached')),
       if (state.loadingDevices)
         const _LoadingPlaceholder()
       else if (state.sourceMediaId == null)
-        _EmptyDeviceHint('没有可用于复制的源设备', occupiedHint: state.occupiedByRunningJob)
+        _EmptyDeviceHint(state.devicesFresh ? '没有可用于复制的源设备' : '源设备状态暂时无法确认，请重新检测', occupiedHint: state.occupiedByRunningJob)
       else
         _SectionCard(
           title: '后端自动识别（只读）',
@@ -667,7 +665,7 @@ class CopyContentStep extends StatelessWidget {
       if (state.loadingDevices)
         const _LoadingPlaceholder()
       else if (_targetCandidates(state).isEmpty)
-        _EmptyDeviceHint('没有可用的目标设备，请检查盒子外接存储', occupiedHint: state.occupiedByRunningJob)
+        _EmptyDeviceHint(state.devicesFresh ? '没有可用的目标设备，请检查盒子外接存储' : '目标设备状态暂时无法确认，请重新检测', occupiedHint: state.occupiedByRunningJob)
       else
         for (final device in _targetCandidates(state))
           StorageDeviceCard(
@@ -762,9 +760,7 @@ class CopyContentStep extends StatelessWidget {
     if (state.conflictStrategy != null && state.sourceMediaId != null && state.targetMediaId != null) {
       final option = state.currentScopeOption;
       if (option != null && !option.available) {
-        return option.unavailableReason == 'unsupported'
-            ? '当前盒子不支持${state.scope.label}，请返回任务中心改用其他复制方式。'
-            : '当前复制范围暂不可用（${option.unavailableReason ?? '盒子未提供原因'}），请稍后重试。';
+        return option.unavailableReason == 'unsupported' ? '当前盒子不支持${state.scope.label}，请返回任务中心改用其他复制方式。' : '当前复制范围暂不可用（${option.unavailableReason ?? '盒子未提供原因'}），请稍后重试。';
       }
     }
     if (state.conflictStrategy == null) return '请先选择同名文件处理策略，再获取预检。';
@@ -882,10 +878,8 @@ class CopyFinalConfirmationStep extends StatelessWidget {
                   _SummaryRow(icon: Icons.sd_card_outlined, label: '源设备', value: preview.source.presentationName),
                   _SummaryRow(icon: Icons.save_alt_rounded, label: '目标设备', value: preview.target.presentationName),
                   _SummaryRow(icon: Icons.photo_outlined, label: '候选与预计写入', value: '${_formatCount(preview.logicalPhotoCount)} 个候选项 · ${_formatCount(preview.plannedFileCount)} 个文件将写入'),
-                  if (preview.skippedFileCount != null)
-                    _SummaryRow(icon: Icons.skip_next_outlined, label: '预计同名跳过', value: '${_formatCount(preview.skippedFileCount!)} 个文件'),
-                  if (!state.fullBackup)
-                    _SummaryRow(icon: Icons.rate_review_outlined, label: '待确认', value: _pendingReviewLabel(preview.pendingReviewCount)),
+                  if (preview.skippedFileCount != null) _SummaryRow(icon: Icons.skip_next_outlined, label: '预计同名跳过', value: '${_formatCount(preview.skippedFileCount!)} 个文件'),
+                  if (!state.fullBackup) _SummaryRow(icon: Icons.rate_review_outlined, label: '待确认', value: _pendingReviewLabel(preview.pendingReviewCount)),
                   _SummaryRow(icon: Icons.list_alt, label: '计划核对', value: state.planIntegrity?.verified == true ? state.planIntegrity!.summary : state.planIntegrity?.message ?? '正在核对预检…'),
                   if (state.loadingPreview) const LinearProgressIndicator(),
                   if (state.fullBackup) ...[

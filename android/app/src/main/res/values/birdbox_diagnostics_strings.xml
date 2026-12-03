@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Internal debug probe. These diagnostics deliberately retain their original language. -->
+    <string name="wifi_probe_title" translatable="false">Wi-Fi 原生诊断探针\n请输入与生产请求相同的精确网络名称、安全类型和口令。此页不会切换盒子模式，也不验证业务连接。</string>
+    <string name="wifi_probe_ssid_hint" translatable="false">精确 SSID（保留空格）</string>
+    <string name="wifi_probe_password_hint" translatable="false">口令（只在此页使用）</string>
+    <string name="wifi_probe_open_panel" translatable="false">打开系统 Wi-Fi 面板</string>
+    <string name="wifi_probe_start" translatable="false">发起一次原生入网请求</string>
+    <string name="wifi_probe_stop" translatable="false">释放请求</string>
+    <string name="wifi_probe_released" translatable="false">请求已释放；不代表用户拒绝。</string>
+    <string name="wifi_probe_idle" translatable="false">组件：%1$s\n尚未请求</string>
+    <string name="wifi_probe_wifi_disabled" translatable="false">Wi-Fi 未开启，请先打开系统面板。</string>
+    <string name="wifi_probe_permission_denied" translatable="false">缺少入网权限，请返回 App 授权后再试。</string>
+    <string name="wifi_probe_callback" translatable="false">代次 %1$d / %2$dms\n%3$s</string>
+    <string name="wifi_probe_available" translatable="false">onAvailable：已取得网络；业务身份和授权未验证。</string>
+    <string name="wifi_probe_unavailable" translatable="false">onUnavailable：系统未提供网络，不直接归为用户拒绝。</string>
+    <string name="wifi_probe_lost" translatable="false">onLost：网络丢失。</string>
+    <string name="wifi_probe_link_count" translatable="false">链路地址数量：%1$d</string>
+    <string name="wifi_probe_timeout" translatable="false">30秒观察窗口结束，请求已释放。</string>
+    <string name="wifi_probe_waiting" translatable="false">代次 %1$d：精确 SSID / 无 INTERNET / 系统超时 30000ms\n等待系统授权；可用 adb dumpsys activity activities 记录真实前台组件。</string>
+    <string name="wifi_probe_request_failed" translatable="false">请求未能建立：%1$s</string>
+</resources>

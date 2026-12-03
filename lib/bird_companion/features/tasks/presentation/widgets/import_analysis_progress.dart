@@ -31,7 +31,7 @@ class ImportAnalysisProgress extends StatelessWidget {
   );
 
   String _status(TaskSummary task) => task.pendingCancellation
-      ? '取消待确认'
+      ? task.roundCancellationState?.label ?? '取消待确认'
       : task.waitingForImport
       ? '等待导入完成'
       : task.isFinishing

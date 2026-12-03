@@ -13,12 +13,13 @@ typedef PhotoServerPageLoader =
       String batchId,
       PhotoQuery query,
     );
-typedef PhotoScanPageLoader = Future<PhotoPage> Function(
-  String batchId,
-  PhotoQuery query,
-  void Function(PhotoPage)? onReceived,
-  PhotoQueryCancellationToken? cancellationToken,
-);
+typedef PhotoScanPageLoader =
+    Future<PhotoPage> Function(
+      String batchId,
+      PhotoQuery query,
+      void Function(PhotoPage)? onReceived,
+      PhotoQueryCancellationToken? cancellationToken,
+    );
 typedef SpeciesAliasLoader = Future<List<SpeciesCandidate>> Function(String query);
 typedef PhotoCandidateSnapshotReader =
     PhotoCandidateSnapshot? Function(
@@ -37,10 +38,12 @@ class PhotoCandidateSnapshot {
   const PhotoCandidateSnapshot({
     required this.items,
     required this.cachedAt,
+    this.projectVersion,
   });
 
   final List<PhotoSummary> items;
   final DateTime cachedAt;
+  final int? projectVersion;
 }
 
 /// Executes App-local filters without extending the frozen photo-list API.
@@ -70,6 +73,7 @@ class PhotoLocalQueryExecutor {
     PhotoQueryProgressCallback? onProgress,
     PhotoQueryCancellationToken? cancellationToken,
     String cacheNamespace = '',
+    bool preferFresh = false,
   }) async {
     cancellationToken?.throwIfCancelled();
     final plan = PhotoQueryPlan(query);
@@ -92,7 +96,7 @@ class PhotoLocalQueryExecutor {
     final serverQuery = plan.serverQuery();
     final timing = GalleryTiming.current;
     final cacheReadStarted = timing?.elapsedUs ?? 0;
-    final cachedSnapshot = _readCandidateSnapshot?.call(batchId, serverQuery);
+    final cachedSnapshot = preferFresh ? null : _readCandidateSnapshot?.call(batchId, serverQuery);
     if (timing != null) {
       timing.event('candidate_cache_read', {'hit': cachedSnapshot != null, 'duration_us': timing.elapsedUs - cacheReadStarted});
     }
@@ -106,6 +110,7 @@ class PhotoLocalQueryExecutor {
       onProgress?.call(
         PhotoQueryProgress(
           scannedCount: cachedSnapshot.items.length,
+          projectVersion: cachedSnapshot.projectVersion,
           matchedCount: items.length,
           complete: true,
           fromCache: true,
@@ -122,6 +127,7 @@ class PhotoLocalQueryExecutor {
           resultComplete: true,
           cacheScope: PhotoCacheScope.complete,
           scannedCount: cachedSnapshot.items.length,
+          projectVersion: cachedSnapshot.projectVersion,
         ),
         0,
         query.pageSize,
@@ -133,12 +139,25 @@ class PhotoLocalQueryExecutor {
     String? serverCursor;
     DateTime? cachedAt;
     var fromCache = false;
+    var sawPage = false;
+    int? projectVersion;
     final newestFirst = query.sort == 'captured_at_desc';
     var canPreview = onProgress != null && (newestFirst || query.sort == 'captured_at_asc');
     DateTime? lastCapture;
 
     void acceptPage(PhotoPage serverPage) {
       cancellationToken?.throwIfCancelled();
+      final version = serverPage.projectVersion;
+      if (sawPage && version != projectVersion) {
+        final highest = projectVersion == null
+            ? version
+            : version == null || projectVersion! > version
+            ? projectVersion
+            : version;
+        throw PhotoSnapshotChanged(highest, receivedVersion: version);
+      }
+      projectVersion = version;
+      sawPage = true;
       fromCache = fromCache || serverPage.fromCache;
       if (serverPage.cachedAt != null && (cachedAt == null || serverPage.cachedAt!.isAfter(cachedAt!))) {
         cachedAt = serverPage.cachedAt;
@@ -159,9 +178,7 @@ class PhotoLocalQueryExecutor {
         final boundary = lastCapture!;
         // A timestamp tied with the page boundary can continue onto the next
         // page. Wait for the full tie before applying the file ID tiebreaker.
-        final candidates = serverPage.hasMore
-            ? byId.values.where((photo) => newestFirst ? photo.capturedAt!.isAfter(boundary) : photo.capturedAt!.isBefore(boundary))
-            : byId.values;
+        final candidates = serverPage.hasMore ? byId.values.where((photo) => newestFirst ? photo.capturedAt!.isAfter(boundary) : photo.capturedAt!.isBefore(boundary)) : byId.values;
         final matches = _filterEngine.filterAndSort(candidates, query, searchAliases: aliases.search, speciesAliases: aliases.species);
         if (matches.isNotEmpty) {
           preview = matches.take(query.pageSize > 0 ? query.pageSize : 1).toList(growable: false);
@@ -178,6 +195,7 @@ class PhotoLocalQueryExecutor {
       onProgress?.call(
         PhotoQueryProgress(
           scannedCount: byId.length,
+          projectVersion: projectVersion,
           matchedCount: matchedCount,
           fromCache: fromCache,
           previewItems: preview,
@@ -213,6 +231,7 @@ class PhotoLocalQueryExecutor {
       onProgress?.call(
         PhotoQueryProgress(
           scannedCount: byId.length,
+          projectVersion: projectVersion,
           matchedCount: items.length,
           fromCache: true,
         ),
@@ -228,6 +247,7 @@ class PhotoLocalQueryExecutor {
           resultComplete: false,
           cacheScope: PhotoCacheScope.partial,
           scannedCount: byId.length,
+          projectVersion: projectVersion,
         ),
         0,
         query.pageSize,
@@ -248,6 +268,7 @@ class PhotoLocalQueryExecutor {
       PhotoCandidateSnapshot(
         items: byId.values.toList(growable: false),
         cachedAt: completedAt,
+        projectVersion: projectVersion,
       ),
       cancellationToken,
     );
@@ -262,10 +283,12 @@ class PhotoLocalQueryExecutor {
       resultComplete: true,
       cacheScope: PhotoCacheScope.none,
       scannedCount: byId.length,
+      projectVersion: projectVersion,
     );
     onProgress?.call(
       PhotoQueryProgress(
         scannedCount: byId.length,
+        projectVersion: projectVersion,
         matchedCount: items.length,
         complete: true,
         fromCache: fromCache,
@@ -325,6 +348,7 @@ class PhotoLocalQueryExecutor {
       cacheScope: session.cacheScope,
       scannedCount: session.scannedCount,
       matchedCount: session.items.length,
+      projectVersion: session.projectVersion,
     );
   }
 
@@ -338,6 +362,7 @@ class PhotoLocalQueryExecutor {
     required bool resultComplete,
     required PhotoCacheScope cacheScope,
     required int scannedCount,
+    int? projectVersion,
   }) {
     final sessionId = _nextSessionId++;
     final session = _LocalQuerySession(
@@ -351,6 +376,7 @@ class PhotoLocalQueryExecutor {
       resultComplete: resultComplete,
       cacheScope: cacheScope,
       scannedCount: scannedCount,
+      projectVersion: projectVersion,
     );
     _sessions[sessionId] = session;
     _trimSessions();
@@ -387,6 +413,7 @@ class _LocalQuerySession {
     required this.resultComplete,
     required this.cacheScope,
     required this.scannedCount,
+    this.projectVersion,
   });
 
   final int id;
@@ -399,6 +426,7 @@ class _LocalQuerySession {
   final bool resultComplete;
   final PhotoCacheScope cacheScope;
   final int scannedCount;
+  final int? projectVersion;
 }
 
 class _ResolvedAliases {

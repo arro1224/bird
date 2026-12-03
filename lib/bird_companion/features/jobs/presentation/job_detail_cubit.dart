@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/core/models/job_models.dart';
@@ -108,6 +109,7 @@ class JobDetailCubit extends Cubit<JobDetailState> {
   StreamSubscription<EventConnectionState>? _connectionSubscription;
   StreamSubscription<DeviceSessionState>? _deviceSessionSubscription;
   Timer? _pollTimer;
+  final _cancelPollWindow = CancellationPollWindow();
   bool _loadInFlight = false;
   bool _awaitingRecovery = false;
   bool _reloadRequested = false;
@@ -163,6 +165,7 @@ class JobDetailCubit extends Cubit<JobDetailState> {
           error: error,
         ),
       );
+      if (state.job != null) _configurePolling(state.job!);
     } finally {
       _loadInFlight = false;
       if (_reloadRequested && !isClosed && _deviceSessionCubit?.state.isConnected != false) {
@@ -204,7 +207,7 @@ class JobDetailCubit extends Cubit<JobDetailState> {
       return;
     }
     final wireAction = action == 'retry' ? 'retry_failed' : action;
-    if (wireAction == 'cancel' && current.pendingCancellation && current.isTerminal) {
+    if (wireAction == 'cancel' && current.pendingCancellation && (current.isTerminal || !current.canCancelInCurrentPhase)) {
       await load();
       return;
     }
@@ -248,11 +251,17 @@ class JobDetailCubit extends Cubit<JobDetailState> {
       emit(
         state.copyWith(
           controlling: false,
-          message: accepted.pendingCancellation ? '本轮停止结果待确认。' : '任务已${_actionLabel(action)}。',
+          message: accepted.pendingCancellation ? accepted.roundCancellationState?.description ?? '本轮停止结果待确认。' : '任务已${_actionLabel(action)}。',
         ),
       );
     } catch (error) {
+      if (error is ApiException && error.statusCode == 409) await load();
       if (isClosed) return;
+      if (_repository is PendingJobCancellation && (_repository as PendingJobCancellation).cancellationPending(jobId) && state.job != null) {
+        final pending = BirdJobStatus.fromJson({...state.job!.toJson(), 'pending_cancellation': true});
+        emit(state.copyWith(job: pending));
+        _configurePolling(pending);
+      }
       emit(state.copyWith(controlling: false, error: error));
     }
   }
@@ -363,14 +372,14 @@ class JobDetailCubit extends Cubit<JobDetailState> {
 
   void _configurePolling(BirdJobStatus job) {
     _pollTimer?.cancel();
-    final recent = DateTime.now().subtract(const Duration(seconds: 90));
-    if (job.pendingCancellation && (job.finishedAt ?? job.updatedAt)?.isAfter(recent) == true) {
+    if (_cancelPollWindow.shouldPoll(job.id, pending: job.pendingCancellation, pollable: job.cancellationPollable)) {
       _pollTimer = Timer(const Duration(seconds: 3), () {
         final lifecycle = WidgetsBinding.instance.lifecycleState;
         if (lifecycle == null || lifecycle == AppLifecycleState.resumed) unawaited(load());
       });
       return;
     }
+    if (job.pendingCancellation) return;
     // 排队任务也会离开 queued；WS 不可用时必须继续轮询，不能只盯 running。
     if ((job.state == BirdJobState.running || job.state == BirdJobState.queued) && _events.currentState != EventConnectionState.connected) {
       _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) => load());

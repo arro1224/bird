@@ -1,0 +1,86 @@
+项目4：B0/B1实施回执
+日期：2026-12-03，北京时间
+范围：B0本地基线冻结；B1 App代码、原生探针和本地回归。未实施B2–B7业务修改，未部署板端，未发布或安装新APK。
+
+一、B0已落实的内容
+
+1. docs/contracts/feedback-20261203-baseline.json冻结反馈179身份、当前实施基线、后端交接来源、四类能力与旧服务兼容、响应请求ID、签名/包名要求、责任与回滚边界。
+2. 现场网络模块历史SHA256单独标为“附件中12月2日只读报告”，当前API/模型/helper在线状态仍需现场复核；没有把后端方本地通过改成正式K7通过。
+3. tool/feedback_b0/capture_baseline.py生成当前源码文件哈希、Git状态、lock镜像对照和显式指定APK的公开身份；不连接盒子，不读取私钥。最终快照为baseline-final.json。
+4. 当前pubspec.lock仍只有此前的hosted镜像变化；未修改依赖版本。原有分析目录与资料均保留。
+5. HTTP诊断现在接受后端实际返回的不同版本合法UUID，保留feedback-capabilities及round-cancellation路径模板；不导出授权头、口令、原始请求体或URL。
+6. 发布脚本源码指纹排除了outputs、.codex-tmp、qa、work等本地证据目录，避免采集/导出日志改变构建输入身份。该变更不改App包名或签名。
+
+实测现存APK：
+- build/app/outputs/flutter-apk/app-bird-debug.apk
+- 包名deckers.thibault.aves.bird；1.14.12 / 179。
+- SHA256 e386b639e313cde0b1deb35dd1881dde449fde9ced871d056ee2836207da8882。
+- 公开证书SHA256 542da17c96faff1e6c346e9eca9546b09331633b9bfb9ae60c36675e320081b8。
+该证书与历史v13参考记录相同，说明不能继续直接沿用旧177候选签名不一致的结论；但本次未验证当前构建机能否用对应私钥签下一版，也未做真实覆盖和迁移。
+它不是反馈中的integration 179（APK SHA256 a31a46e7…），更不是本批新源码构建的候选。B0不能靠版本号179相同宣布二进制相同。
+
+二、B1已落实的内容
+
+F01蓝牙关闭：
+- 扫描失败页提供“开启蓝牙”，用户点击后请求系统ACTION_REQUEST_ENABLE；已有权限检查保留。
+- 系统返回后重读真实适配器状态，就绪才接续一次扫描；重复点击合并。
+- 拒绝、无硬件、缺权限、超时、系统界面不可用分别返回本地结果，不塞入板端错误枚举。
+- 系统设置作为明确的备用入口；在设置手动开启后回App可重新检查并接续。
+
+F16 Wi-Fi关闭与空选择器诊断：
+- 在命令让盒子启AP之前，先等待手机Wi-Fi就绪；使用系统ACTION_WIFI面板，读取真实开关，不用RESULT_OK猜测。
+- 之后先取得入网权限，再进入已有BLE/AP及NetworkSpecifier路径。取消开启或拒绝权限均不发送start_direct_ap。
+- 单一请求ID与请求码；离页、切换意图或关闭页面会取消待续请求，旧系统回调不能启动新操作。
+- 保留原精确SSID、安全类型、无INTERNET、requestNetwork主路径。
+- 新增非导出、仅Debug可打开的BirdBoxWifiProbeActivity，使用生产相同的Specifier构造器；不依赖Flutter导航、BLE操作或业务会话。
+- 自动入网失败页和网络失败页可打开“原生Wi-Fi诊断探针”。先释放当前手机handoff，再启动探针；探针不会控制盒子切网。
+- 在探针内输入与生产相同的SSID/安全类型/口令，一次请求、30秒有界观察，显示系统回调与地址数量；不保存或导出口令，不把取得网络称为业务已验证。
+- 提供tool/feedback_b0/collect_phone_components.py，按明确adb serial只读采样真实前台组件；仅写UTC时间、组件名、脱敏手机引用及attempt_id，不保存原始dumpsys或UI内容。
+
+F18首次/单边遗忘配对：
+- 在GATT连接前注册独立的系统绑定观察器，覆盖原生preparePairing之前自动出现的系统配对；记录绑定前后状态、BOND_NONE原因或缺失、系统配对广播、GATT代次、UTC和单调时钟。
+- 观察器只取证，不调用createBond、确认配对、删除绑定或主动拆GATT；原安全写入状态机保持独立。
+- 普通未知绑定消失仍保留原BLE_BOND_LOST，不伪装用户拒绝。
+- 用户在错误页明确同意“尝试恢复此盒子的配对”后，只为选定的实际BLE peer授予一次、30秒内有效的恢复确认。
+- 在同次系统绑定再次消失时，只允许继续读取公共Device Info并进入现有预检；仍检查能力、设备身份、GATT归属与回执。
+- 需要板端重配时仍使用已有token限定的当前peer预检/确认协议，保留一次重置与一次受控重连上限；不清全局BlueZ、不清业务授权，不循环createBond。
+- 确认在准备开始即消费；离开或更换BLE会话会撤销尚未消费的确认。不同peer、缺能力、过期或旧代次不能沿用。
+- bond消失原始事件与用户确认后的恢复事件都进入关键诊断保留范围。
+
+R01黑屏：
+本批增加系统界面返回的窗口焦点事实与配对单调时钟，保留既有键盘/焦点诊断。没有新增真机复现，未将黑屏记成已修。
+
+三、第一遍检查
+
+对照附件边界检查实现：系统开关在盒子切网之前；用户拒绝不会隐式更换网络；前台系统对话框不被当作主动取消；配对恢复有明确确认、peer、能力、身份、代次和次数限制；没有新增清绑定/授权命令。
+使用本地反例覆盖：开关取消、权限拒绝、页面退出、旧回调、重复点击、无硬件、不同peer、缺预检能力、会话退出撤销确认，以及诊断导出的时钟/失败原因。
+
+四、第二遍检查
+
+最终静态分析、Dart回归、原生测试计数及源码指纹以同目录implementation-receipt.json和原始日志为准。
+原生完整回归：288项通过、0失败、0跳过；包含系统面板、Bluetooth enable、旧请求码、超时释放、预检前广播、探针Activity与既有GATT/Wi-Fi回归。
+Dart覆盖连接cubit/页面、网络设置、生产仓库、平台契约、错误映射、handoff和诊断导出。旧测试中“重新搜索”的断言更新为实际新增的“开启蓝牙”动作。
+发布指纹在生成本地证据前后核对，确认不会因新增报告/日志变化；git diff --check检查空白错误。
+
+五、仍需实机/外部材料的门槛
+
+ADB只读检查未发现连接的手机。本轮没有执行OPPO/华为RF、K7操作、HCI/SMP采集、覆盖升级或正式部署。
+F18真实认证失败原因仍未知；本批是取证与可信有界恢复的App实现，不能据本地通过关闭现场阻断。
+F16华为空候选仍需在同包生产路径与同参探针间对照实际系统组件、候选、回调和注销；探针可用不等于ROM问题已定因或自动入网通过。
+新后端能力默认关闭；不自动开启N04，不替换正式API/helper/模型，不变更原片、数据库或Wi-Fi配置。
+后续两机分别跑：双端无绑定；手机遗忘盒子保留（新装/已装）；反向不一致；仅重装；普通重连；系统同意/拒绝/超时/前后台；蓝牙关闭同意与拒绝；Wi-Fi关闭同意、取消、权限拒绝；原生自动入网和手动备用分开。
+每次以UTC、手机attempt_id、真实板端日志和源码/构建身份对账，不以手工预配对、旁装或一次绕过代替通过。
+
+六、材料和使用
+
+- baseline-final.json：本批最终源码与现存APK身份。
+- release-source-verification.json：构建指纹排除证据目录的验证。
+- implementation-receipt.json：逐项状态、测试计数、实机待验矩阵。
+- analyze.log、dart-regression.log、native-regression.log、native-test-summary.json：原始检查证据。
+- docs/contracts/feedback-20261203-baseline.json：受版本管理的兼容/能力/回滚基线。
+- tool/feedback_b0/capture_baseline.py --help：重新生成一个新的基线文件，不覆盖旧快照。
+- tool/feedback_b0/collect_phone_components.py --serial <明确手机序列号> --attempt-id <对应尝试> --output <新JSON路径>：实机打开选择器时执行，只读采样组件。
+
+Android官方依据：
+https://developer.android.com/develop/connectivity/bluetooth/setup
+https://developer.android.com/reference/android/provider/Settings.Panel

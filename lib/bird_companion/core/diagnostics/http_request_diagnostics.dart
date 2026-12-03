@@ -79,7 +79,7 @@ final class HttpRequestDiagnostics extends Interceptor {
         'ended_at': DateTime.now().toUtc().toIso8601String(),
         'elapsed_ms': trace.clock.elapsedMilliseconds,
         'http_status': response?.statusCode,
-        'response_request_id': responseId != null && isUuidV4(responseId) ? responseId.toLowerCase() : null,
+        'response_request_id': responseId != null && isRequestUuid(responseId) ? responseId.toLowerCase() : null,
         'outcome': error != null || (response?.statusCode ?? 0) >= 400 ? 'failed' : 'ok',
         'error_class': error?.type.name,
         'error_code': error?.type.name ?? ((response?.statusCode ?? 0) >= 400 ? 'http_error' : null),
@@ -124,6 +124,7 @@ final class HttpRequestDiagnostics extends Interceptor {
       'metadata-update-previews',
       'smart-follow-metadata-previews',
       'events',
+      'feedback-capabilities',
     };
     if (!roots.contains(segments[2])) return '${ApiEndpoints.apiV1Prefix}/{unknown}';
     const literals = {
@@ -143,6 +144,7 @@ final class HttpRequestDiagnostics extends Interceptor {
       'groups',
       'scenes',
       'actions',
+      'round-cancellation',
       'analysis-jobs',
       'imports',
       'resume',

@@ -13,7 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Bluetooth unavailable offers another scan rather than returning to device selection', (tester) async {
+  testWidgets('Bluetooth unavailable offers the system enable action and keeps scan continuation', (tester) async {
     final repository = FakeProvisioningRepository(
       discoverError: const ProvisioningException(code: ProvisioningErrorCode.bluetoothUnavailable, retryable: true),
     );
@@ -26,13 +26,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('手机蓝牙未开启或不可用'), findsOneWidget);
-    expect(find.text('重新搜索'), findsOneWidget);
+    expect(find.text('开启蓝牙'), findsOneWidget);
     expect(find.text('返回上一步'), findsNothing);
     expect(find.text('暂未发现盒子'), findsNothing);
     final scansBefore = repository.calls.where((call) => call == 'discover').length;
-    await tester.ensureVisible(find.text('重新搜索'));
+    await tester.ensureVisible(find.text('开启蓝牙'));
     await tester.runAsync(() async {
-      await tester.tap(find.text('重新搜索'));
+      await tester.tap(find.text('开启蓝牙'));
       // Stream.error cancellation completes on the event queue.
       await Future<void>.delayed(Duration.zero);
     });

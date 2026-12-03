@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "batch": "20261203-B2",
+  "recorded_at_utc": "2026-12-03T09:13:42.604320+00:00",
+  "authorization": "Implement B2 as requested by the user; attachments are contract/evidence input",
+  "implementation": "complete_local",
+  "physical_acceptance": "pending_OPPO_Huawei_K7",
+  "checks": {
+    "round1": {
+      "passed": 142,
+      "failed": 0,
+      "log": "round1-tests.log"
+    },
+    "round2": {
+      "passed": 2438,
+      "skipped": 10,
+      "failed": 0,
+      "log": "round2-final-regression.log",
+      "suite": "test/bird_companion"
+    },
+    "analyze": {
+      "result": "No issues found",
+      "log": "analyze-final.log"
+    },
+    "diff_check": "passed",
+    "baseline": {
+      "schema_version": 1,
+      "before_matches_b0_b1": true,
+      "head_unchanged": true,
+      "native_unchanged": true,
+      "release_tools_unchanged": true,
+      "pubspec_lock_unchanged": true,
+      "lock_only_mirror_host_changes": true,
+      "old_apk_unchanged": true,
+      "b2_changed_sources": [
+        "lib/bird_companion/app/app_dependencies.dart",
+        "lib/bird_companion/core/diagnostics/phone_diagnostic_recorder.dart",
+        "lib/bird_companion/features/connection/data/connection_repository_impl.dart",
+        "lib/bird_companion/features/connection/data/direct_ap_connection_coordinator.dart",
+        "lib/bird_companion/features/connection/data/direct_ap_profile_store.dart",
+        "lib/bird_companion/features/connection/data/direct_ap_stop_intent_store.dart",
+        "lib/bird_companion/features/connection/data/provisioning_repository_impl.dart",
+        "lib/bird_companion/features/connection/domain/connection_repository.dart",
+        "lib/bird_companion/features/connection/domain/direct_ap_stop_intent.dart",
+        "lib/bird_companion/features/connection/presentation/network_provisioning_cubit.dart",
+        "lib/bird_companion/features/copy/data/copy_api.dart",
+        "lib/bird_companion/features/copy/data/copy_request_diagnostics.dart",
+        "lib/bird_companion/features/copy/presentation/copy_config_cubit.dart",
+        "lib/bird_companion/features/copy/presentation/copy_confirmation_page.dart"
+      ],
+      "before_source_fingerprint": "764b944158a19e4822e57c04aa6f9b1f91e31d6649939e9ef7f6b346d9383d30",
+      "final_source_fingerprint": "8d21d680e473040186cbee77d41447977b60b68f85263f36a551e63d043dbbef"
+    }
+  },
+  "new_b2_tests": 27,
+  "test_files_sha256": {
+    "test/bird_companion/features/connection/b2_endpoint_recovery_test.dart": "919c13054873931484df5a31a7df0e0513d150a3c2be86218a5aa0ec0a4682f6",
+    "test/bird_companion/features/connection/b2_stop_intent_store_test.dart": "c360013b83f4a759171d1523f348094290c0bf3ce4714671df4a4e87c5f67057",
+    "test/bird_companion/features/connection/provisioning_repository_a3_a4_test.dart": "d84b40891477652674beecbc35329dd7fd717368f9f1b90af8adba80ca3cc08c",
+    "test/bird_companion/features/connection/network_provisioning_cubit_test.dart": "c8a65cd7cd5de4a585e851e467395e53b7e99fcd29dd37dc5db221dcb0679886",
+    "test/bird_companion/features/connection/direct_ap_connection_coordinator_test.dart": "203882b5f205569a3e53eefb2071d1e73ce840e74340ae1ea9b43051423ee707",
+    "test/bird_companion/features/copy/b2_storage_unknown_test.dart": "bdcff025bd07a66960e7ceace4561cd5e6b3e1a722bbfa073cf066f57dd971a7",
+    "test/bird_companion/features/copy/b3_copy_preflight_invalidation_test.dart": "cf6c896d35808750229f07d8ea7f6b00b35c897e618c796279b5b6d6974ab7b0"
+  },
+  "fixture_skip_notices": [
+    {
+      "test": "00:31 +472 ~1: D:/Androidstudio2/project/4/test/bird_companion/features/connection/business_http_disconnect_reproduction_test.dart: repeated real HTTP business timeouts no longer downgrade a reachable box",
+      "reason": "Skip: Start serve_disconnect_reproduction.py on loopback first."
+    },
+    {
+      "test": "00:33 +514 ~2: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python directAp RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "00:33 +514 ~3: D:/Androidstudio2/project/4/test/bird_companion/features/connection/direct_ap_python_backend_test.dart: real Python infrastructureSta RC4 redemption, authenticated REST/WS handoff and restored reuse after transient failure",
+      "reason": "Skip: Set BIRDBOX_DIRECT_AP_BASE and run tool/direct_ap_python_fixture.py; real HTTP not configured."
+    },
+    {
+      "test": "01:04 +1293 ~4: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_atomic_creation_test.dart: real Python: atomic create, same-token replay, preference CAS and copied-file hashes agree",
+      "reason": "Skip: Requires separate loopback Python atomic-create fixture."
+    },
+    {
+      "test": "01:05 +1293 ~5: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_backend_contract_test.dart: actual Python HTTP: RC3 DTOs, export failures and >1000 event replay",
+      "reason": "Skip: Requires the separately started Python HTTP contract fixture."
+    },
+    {
+      "test": "01:05 +1293 ~6: D:/Androidstudio2/project/4/test/bird_companion/features/copy/python_metadata_backend_test.dart: real Python: SmartFollow and ordinary CopyJob update metadata without recopy",
+      "reason": "Skip: Requires isolated production Python metadata fixture."
+    },
+    {
+      "test": "01:40 +1903 ~8: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_continuous_backend_test.dart: current Python: import, incremental Pipeline, one continuous task, pages and hashes",
+      "reason": "Skip: Requires loopback current-backend fixture."
+    },
+    {
+      "test": "01:40 +1909 ~9: D:/Androidstudio2/project/4/test/bird_companion/features/smart_follow/python_control_backend_test.dart: actual Python HTTP: pause, committed backlog, frozen finish and verified RC3 files",
+      "reason": "Skip: Start the isolated Python SmartFollow control fixture first."
+    }
+  ],
+  "skip_notice_note": "Reporter total is 10; 8 explicit Skip reason lines. No skipped test is claimed as passed.",
+  "apk_built": false,
+  "deployed_to_phone": false,
+  "deployed_to_board": false,
+  "git_commit_created": false,
+  "adb": "no devices attached",
+  "known_remaining_scope": "Hardware acceptance and original B3-B7 batches remain separate",
+  "review_corrections": [
+    "Preserved force release for unowned routing and protected a different device lease",
+    "Preserved one bounded recheck when no endpoint resolver exists",
+    "Separated short saved-address public probe from complete auth/WS budget",
+    "Replaced a rejected combined mutation command with an explicit non-destructive insertion patch"
+  ]
+}

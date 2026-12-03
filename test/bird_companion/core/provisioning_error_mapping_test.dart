@@ -20,7 +20,7 @@ void main() {
     expect(message.title, '手机蓝牙未开启或不可用');
     expect(message.message, contains('开启蓝牙'));
     expect(message.message, isNot(contains('位置')));
-    expect(message.actionLabel, '重新搜索');
+    expect(message.actionLabel, '开启蓝牙');
   });
   test('maps Bluetooth permission failures to a safe settings action', () {
     final message = UserMessageMapper.fromError(

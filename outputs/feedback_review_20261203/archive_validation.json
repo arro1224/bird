@@ -1,0 +1,12 @@
+{
+  "f18": {
+    "archive_sha256": "a323eabb7143cead2ba2855a26fff130f01a7c3ba42c0c925cf57a81fdebc948",
+    "checked": 10,
+    "errors": []
+  },
+  "full": {
+    "archive_sha256": "3e4bd3107b0203d79791f5260962cf10eaa90f3c5d6b2378b3fbac46fdcb76b3",
+    "checked": 124,
+    "errors": []
+  }
+}

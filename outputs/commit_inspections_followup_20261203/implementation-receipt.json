@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-03",
+  "status": "implemented_and_locally_verified",
+  "screenshot_warning_groups": {
+    "deprecated_test_api": 2,
+    "broadcast_intent_flow": 4,
+    "nonnull_callback_parameters": 2,
+    "temporary_attachment_links": 49
+  },
+  "round1": {
+    "passed": 172,
+    "ble_bridge": {
+      "passed": 165,
+      "log": "round1-native-targeted.log",
+      "note": "All failures in that initial combined run were in the radio fixture."
+    },
+    "radio": {
+      "passed": 7,
+      "log": "radio-fixture-check.log",
+      "note": "Fixture corrected and all radio tests rerun successfully."
+    }
+  },
+  "round2": {
+    "native_passed": 294,
+    "native_failed": 0,
+    "native_skipped": 0,
+    "production_lint_errors": 0,
+    "production_lint_warnings": 3,
+    "log": "round2-native-lint.log"
+  },
+  "new_native_cases": 4,
+  "source_verification": {
+    "head_unchanged": true,
+    "old_apk_unchanged": true,
+    "only_three_native_files_changed": true,
+    "dart_pubspec_and_native_build_configuration_unchanged": true,
+    "changed_sources": [
+      "android/app/src/main/java/deckers/thibault/aves/BirdBoxBleChannel.java",
+      "android/app/src/test/java/deckers/thibault/aves/BirdBoxBleBridgeTest.java",
+      "android/app/src/test/java/deckers/thibault/aves/BirdBoxRadioChannelTest.java"
+    ],
+    "current_source_fingerprint": "6d4cf3d73765ece9754da50ca41d0d032b132863c4f48269f7c9d960c46bc4aa",
+    "source_count": 463,
+    "gitignore_sha256": "3f0a80e445446a0a7bea1c83957671ae69304d11127e6e09f1b46e0b0cd32aae",
+    "all_unrelated_index_entries_unchanged": true,
+    "temporary_added_files_unstaged": 32
+  },
+  "index_verification": {
+    "temporary_added_files_unstaged": 32,
+    "all_other_index_entries_preserved": true,
+    "temporary_files_kept_locally": true,
+    "temporary_directory_ignored": true,
+    "all_32_local_files_match_original_staged_content": true
+  },
+  "ide_same_inspection_rerun": false,
+  "git_commit_created": false,
+  "git_pushed": false,
+  "candidate_apk_built": false,
+  "flutter_rerun_this_followup": false,
+  "previous_flutter_evidence": "../commit_inspections_20261203/flutter-full-regression.log"
+}

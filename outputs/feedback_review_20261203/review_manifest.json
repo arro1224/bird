@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-03",
+  "branch": "thirdtime",
+  "head": "942ad182660ee0df15e46a903afef43ba62184c6",
+  "checks": {
+    "analyze": "passed",
+    "existing_tests": {
+      "passed": 239,
+      "skipped": 1,
+      "failed": 0
+    },
+    "behavior_recheck": {
+      "passed": 3,
+      "failed": 3,
+      "expected_findings": [
+        "gallery newer-event stalled refresh",
+        "round capability absent falsely finished",
+        "round record absent falsely finished"
+      ]
+    }
+  },
+  "production_code_modified_by_review": false,
+  "files": {
+    "analyze.log": {
+      "bytes": 204,
+      "sha256": "cceef449283efe33a0b3efc558b00154487784444376c7b8a9ecc9f258c41cf8"
+    },
+    "archive_validation.json": {
+      "bytes": 299,
+      "sha256": "bd3c827b7c51deb99defcf4b863785a474f9fde4e0c72c04c6bcbf5b0d7502e6"
+    },
+    "behavior_recheck.log": {
+      "bytes": 2472,
+      "sha256": "2260481a70270151260e60da7b4da5e82e8174aceec85a5b8acccd72c7833414"
+    },
+    "regression.log": {
+      "bytes": 74205,
+      "sha256": "df16a28d1e09de0a2cad0ebe2fedc5708471fc09b3e84138f471c1f95f249d63"
+    },
+    "review_behavior_test.dart": {
+      "bytes": 4889,
+      "sha256": "abb75b29edc2580301e2edbb2e784abf546096bb4d7061bef810b3dbc9190d68"
+    },
+    "项目4_联调反馈分析与分批实施方案_20261203.txt": {
+      "bytes": 24468,
+      "sha256": "c5b08af633570bbbeb38d6f5a9d5b2113eb39bd85508cb4e62cac907a9ce5338"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "passed": 172,
+  "ble_bridge": {
+    "passed": 165,
+    "log": "round1-native-targeted.log",
+    "note": "All failures in that initial combined run were in the radio fixture."
+  },
+  "radio": {
+    "passed": 7,
+    "log": "radio-fixture-check.log",
+    "note": "Fixture corrected and all radio tests rerun successfully."
+  }
+}

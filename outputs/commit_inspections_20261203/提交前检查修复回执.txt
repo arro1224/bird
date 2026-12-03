@@ -1,0 +1,71 @@
+项目4：提交前代码检查修复回执
+日期：2026-12-03
+
+结论
+截图对应的 Java、Manifest 和测试代码已逐项修正；应用生产源码 Android Lint 无错误。
+当前代码可继续交由用户执行 Git 提交。此次未创建提交、未推送、未安装 APK。
+
+一、修复内容
+
+1. BLE 空值保护：设备和 GATT 使用校验后的局部引用；释放回执的缺失字段不再自动拆箱；
+   补齐晚到回调、通知订阅及安全恢复过程的空值检查，保留原设备、请求与代次校验。
+2. 广播处理：使用 IntentCompat 取得指定类型的 BluetoothDevice，拒绝错误类型的额外数据；
+   保留系统动作、设备身份和当前请求校验，不转发收到的 Intent。
+   接收器通过 ContextCompat 明确注册标志，继续接收系统蓝牙组件广播。
+3. 无线开关：删除未使用的 generation 字段；Wi-Fi/蓝牙服务各读取一次再检查空值；
+   保留 Pending 请求的独立代次及系统返回后读取真实开关状态的行为。
+4. Java 检查：删除无用导入、常量、字段和重载，补齐非空回调注解；
+   调整布尔守卫、switch、重复查询、冗余判断及测试断言，测试控制器使用自动清理。
+5. 探针资源：文案移入 birdbox_diagnostics_strings.xml，使用格式化占位符；
+   调试诊断原文不变，私有请求方法补独立 API 29 检查，不保存或导出口令。
+6. Manifest：声明高版本属性的适用范围，显式沿用系统默认图标；
+   补齐 Android 12+ 的备份排除规则与旧版 fullBackupContent=false，保持禁用备份意图。
+7. 资源测试：启用 Robolectric Android 资源，补测试打包到 Flutter 资源生产任务的显式依赖；
+   替换废弃测试注册 API 时显式设置默认匹配属性，保持原测试语义。
+8. 本机 local.properties 的盘符补正确转义，解析后的 SDK 路径不变；该文件仍被 Git 忽略。
+
+两类刻意保留的实现仅在相应小方法标注样式检查例外，并说明理由：
+- BuildConfig 的扫描权限分支随 flavor 改变，不能按当前 IDE flavor 把其他分支删除。
+- GATT 释放显式捕获 SecurityException，满足权限检查；其他 RuntimeException 也保持释放未确认。
+  两个 catch 返回相同结果，因此仅豁免“重复 catch”样式提示，不屏蔽权限检查。
+
+二、第一遍检查：原生编译、测试与 Android Lint
+
+最终原生完整回归：290 项通过，0 失败，0 错误，0 跳过。
+包含新增的错误 Parcelable 类型防护用例，分别在 SDK 27、31 执行。
+最终生产源码 Lint：0 错误，3 警告。
+日志：native-production-lint-verified.log。
+报告：production-lint-results.xml、native-test-summary.json。
+
+3 条保留提示：Robolectric 和 Mockito 有新版；既有 Release isShrinkResources=false。
+此次保留已验证的依赖版本及发布策略，没有为消除提示而开启资源压缩或升级依赖。
+
+完整 lintBirdDebug 最初被 mobile_scanner 的未缓存 Robolectric 4.17 测试依赖阻断。
+最终通过 production-lint.init.gradle 明确只检查生产源码及其依赖，离线运行成功；
+项目默认 Lint 配置未关闭测试检查，App 的全部 Robolectric 测试另外完整执行。
+原生测试资源依赖、系统面板测试夹具及 Lint 新发现的权限/API 问题均修复后重跑。
+
+三、第二遍检查：Flutter 回归及源码复核
+
+flutter analyze --no-pub：无问题。
+test/bird_companion：2,526 项通过，10 项外部夹具条件跳过，0 失败。
+证据：flutter-analyze.log、flutter-full-regression.log。
+git diff --check：通过。
+相对 B5 仅修改 Android app 范围 11 个文件，其中新增 2 个 XML；Dart 与 pubspec 内容一致。
+测试、生产源码 Lint 及最终源码 SHA256 清单记录在 implementation-receipt.json。
+最终源码指纹：4ef7f3ae0261fe025485b95931bf27b2011dc2d94f9da2f8a607077de12b51c9。
+旧 APK SHA256 未变；此次没有生成用于现场验收的新 APK。
+
+四、IDE 复查与提交提示
+
+Android Studio 离线检查因已有 IDE 实例的目录锁无法启动；窗口自动化也因运行环境缺失不可用。
+因此未宣称 IDE 原有分析结果已自动复跑或全部清零；请在现有 IDE 中重新运行提交前检查。
+原附件、解压文档及用户原暂存选择保持原状。
+提交时包含最新修改和以下两个新增资源，避免只提交先前的暂存版本：
+android/app/src/main/res/values/birdbox_diagnostics_strings.xml
+android/app/src/main/res/xml/birdbox_data_extraction_rules.xml
+
+参考依据
+Android 备份规则：https://developer.android.com/identity/data/autobackup
+IDE 常量检查：https://www.jetbrains.com/help/inspectopedia/ConstantValue.html
+IDE 命令行检查：https://www.jetbrains.com/help/idea/command-line-code-inspector.html

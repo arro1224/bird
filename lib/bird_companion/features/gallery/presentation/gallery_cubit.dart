@@ -216,9 +216,56 @@ class GalleryCubit extends Cubit<GalleryState> {
   var _closing = false;
   String? _boundDevice;
   int? _displayedProjectVersion;
+  int? _highestProjectVersion;
+  int _versionReadAttempts = 0;
+  bool _backgroundPaused = false;
+  void Function(Map<String, dynamic>)? diagnostic;
+
+  void _record(String event, {PhotoQuery? query, int? version, String? outcome}) {
+    try {
+      diagnostic?.call({
+        'event': event,
+        'device_id': _boundDevice,
+        'project_id': batchId,
+        'request_generation': _requestGeneration,
+        'current_project_version': _highestProjectVersion,
+        'returned_project_version': version,
+        'outcome': outcome,
+        if (query != null)
+          'request_kind': query.keepState != null
+              ? 'gallery_keep_state'
+              : PhotoQueryPlan(query).requiresLocalScan
+              ? 'gallery_filtered'
+              : 'gallery_all',
+      });
+    } catch (_) {
+      /* Recording cannot decide whether a snapshot is applied. */
+    }
+  }
+
+  void _observeVersion(int? version) {
+    if (version != null && version > (_highestProjectVersion ?? -1)) _highestProjectVersion = version;
+  }
+
+  void _deferSnapshot(PhotoSnapshotChanged error) {
+    _observeVersion(error.requiredVersion);
+    _reconnectQueued = true;
+    _versionReadAttempts++;
+    _backgroundPaused = _versionReadAttempts >= 3;
+    _record('gallery_snapshot_deferred', version: error.receivedVersion, outcome: _backgroundPaused ? 'manual_retry' : 'retry');
+    emit(state.copyWith(loading: false, filtering: false, hasMore: false, resultComplete: false, error: _backgroundPaused ? error : null));
+  }
+
+  void _checkSnapshot(PhotoPage page, {bool append = false}) {
+    final version = page.projectVersion;
+    if ((_highestProjectVersion != null && (version == null || version < _highestProjectVersion!)) || (append && version != _displayedProjectVersion)) {
+      final highest = version == null || (_highestProjectVersion ?? -1) > version ? _highestProjectVersion : version;
+      throw PhotoSnapshotChanged(highest, receivedVersion: version);
+    }
+  }
+
   String? _runningQueryKey;
   Future<void>? _runningRefresh;
-  DateTime? _lastCompleteRefresh;
   int _requestGeneration = 0;
   PhotoQueryCancellationToken? _activeCancellation;
   GalleryTiming? _visibleTiming;
@@ -248,7 +295,7 @@ class GalleryCubit extends Cubit<GalleryState> {
       restoreSavedView: restoreSavedView,
       preferredSort: preferences == null ? null : photoQuerySortFromPreference(preferences.sortOrder),
     );
-    await refresh(query: restored, timing: timing);
+    await refresh(query: restored, timing: timing, force: true);
   }
 
   /// Seeds the batch summary counters carried by the route into retained
@@ -274,6 +321,10 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   void applyBatchSummary(BatchSummary summary, {required String? deviceId}) {
     if (_closing || isClosed || summary.id != batchId || deviceId != _currentDevice || summary.countsDeviceId != null && summary.countsDeviceId != deviceId) return;
+    if (summary.projectVersion != null && summary.projectVersion! < (_highestProjectVersion ?? -1)) {
+      emit(state.copyWith(countsStatus: GalleryCountsStatus.stale, countsNeedVersionCheck: true));
+      return;
+    }
     if (state.countsFromLocalCache) return;
     final previousTime = state.countsUpdatedAt;
     if (previousTime != null && (summary.countsUpdatedAt == null || summary.countsUpdatedAt!.isBefore(previousTime))) return;
@@ -393,12 +444,18 @@ class GalleryCubit extends Cubit<GalleryState> {
     );
   }
 
-  Future<void> refresh({PhotoQuery? query, GalleryTiming? timing}) {
+  Future<void> refresh({PhotoQuery? query, GalleryTiming? timing, bool force = false}) => _refresh(query: query, timing: timing, preferFresh: force);
+
+  Future<void> _refresh({PhotoQuery? query, GalleryTiming? timing, bool preferFresh = false, bool automatic = false}) {
     if (_closing || isClosed) return Future.value();
     _bindCurrentDevice();
+    if (!automatic) {
+      _backgroundPaused = false;
+      _versionReadAttempts = 0;
+    }
     unawaited(refreshSummary(force: query == null));
     final q = (query ?? state.query).copyWith(clearCursor: true);
-    final key = jsonEncode(q.toJson());
+    final key = jsonEncode({...q.toJson(), if (preferFresh) 'fresh_read': true});
     final running = _runningRefresh;
     if (running != null && _runningQueryKey == key) {
       timing?.event('query_joined');
@@ -408,7 +465,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     _searchDebounce = null;
     _cancelActiveQuery();
     final device = _boundDevice;
-    final task = _executeRefresh(q, device, timing);
+    final task = _executeRefresh(q, device, timing, preferFresh: preferFresh);
     _runningQueryKey = key;
     _runningRefresh = task;
     unawaited(
@@ -422,7 +479,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     return task;
   }
 
-  Future<void> _executeRefresh(PhotoQuery q, String? device, GalleryTiming? timing) async {
+  Future<void> _executeRefresh(PhotoQuery q, String? device, GalleryTiming? timing, {bool preferFresh = false}) async {
     final generation = ++_requestGeneration;
     final filtering = PhotoQueryPlan(q).requiresLocalScan;
     final trace = timing ?? GalleryTiming.start();
@@ -430,11 +487,14 @@ class GalleryCubit extends Cubit<GalleryState> {
       'local_scan': filtering,
       'recognized_only': q.recognitionState == 'recognized',
     });
+    _record('gallery_query_started', query: q);
     final cancellationToken = PhotoQueryCancellationToken(isCurrent: () => _isCurrent(generation, device));
     _activeCancellation = cancellationToken;
     emit(_queryStartState(q, loading: true, filtering: filtering));
     try {
-      Future<PhotoPage> load() => _repo is PhotoQueryExecutionRepository
+      Future<PhotoPage> load() => preferFresh && _repo is PhotoFreshQueryRepository
+          ? (_repo as PhotoFreshQueryRepository).freshPage(batchId, q, cancellationToken: cancellationToken, onProgress: (progress) => _onQueryProgress(generation, device, progress, trace))
+          : _repo is PhotoQueryExecutionRepository
           ? (_repo as PhotoQueryExecutionRepository).pageWithProgress(
               batchId,
               q,
@@ -452,20 +512,17 @@ class GalleryCubit extends Cubit<GalleryState> {
         trace?.event('superseded');
         return;
       }
+      _checkSnapshot(p);
       final version = p.projectVersion;
+      _observeVersion(version);
+      _displayedProjectVersion = version;
       if (!p.fromCache && version != null) {
-        if (_pendingChanges.whereType<ProjectFilesChanged>().any((change) => change.version > version)) {
-          emit(state.copyWith(loading: false, filtering: false, resultComplete: false));
-          return;
-        }
-        _displayedProjectVersion = version;
+        _pendingChanges.removeWhere((change) => change is ProjectFilesChanged && change.version <= version);
         trace?.event('project_snapshot_applied', {'version': version});
       }
-      _activeCancellation = null;
-      if (p.resultComplete) {
-        _reconnectQueued = false;
-        _lastCompleteRefresh = DateTime.now();
-      }
+      _versionReadAttempts = 0;
+      _backgroundPaused = false;
+      _record('gallery_snapshot_applied', query: q, version: version, outcome: p.fromCache ? 'cache' : 'network');
       final operationCounts = _operationCounts();
       final hadCachedCounts = state.countsFromLocalCache;
       _visibleTiming = trace;
@@ -515,16 +572,22 @@ class GalleryCubit extends Cubit<GalleryState> {
           // gallery request into a visible load failure.
         }
       }
+    } on PhotoSnapshotChanged catch (error) {
+      if (_isCurrent(generation, device)) _deferSnapshot(error);
     } on PhotoQueryCancelled {
       trace?.event('cancelled');
       if (!_isCurrent(generation, device)) return;
-      _activeCancellation = null;
-      emit(state.copyWith(loading: false, filtering: false));
+      _deferSnapshot(PhotoSnapshotChanged(_highestProjectVersion));
     } catch (e) {
       trace?.event('query_failed', {'error_type': e.runtimeType.toString()});
       if (!_isCurrent(generation, device)) return;
-      _activeCancellation = null;
-      emit(state.copyWith(loading: false, filtering: false, error: e));
+      _backgroundPaused = true;
+      emit(state.copyWith(loading: false, filtering: false, error: e, resultComplete: false));
+    } finally {
+      if (identical(_activeCancellation, cancellationToken)) {
+        _activeCancellation = null;
+        _scheduleBackgroundRefresh();
+      }
     }
   }
 
@@ -627,6 +690,7 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   void _onQueryProgress(int generation, String? device, PhotoQueryProgress progress, GalleryTiming? trace) {
     if (!_isCurrent(generation, device) || progress.complete) return;
+    if (_highestProjectVersion != null && (progress.projectVersion == null || progress.projectVersion! < _highestProjectVersion!)) return;
     final preview = progress.previewItems;
     if (preview != null) {
       _visibleTiming = trace;
@@ -658,6 +722,9 @@ class GalleryCubit extends Cubit<GalleryState> {
     if (device == _boundDevice) return false;
     _boundDevice = device;
     _displayedProjectVersion = null;
+    _highestProjectVersion = null;
+    _versionReadAttempts = 0;
+    _backgroundPaused = false;
     _summaryEpoch++;
     _summaryRefresh = null;
     _summaryRefreshQueued = false;
@@ -668,7 +735,6 @@ class GalleryCubit extends Cubit<GalleryState> {
     _backgroundRefresh = null;
     _pendingChanges.clear();
     _reconnectQueued = false;
-    _lastCompleteRefresh = null;
     _visibleTiming = null;
     emit(
       GalleryState(
@@ -685,7 +751,11 @@ class GalleryCubit extends Cubit<GalleryState> {
     if (_closing || isClosed) return;
     if (change is ProjectFilesChanged) {
       _bindCurrentDevice();
-      if (change.projectId != batchId || change.deviceId != _currentDevice || change.version <= (_displayedProjectVersion ?? -1)) return;
+      if (change.projectId != batchId || change.deviceId != _currentDevice || change.version <= (_highestProjectVersion ?? -1)) return;
+      _observeVersion(change.version);
+      _pendingChanges.removeWhere((pending) => pending is ProjectFilesChanged);
+      _record('gallery_project_invalidated', version: change.version);
+      unawaited(refreshSummary(force: true));
     }
     if (change is RecognitionFactsChanged && (change.projectId != batchId || change.deviceId != _currentDevice)) return;
     if (change is AnalysisCompleted && (change.projectId != batchId || change.deviceId != _currentDevice)) return;
@@ -727,15 +797,13 @@ class GalleryCubit extends Cubit<GalleryState> {
   void _queueBackgroundRefresh([AppDataChange? change]) {
     if (_closing || isClosed) return;
     final switched = _bindCurrentDevice();
+    _backgroundPaused = false;
+    _versionReadAttempts = 0;
     if (change != null) {
       _pendingChanges.add(change);
     } else {
       if (switched) {
         unawaited(refresh());
-        return;
-      }
-      final last = _lastCompleteRefresh;
-      if (last != null && DateTime.now().difference(last) < const Duration(milliseconds: 500) && state.resultComplete && state.error == null) {
         return;
       }
       _reconnectQueued = true;
@@ -744,7 +812,7 @@ class GalleryCubit extends Cubit<GalleryState> {
   }
 
   void _scheduleBackgroundRefresh() {
-    if (_closing || _drainingChanges || _activeCancellation != null || _runningRefresh != null || _searchDebounce?.isActive == true) return;
+    if (_closing || _backgroundPaused || _drainingChanges || _activeCancellation != null || _runningRefresh != null || _searchDebounce?.isActive == true) return;
     if (!_reconnectQueued && _pendingChanges.isEmpty) return;
     _backgroundRefresh ??= Timer(const Duration(milliseconds: 200), () {
       _backgroundRefresh = null;
@@ -756,11 +824,12 @@ class GalleryCubit extends Cubit<GalleryState> {
     final repository = _repo;
     if (repository is! PhotoQueryExecutionRepository) return true;
     final device = _boundDevice;
+    final generation = _requestGeneration;
     try {
       await (repository as PhotoQueryExecutionRepository).invalidateLocalQueries(batchId, changes: changes);
       return true;
     } catch (error) {
-      if (!_closing && !isClosed && device == _currentDevice) {
+      if (_isCurrent(generation, device)) {
         emit(state.copyWith(error: error, resultComplete: false));
       }
       return false;
@@ -768,7 +837,7 @@ class GalleryCubit extends Cubit<GalleryState> {
   }
 
   Future<void> _drainBackgroundRefresh() async {
-    if (_closing || _activeCancellation != null || _runningRefresh != null || _searchDebounce?.isActive == true) return;
+    if (_closing || _backgroundPaused || _activeCancellation != null || _runningRefresh != null || _searchDebounce?.isActive == true) return;
     if (!_reconnectQueued && _pendingChanges.isEmpty) return;
     final changes = _pendingChanges.toList();
     _pendingChanges.clear();
@@ -778,8 +847,14 @@ class GalleryCubit extends Cubit<GalleryState> {
     _drainingChanges = true;
     try {
       if (!_isCurrent(generation, device)) return;
-      if (changes.isNotEmpty && !await _invalidate(changes)) return;
-      if (_isCurrent(generation, device)) await refresh();
+      if (changes.isNotEmpty && !await _invalidate(changes)) {
+        if (_isCurrent(generation, device)) {
+          _pendingChanges.addAll(changes);
+          _backgroundPaused = true;
+        }
+        return;
+      }
+      if (_isCurrent(generation, device)) await _refresh(preferFresh: true, automatic: true);
     } finally {
       _drainingChanges = false;
       _scheduleBackgroundRefresh();
@@ -810,6 +885,7 @@ class GalleryCubit extends Cubit<GalleryState> {
       final repository = _repo;
       final p = repository is PhotoQueryExecutionRepository ? await (repository as PhotoQueryExecutionRepository).pageWithProgress(batchId, state.query, cancellationToken: token) : await repository.page(batchId, state.query);
       if (!_isCurrent(generation, device)) return;
+      _checkSnapshot(p, append: true);
       final ids = state.items.map((item) => item.id).toSet();
       final merged = [...state.items, ...p.items.where((item) => ids.add(item.id))];
       final cursorAdvanced = p.nextCursor != null && p.nextCursor != requestedCursor;
@@ -836,8 +912,10 @@ class GalleryCubit extends Cubit<GalleryState> {
           p,
         ),
       );
+    } on PhotoSnapshotChanged catch (error) {
+      if (_isCurrent(generation, device)) _deferSnapshot(error);
     } on PhotoQueryCancelled {
-      if (_isCurrent(generation, device)) emit(state.copyWith(loading: false));
+      if (_isCurrent(generation, device)) _deferSnapshot(PhotoSnapshotChanged(_highestProjectVersion));
     } catch (e) {
       if (!_isCurrent(generation, device)) return;
       emit(state.copyWith(loading: false, error: e));

@@ -15,6 +15,10 @@ abstract interface class BirdBoxPairingPreparation {
   Future<ProvisioningDeviceInfo> prepareConnection(BirdBoxAdvertisement advertisement, {required String clientId});
 }
 
+abstract interface class BirdBoxBondLossRecovery {
+  void consentToBondLossRecovery(BirdBoxAdvertisement advertisement);
+}
+
 /// Allows repository error cleanup to preserve a native release failure instead
 /// of silently turning that cleanup into a user-authorized recovery attempt.
 abstract interface class BleNativeReleaseState {

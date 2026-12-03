@@ -1,0 +1,53 @@
+项目4：剩余 IDE 提交告警补修
+日期：2026-12-03
+
+针对本次截图的 57 条告警，按来源处理：
+
+1. 两条废弃测试 API：RadioChannelTest 不再调用任何 addResolveInfoForIntent 系列方法。
+   改用 PackageManager 模拟系统组件解析，补齐 ResolveInfo 的 ApplicationInfo；
+   系统入口动作、返回后读取真实开关、取消、旧请求码和超时测试保持有效。
+
+2. 四条广播 Intent 告警：两个接收器均先调用 IntentSanitizer.sanitizeByFiltering。
+   只保留系统绑定/配对动作、BluetoothDevice 和公开整数字段。
+   外来组件变为不可执行占位，URI、授权标志、嵌套 Intent 和其他额外数据不被保留。
+   随后继续核对当前设备、请求/连接代次及实际绑定状态；不启动收到的 Intent。
+
+3. 两条回调注解：API 33 的 onCharacteristicRead/onCharacteristicChanged 中，
+   BluetoothGatt current 参数补齐 @NonNull；此前 c 和 value 的注解保留。
+
+4. 49 条附件路径告警：来自临时技术附录中对方电脑 D:/lky/... 的五个链接。
+   仅将本次反馈目录内 32 个新增临时文件取消暂存，并增加精确忽略规则：
+   /.codex-tmp/feedback_20261203_review/
+   该目录在 HEAD 中没有历史文件；本地原件未删除，32 个文件的内容与原暂存对象一致。
+   其他历史临时目录、正式文档、源码及其暂存状态保持原状。
+   不通过改写原附件路径或伪造证据文件来消除告警。
+
+第一遍检查
+BLE 桥接 165 项通过；系统开关夹具补齐组件信息后单独重跑 7 项通过。
+定向合计 172 项通过，明细见 round1-consolidated.json 及对应日志。
+新增两个广播边界场景，各在 SDK 27、31 执行，共 4 项新测试。
+
+第二遍检查
+原生完整回归：294 项通过，0 失败，0 错误，0 跳过。
+应用生产源码 Lint：0 错误，3 条既有依赖升级/Release 资源压缩提示。
+日志：round2-native-lint.log；报告：production-lint-results.xml。
+生产 Lint 仍使用上一轮的命令级作用域配置，App 全部原生单元测试单独完整运行。
+git diff --check 通过。
+
+相对上一轮最终基线仅改动 3 个原生源码/测试文件，以及根 .gitignore。
+Dart、pubspec、Gradle 构建配置、Manifest 和资源文件保持上一轮内容一致。
+本轮没有重跑未改动的 Flutter 套件；上一轮记录为 2,526 通过、10 跳过、静态分析无问题。
+源码指纹：6d4cf3d73765ece9754da50ca41d0d032b132863c4f48269f7c9d960c46bc4aa。
+
+提交说明
+本轮未创建 Git 提交或推送；仅取消暂存上述 32 个本次反馈临时文件。
+其他暂存条目逐项验证未变，见 index-verification.json。
+在 IDE 中重新运行提交前检查时，请包含最新工作区的以下改动，避免只提交旧暂存版本：
+.gitignore
+android/app/src/main/java/deckers/thibault/aves/BirdBoxBleChannel.java
+android/app/src/test/java/deckers/thibault/aves/BirdBoxBleBridgeTest.java
+android/app/src/test/java/deckers/thibault/aves/BirdBoxRadioChannelTest.java
+
+上一轮记录的 IDE 自动化环境限制仍在；本回执不冒充 IDE 同一检查已自动复跑或确认零告警。
+验证范围是截图告警对应源码、Git 提交范围、原生全量测试及生产源码 Lint。
+IntentSanitizer 白名单依据：https://developer.android.com/reference/androidx/core/content/IntentSanitizer.Builder

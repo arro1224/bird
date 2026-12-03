@@ -1,0 +1,83 @@
+B3 整轮取消闭环实施回执
+日期：2026-12-03（北京时间）
+项目：D:/Androidstudio2/project/4
+
+状态：B3 App 代码实施完成，两遍本地检查通过；真实测试板与手机联合验收待执行。
+执行范围以用户“实施 B3 批次”为准，附件作为接口契约和反馈证据。本次不执行附件中的部署操作。
+
+一、实施结果（F10/F11）
+
+1. 区分 AI 子任务取消与整轮安全停止。
+- 新增 App 整轮确认状态：不支持确认、尚无记录、正在停止、已确认安全停止、读取失败或无法确认。
+- feedback-capabilities 返回 404 或明确不支持时，保留待确认，不查询不存在的整轮接口。
+- round-cancellation 的 data=null 不再当作完成；当前会话内缺失接口也不会被反复轮询。
+- 仅接受匹配 analysis_job_id、有效契约版本的回执。
+- 宣布安全停止还要求 safe_boundary_required=true、在途文件为整数 0、Worker/跟随会话/旧关联复制子任务等待列表全部为空。
+- stopping、错误、未知契约、记录缺失及矛盾的终态均不能清除待确认状态。
+- 任务首页、详情、工作流进度和任务卡片带出相应状态；待确认进入“需要处理”，保留手动核对入口。
+
+2. 取消入口限制到真实 AI 阶段。
+- analysis 必须明确 workflow_stage=analyzing，且处于 running/paused 并由 available_actions 允许取消。
+- 导入、等待导入、排队、阶段缺失、未知阶段、图片准备和 finalizing 不提供新的取消入口。
+- 视图适配器、生产任务控制器、任务中心、详情控制器及托管流程服务共同校验。
+- 已有未知请求在阶段变化后可查询原任务，不借手动核对入口发起新的跨阶段取消。
+
+3. 保留原请求身份与轮次边界。
+- 托管流程的持久取消记录不会再因 AI 子任务 cancelled、但整轮仍 pending 而提前确认。
+- 非托管任务增加按设备/任务保存的原始取消请求键与版本，先持久化再发送；持久化失败不 POST。
+- 丢回执、重开 App、任务进度改变时保留原键和原版本；并发确认合并到同一请求。
+- 明确的 409 拒绝触发刷新；托管流程保留原有有界版本重试，重试前再次核对原 analysis_job_id 和实际阶段。
+- 旧版本终态不能清除更新的未知取消意图。
+- 任务摘要、分页、流程查询、动作与整轮读取都校验会话代次，迟到响应不能跨设备应用。
+- App 只提交用户确认的分析任务 ID，不枚举或主动取消其他项目/轮次/普通复制。
+
+4. 轮询和删除保护。
+- 前台按需轮询；从首次观察待确认开始最多 90 秒，服务端 updated_at 的更新不能续期。
+- 不支持和无记录转为手动核对；超时后保留手动入口。
+- 非托管任务丢回执后也立即显示待确认并进入有界核对。
+- 待确认期间隐藏/阻止删除；底层删除前重新读取任务与整轮证据。
+- 后端仍须以自身原子安全检查拒绝未退出 Worker 的删除，App 检查不能代替板端保护。
+
+二、第一遍检查
+
+159 项定向测试通过，0 失败。日志：round1-tests.log。
+新增 B3 用例共 58 项，分布在 b3_round_cancellation_test.dart（29 项）和 b3_cancellation_policy_test.dart（29 项）。
+覆盖：404、真实 data=null 解包、缺失/错误契约、矛盾安全边界、停止到安全终态、同版本回执收敛、原请求恢复、设备隔离、持久化失败、409、删除保护、阶段入口矩阵、90 秒上限及页面手动核对。
+包含本机 loopback HTTP 用例，验证实际请求的原键/版本和“在途工作→安全停止”的回执变化；这不是实机 Worker 验收。
+
+三、第二遍检查
+
+- 全项目 flutter analyze --no-pub：No issues found。日志：analyze-final.log。
+- test/bird_companion 全量回归：2,496 项通过，10 项跳过，0 失败。日志：round2-final-regression.log。
+- 跳过项依赖未启动的独立 Python/外部 HTTP 夹具，不计为通过，也不代表实机验收。
+- git diff --check：通过。
+- 最终源码 460 项哈希复核一致。
+- 首次全量中发现的 4 条旧测试已修正：明确实际 AI 阶段、排队阶段禁止提交，以及旧 HTTP 夹具不具备整轮确认能力时保持待确认。相关恢复和幂等断言保留，最终全量复跑通过。
+
+四、基线保留与当前产物
+
+分支：thirdtime
+HEAD：942ad182660ee0df15e46a903afef43ba62184c6
+B3 前源码指纹：8d21d680e473040186cbee77d41447977b60b68f85263f36a551e63d043dbbef（与 B2 最终基线一致）
+B3 最终源码指纹：5d9b72d1ac4e4205f9a59fe04abcd90666c33d64ee6785a8b70dc19e95adf174
+最终快照：baseline-verified-final.json；baseline-final.json 是二次核查前的中间快照。
+B3 改动 16 个源码文件，其中新增 1 个状态/轮询窗口文件；新增/扩充 6 个测试文件。
+B0—B2 已有改动保留；B2 恢复/存储模块未改变，依赖组装仅增加 JobApi 的取消请求持久存储接线。
+Android 原生文件、pubspec.lock、发布脚本和旧 APK 未变；未提交 Git，未打包、安装或部署。
+旧 APK 仍为 1.14.12 / 179，不包含 B3；SHA256：e386b639e313cde0b1deb35dd1881dde449fde9ced871d056ee2836207da8882。
+
+五、真实联调边界
+
+ADB 检查无连接手机，K7 未部署或取证。
+实际 Worker/RAW 原子写入退出、关联跟随会话和旧复制子任务停止、跨项目/轮次隔离、原片及已完成成果保留，均须由新后端在测试板验证。
+physical-validation-matrix.json 已列出 8 项现场用例，包含旧板兼容、新板安全边界、90 秒后手动核对、丢回执恢复、删除拦截及双设备迟到响应。
+本地测试通过不能关闭这些现场验收项；后续 B4—B7 继续按原分批方案处理。
+
+六、交付证据
+
+implementation-receipt.json：实施状态、两遍检查、跳过项和基线。
+baseline-before.json / baseline-verified-final.json / baseline-verification.json：前后源码、公开 APK 身份及保留核查。
+test-files-manifest.json：6 个 B3 测试文件哈希。
+physical-validation-matrix.json：8 项真实联调用例。
+adb-devices.log / diff-check.log：设备连接与差异格式核查。
+initial-targeted.log / round2-regression.log：发现问题的历史检查记录；最终结果以 round1-tests.log、analyze-final.log、round2-final-regression.log 为准。

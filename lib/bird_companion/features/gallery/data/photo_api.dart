@@ -34,6 +34,7 @@ class PhotoApi {
   }
 
   Future<PhotoPage> page(String batchId, PhotoQuery q) async {
+    final generation = _client.sessionGeneration;
     final timing = GalleryTiming.current;
     final request = timing == null ? null : ++timing.requests;
     final started = timing?.elapsedUs ?? 0;
@@ -46,6 +47,7 @@ class PhotoApi {
       }
       rethrow;
     }
+    if (generation != _client.sessionGeneration) throw const PhotoQueryCancelled();
     final received = timing?.elapsedUs ?? 0;
     if (timing != null) {
       timing.event('page_response', {'request': request!, 'duration_us': received - started});

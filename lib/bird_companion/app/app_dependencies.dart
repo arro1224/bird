@@ -1,3 +1,5 @@
+import 'package:aves/bird_companion/core/data/project_files_event_bridge.dart';
+import 'package:aves/bird_companion/features/connection/data/platform/phone_radio_platform.dart';
 import 'package:aves/bird_companion/features/connection/data/direct_ap_profile_store.dart';
 import 'package:aves/bird_companion/features/connection/data/ble_peer_hint_store.dart';
 import 'dart:async';
@@ -134,14 +136,12 @@ class BirdCompanionDependencies {
     // R3：WebSocket 只当唤醒信号，仓储收到后重读会话（不拿 payload 数字改状态）。
     // 断线期间漏掉的通知由页面/前台的显式 refresh 补齐，不依赖这条订阅。
     smartFollowRepository.bindEvents(eventClient.events);
-    _projectFileEvents = eventClient.events.where((event) => event.type == 'project_updated').listen((event) {
-      final session = deviceSessionCubit.state;
-      final deviceId = session.device?.id;
-      final projectId = event.payload['project_id'];
-      final version = event.payload['version'];
-      if (!eventClient.isFromCurrentConnection(event) || !session.isConnected || deviceId == null || projectId is! String || projectId.isEmpty || version is! int || version < 0 || event.payload['resource'] != 'files') return;
-      dataChangeBus.publishChange(ProjectFilesChanged(deviceId: deviceId, projectId: projectId, version: version));
-    });
+    _projectFileEvents = ProjectFilesEventBridge(
+      events: eventClient,
+      changes: dataChangeBus,
+      connectedDeviceId: () => deviceSessionCubit.state.isConnected ? deviceSessionCubit.state.device?.id : null,
+      diagnostic: connectionAttempts.record,
+    );
   }
 
   final ApiClient apiClient;
@@ -216,7 +216,7 @@ class BirdCompanionDependencies {
   late final bleDiagnosticSnapshotService = BleDiagnosticSnapshotService(bleScanDiagnosticStore, bleConnectionDiagnosticStore, bleDiagnosticFilePlatform, phoneSnapshot: phoneDiagnostics.snapshot, buildIdentity: appBuildIdentity.read);
   final ConnectionAttemptRecorder connectionAttempts;
   StreamSubscription<EventConnectionState>? _sessionTrace;
-  late final StreamSubscription<DeviceEvent> _projectFileEvents;
+  late final ProjectFilesEventBridge _projectFileEvents;
   StreamSubscription? _deviceTrace;
   StreamSubscription<void>? _networkTrace;
   String? _traceDeviceId;
@@ -246,15 +246,13 @@ class BirdCompanionDependencies {
     final pairingApi = PairingApi(apiClient);
     final bleScanDiagnosticStore = BleScanDiagnosticStore(cache);
     final bleConnectionDiagnosticStore = BleConnectionDiagnosticStore(cache);
+    final connectionApi = ConnectionApi(apiClient, pairingApi, sessionCoordinator);
     final connectionRepository = ConnectionRepositoryImpl(
-      ConnectionApi(
-        apiClient,
-        pairingApi,
-        sessionCoordinator,
-      ),
+      connectionApi,
       cache,
       CompositeDeviceDiscoverySource([MdnsDeviceDiscoverySource(), KnownDeviceDiscoverySource(() async => const [])]),
     );
+    connectionRepository.probeSavedEndpoint = (device, token) => connectionApi.verifyDirectApIdentity(device.baseUri, device.id, token, networkMode: device.networkMode);
     final phoneDiagnostics = PhoneDiagnosticRecorder(cache);
     final connectionAttempts = ConnectionAttemptRecorder(cache, bleConnectionDiagnosticStore, mirror: phoneDiagnostics.record);
     final provisioningRepository =
@@ -273,9 +271,18 @@ class BirdCompanionDependencies {
           directApProfileStore: directApProfileStore ?? DirectApProfileStore(const EncryptedDirectApAuthorizationStore(namespace: 'direct-ap-profile:v1')),
           blePeerHintStore: blePeerHintStore ?? BlePeerHintStore(const EncryptedDirectApAuthorizationStore(namespace: 'ble-peer-hint:v1')),
           savedStaIntents: cache,
+          phoneRadios: PhoneRadioPlatform(diagnostic: connectionAttempts.record),
           healthApi: HealthApi(apiClient),
           pairingApi: pairingApi,
           sessionCoordinator: sessionCoordinator,
+          discoverStaEndpoint: (deviceId, token) async {
+            final candidates = await connectionRepository.discoverCurrent(cancelToken: token);
+            token.throwIfCancellationRequested();
+            for (final candidate in candidates) {
+              if (candidate.id == deviceId && candidate.networkMode == NetworkMode.infrastructureSta) return candidate.baseUri;
+            }
+            return null;
+          },
           rememberDynamicAddress: (deviceId, baseUri, mode, {cancelToken}) => connectionRepository.rememberDynamicAddress(
             deviceId: deviceId,
             baseUri: baseUri,
@@ -324,6 +331,26 @@ class BirdCompanionDependencies {
       (operation) => reviewRepository.replayReview(operation),
     );
     late final MediaAssetService mediaAssetService;
+    connectionRepository.beforeEndpointChange = (token) async {
+      token.throwIfCancellationRequested();
+      await sessionCoordinator.clearMemory();
+      token.throwIfCancellationRequested();
+      apiClient.resetNetworkConnections();
+      mediaAssetService.resetNetworkConnections();
+      connectionAttempts.record({'event': 'reconnect_network_clients_reset'});
+    };
+    connectionRepository.resolveAuthorizedStaEndpoint = (deviceId, token) async {
+      final repository = provisioningRepository;
+      if (repository is! BleControlRecovery) return null;
+      final info = await (repository as BleControlRecovery).recoverBleControl(deviceId, token);
+      token.throwIfCancellationRequested();
+      if (info.deviceId != deviceId) return null;
+      final status = await repository.getNetworkStatus();
+      token.throwIfCancellationRequested();
+      if (status.busy || status.activeMode != ProvisioningNetworkMode.infrastructureSta || status.operationState != NetworkOperationState.staConnected) return null;
+      return status.baseUri;
+    };
+    connectionRepository.diagnostic = connectionAttempts.record;
     deviceSessionCubit = DeviceSessionCubit(
       connectionRepository,
       connectivityMonitor,
@@ -418,7 +445,7 @@ class BirdCompanionDependencies {
       copyRepository: copyRepositoryImpl,
       copyJobRepository: copyJobRepositoryImpl,
       activeCopyJobs: useMockCopyRepository ? ActiveCopyJobStore.memory() : ActiveCopyJobStore(cache),
-      jobRepository: JobRepositoryImpl(JobApi(apiClient, diagnostics: JobReadDiagnostics.forJournal(bleConnectionDiagnosticStore))),
+      jobRepository: JobRepositoryImpl(JobApi(apiClient, diagnostics: JobReadDiagnostics.forJournal(bleConnectionDiagnosticStore), controlStorage: cache, currentDeviceId: () => deviceSessionCubit.state.device?.id)),
       storageRepository: StorageRepositoryImpl(StorageApi(apiClient)),
       deviceSessionCubit: deviceSessionCubit,
       birdSyncService: birdSyncService,
@@ -577,13 +604,20 @@ class BirdCompanionDependencies {
   }
 
   Future<Uri?> resolveStaEndpoint(String deviceId) async {
-    final candidates = await connectionRepository.discover();
+    final repositoryForDiscovery = connectionRepository;
+    var candidates = <DeviceConnection>[];
+    try {
+      candidates = repositoryForDiscovery is CurrentEndpointDiscovery ? await (repositoryForDiscovery as CurrentEndpointDiscovery).discoverCurrent() : await repositoryForDiscovery.discover();
+    } catch (_) {
+      /* The same-device BLE snapshot remains a safe candidate. */
+    }
     for (final device in candidates) {
       if (device.id == deviceId && device.networkMode == NetworkMode.infrastructureSta) return device.baseUri;
     }
     final repository = provisioningRepository;
     final snapshot = repository is ProvisioningEndpointSnapshot ? (repository as ProvisioningEndpointSnapshot).lastNetworkSnapshot : null;
-    return snapshot?.activeMode == ProvisioningNetworkMode.infrastructureSta ? snapshot?.baseUri : null;
+    final connected = repository is ProvisioningSessionRepository ? (repository as ProvisioningSessionRepository).connectedDeviceInfo : null;
+    return connected?.deviceId == deviceId && snapshot?.activeMode == ProvisioningNetworkMode.infrastructureSta && snapshot?.busy == false ? snapshot?.baseUri : null;
   }
 
   PendingDirectAp? pendingVerifiedBleEndpoint(ProvisioningDeviceInfo info) {
@@ -734,6 +768,5 @@ class BirdCompanionScope extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(BirdCompanionScope oldWidget) =>
-      dependencies != oldWidget.dependencies || provisioningRepository != oldWidget.provisioningRepository;
+  bool updateShouldNotify(BirdCompanionScope oldWidget) => dependencies != oldWidget.dependencies || provisioningRepository != oldWidget.provisioningRepository;
 }

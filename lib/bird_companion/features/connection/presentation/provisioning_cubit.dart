@@ -1,3 +1,5 @@
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
+import 'package:dio/dio.dart';
 import 'package:aves/bird_companion/features/connection/domain/ble_attempt_failure.dart';
 import 'package:aves/bird_companion/features/connection/domain/ble_pairing_progress.dart';
 import 'package:aves/bird_companion/features/connection/domain/provisioning_error.dart';
@@ -233,7 +235,11 @@ final class ProvisioningCubit extends Cubit<ProvisioningState> {
     }
   }
 
+  CancelToken? _radioCancellation;
+
   int _nextAction() {
+    _radioCancellation?.cancel('BLE page intent ended');
+    _radioCancellation = null;
     _settingsRequest = null;
     return ++_actionGeneration;
   }
@@ -242,6 +248,40 @@ final class ProvisioningCubit extends Cubit<ProvisioningState> {
 
   void _settingsOpeningFailed(_SettingsRequest request) {
     if (_settingsOwnerCurrent(request) && identical(request, _settingsRequest)) _settingsRequest = null;
+  }
+
+  Future<void> enableBluetooth() async {
+    if (!_alive || state.releaseBlocked || _radioCancellation != null) return;
+    final repository = _repository;
+    if (repository is! PhoneRadioReadiness) return discover();
+    final generation = _nextAction();
+    final cancellation = _radioCancellation = CancelToken();
+    try {
+      await (repository as PhoneRadioReadiness).ensurePhoneRadio(PhoneRadio.bluetooth, cancellation);
+      if (_current(generation)) await discover();
+    } catch (error, stack) {
+      if (_current(generation)) {
+        _failures = null;
+        if (error is PhoneRadioException) {
+          emit(state.copyWith(phase: ProvisioningPhase.failure, error: error));
+        } else {
+          _onFailure(error, stack);
+        }
+      }
+    } finally {
+      if (identical(_radioCancellation, cancellation)) _radioCancellation = null;
+    }
+  }
+
+  Future<void> openBluetoothSettings() async {
+    if (_repository case final PhoneRadioReadiness radios) await radios.openPhoneRadioSettings(PhoneRadio.bluetooth);
+  }
+
+  Future<void> retryAfterBondLoss() async {
+    final device = state.selectedDevice;
+    if (!_alive || device == null || state.releaseBlocked || _connectionActionActive || _repository is! BondLossRecoveryRepository || state.error is! ProvisioningException || (state.error as ProvisioningException).code != ProvisioningErrorCode.bleBondLost) return;
+    (_repository as BondLossRecoveryRepository).consentToBondLossRecovery(device);
+    await selectDevice(device);
   }
 
   Future<void> openPermissionSettings() async {
@@ -290,7 +330,7 @@ final class ProvisioningCubit extends Cubit<ProvisioningState> {
   }
 
   Future<void> onAppResumed() async {
-    if (!_alive || state.releaseBlocked) return;
+    if (!_alive || state.releaseBlocked || _radioCancellation != null) return;
     final generation = _actionGeneration;
     final owner = _owner;
     final request = _settingsRequest;
@@ -305,6 +345,13 @@ final class ProvisioningCubit extends Cubit<ProvisioningState> {
     if (!_current(generation) || !identical(owner, _owner)) return;
     if (_inDiscovery) _syncCurrentDevice();
     if (request == null) {
+      if (state.error is PhoneRadioException || state.error is ProvisioningException && (state.error as ProvisioningException).code == ProvisioningErrorCode.bluetoothUnavailable) {
+        final environment = await _control?.readScanEnvironment();
+        if (_current(generation) && environment?.adapter == BleAdapterState.enabled) {
+          await discover();
+          return;
+        }
+      }
       // Native keeps permission preflight alive across its system dialog.
       // Restart only a completed/paused scan, never a pending denial or error.
       if (resumeScan == generation && state.phase == ProvisioningPhase.discovered) await discover();

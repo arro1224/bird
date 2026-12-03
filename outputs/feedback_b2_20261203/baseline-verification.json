@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "before_matches_b0_b1": true,
+  "head_unchanged": true,
+  "native_unchanged": true,
+  "release_tools_unchanged": true,
+  "pubspec_lock_unchanged": true,
+  "lock_only_mirror_host_changes": true,
+  "old_apk_unchanged": true,
+  "b2_changed_sources": [
+    "lib/bird_companion/app/app_dependencies.dart",
+    "lib/bird_companion/core/diagnostics/phone_diagnostic_recorder.dart",
+    "lib/bird_companion/features/connection/data/connection_repository_impl.dart",
+    "lib/bird_companion/features/connection/data/direct_ap_connection_coordinator.dart",
+    "lib/bird_companion/features/connection/data/direct_ap_profile_store.dart",
+    "lib/bird_companion/features/connection/data/direct_ap_stop_intent_store.dart",
+    "lib/bird_companion/features/connection/data/provisioning_repository_impl.dart",
+    "lib/bird_companion/features/connection/domain/connection_repository.dart",
+    "lib/bird_companion/features/connection/domain/direct_ap_stop_intent.dart",
+    "lib/bird_companion/features/connection/presentation/network_provisioning_cubit.dart",
+    "lib/bird_companion/features/copy/data/copy_api.dart",
+    "lib/bird_companion/features/copy/data/copy_request_diagnostics.dart",
+    "lib/bird_companion/features/copy/presentation/copy_config_cubit.dart",
+    "lib/bird_companion/features/copy/presentation/copy_confirmation_page.dart"
+  ],
+  "before_source_fingerprint": "764b944158a19e4822e57c04aa6f9b1f91e31d6649939e9ef7f6b346d9383d30",
+  "final_source_fingerprint": "8d21d680e473040186cbee77d41447977b60b68f85263f36a551e63d043dbbef"
+}

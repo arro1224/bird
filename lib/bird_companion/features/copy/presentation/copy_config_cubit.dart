@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/copy/data/copy_request_diagnostics.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
@@ -424,6 +425,15 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
   }
 
   final CopyRepository _repository;
+  Future<T> _readConfiguration<T>(String route, Future<T> Function() read) {
+    final generation = _environment, batch = state.batchId;
+    return CopyRequestDiagnostics((fields) {
+      try {
+        diagnostic?.call({...fields, 'route': route, 'batch_id': batch, 'generation': generation});
+      } catch (_) {}
+    }).request(route, '', read, trigger: 'copy_configuration');
+  }
+
   final CopyJobRepository? planRepository;
   final CopyPlanVerifier planVerifier;
 
@@ -509,6 +519,8 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
         if (error != null) 'error_class': error.runtimeType.toString(),
         if (error is ApiException) 'error_code': error.code,
         if (error is ApiException) 'http_status': error.statusCode,
+        if (error is ApiException && error.details['device_state'] == 'unknown') 'device_state': 'unknown',
+        'cache_retained': state.devices.isNotEmpty,
       });
     } catch (_) {
       /* Diagnostics do not decide whether copying is allowed. */
@@ -649,9 +661,9 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
       if (!_sameEnvironment(environment) || !_appActive || lifecycle != _lifecycleGeneration) return;
       if (!capabilities.copyReady || capabilities.revision != '1.0-rc3') throw StateError('盒子复制能力尚未就绪。');
       final results = await Future.wait<Object>([
-        _repository.devices(),
-        _repository.source(batchId: batchId),
-        if (scope != CopyScope.mediaFullBackup) _repository.preferences(),
+        _readConfiguration('/api/v1/storage/devices', _repository.devices),
+        _readConfiguration('/api/v1/storage/source', () => _repository.source(batchId: batchId)),
+        if (scope != CopyScope.mediaFullBackup) _readConfiguration('/api/v1/copy-preferences', _repository.preferences),
         _repository.scopeOptions(batchId: batchId, selectionId: selectionId, filter: filter),
       ], eagerError: true);
       if (!_sameEnvironment(environment) || !_appActive || lifecycle != _lifecycleGeneration) return;
@@ -743,7 +755,11 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     try {
       final configuration = _configuration;
       final readPreferences = !state.fullBackup;
-      final results = await Future.wait<Object>([_repository.devices(), _repository.source(batchId: state.batchId), if (readPreferences) _repository.preferences()], eagerError: true);
+      final results = await Future.wait<Object>([
+        _readConfiguration('/api/v1/storage/devices', _repository.devices),
+        _readConfiguration('/api/v1/storage/source', () => _repository.source(batchId: state.batchId)),
+        if (readPreferences) _readConfiguration('/api/v1/copy-preferences', _repository.preferences),
+      ], eagerError: true);
       if (!_sameEnvironment(environment) || !_appActive || readGeneration != _deviceReadGeneration) return false;
       _refreshFailures = 0;
       final binding = results[1] as SourceBinding;
@@ -1021,7 +1037,7 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     emit(state.copyWith(savingPreferences: true));
     try {
       if (checkLatest) {
-        final latest = await _repository.preferences().timeout(const Duration(seconds: 5));
+        final latest = await _readConfiguration('/api/v1/copy-preferences', _repository.preferences).timeout(const Duration(seconds: 5));
         if (!current()) return;
         if (latest.pairPolicy == value) {
           _persistedPairPolicy = value;
@@ -1092,7 +1108,13 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
       // 字段缺失按未知处理，不拦复制，也不当成 0。
       final pendingReview = refreshed.pendingReviewCount;
       if (!state.fullBackup && pendingReview != null && pendingReview > 0 && pendingReview != _confirmedPendingReviewCount) {
-        emit(state.copyWith(submitting: false, checkingPlan: false, pendingReviewPrompt: CopyPendingReviewPrompt(count: pendingReview, previewToken: refreshed.previewToken)));
+        emit(
+          state.copyWith(
+            submitting: false,
+            checkingPlan: false,
+            pendingReviewPrompt: CopyPendingReviewPrompt(count: pendingReview, previewToken: refreshed.previewToken),
+          ),
+        );
         return false;
       }
       if (state.submissionBlockReason != null) return false;

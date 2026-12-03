@@ -1,3 +1,6 @@
+import 'package:aves/bird_companion/features/connection/domain/direct_ap_stop_intent.dart';
+import 'package:aves/bird_companion/features/connection/data/direct_ap_stop_intent_store.dart';
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'package:aves/bird_companion/features/connection/data/ble/ble_protocol_constants.dart';
 import 'package:aves/bird_companion/features/connection/data/ble_peer_hint_store.dart';
 import 'package:aves/bird_companion/features/connection/data/direct_ap_profile_store.dart';
@@ -36,6 +39,8 @@ final class ProvisioningRepositoryImpl
         ReusableBleSession,
         ProvisioningNetworkStatusVerifier,
         SavedStaRepository,
+        PhoneRadioReadiness,
+        BondLossRecoveryRepository,
         BleScanDiagnosticsRepository,
         BleProvisioningControl,
         DirectApHttpPreparation,
@@ -44,6 +49,7 @@ final class ProvisioningRepositoryImpl
         DirectApNetworkProgressSource,
         BleControlRecovery,
         StoppedDirectApCleanup,
+        DirectApStopIntentRepository,
         ProvisioningHttpAuthorizationReadiness,
         ProvisioningEndpointSnapshot,
         BleFailureDiagnostics,
@@ -58,12 +64,14 @@ final class ProvisioningRepositoryImpl
     required PairingApi pairingApi,
     SessionCoordinator? sessionCoordinator,
     Future<void> Function(String deviceId, Uri baseUri, ProvisioningNetworkMode mode, {CancelToken? cancelToken})? rememberDynamicAddress,
+    Future<Uri?> Function(String deviceId, CancelToken cancellation)? discoverStaEndpoint,
     RequestIdFactory? requestIds,
     DateTime Function()? clock,
     DirectApAuthorizationStore? directApAuthorizationStore,
     DirectApProfileStore? directApProfileStore,
     BlePeerHintStore? blePeerHintStore,
     DiagnosticStorage? savedStaIntents,
+    PhoneRadioReadiness? phoneRadios,
     Duration controlRecoveryTimeout = const Duration(seconds: 30),
     Duration controlScanTimeout = const Duration(seconds: 10),
     Duration savedNetworkRefreshTimeout = const Duration(seconds: 10),
@@ -78,6 +86,7 @@ final class ProvisioningRepositoryImpl
     pairingApi,
     sessionCoordinator,
     rememberDynamicAddress,
+    discoverStaEndpoint,
     requestIds ?? SecureRequestIdFactory(),
     clock ?? DateTime.now,
     directApAuthorizationStore ?? MemoryDirectApAuthorizationStore(),
@@ -88,6 +97,7 @@ final class ProvisioningRepositoryImpl
     controlScanTimeout,
     savedNetworkRefreshTimeout,
     savedStaIntents,
+    phoneRadios,
     diagnostic,
   );
 
@@ -101,6 +111,7 @@ final class ProvisioningRepositoryImpl
     this._pairingApi,
     this._sessionCoordinator,
     this._rememberDynamicAddress,
+    this._discoverStaEndpoint,
     this._requestIds,
     this._clock,
     this._directApAuthorizationStore,
@@ -111,6 +122,7 @@ final class ProvisioningRepositoryImpl
     this._controlScanTimeout,
     this._savedNetworkRefreshTimeout,
     this._savedStaIntents,
+    this._phoneRadios,
     this._diagnostic,
   ) {
     _bleEventSubscription = _ble.events.asyncMap(_processBleEvent).where((event) => event != null).cast<ProvisioningEvent>().listen(_events.add, onError: _processBleError);
@@ -132,10 +144,73 @@ final class ProvisioningRepositoryImpl
     }, onError: _events.addError);
   }
 
+  final PhoneRadioReadiness? _phoneRadios;
+  @override
+  Future<void> ensurePhoneRadio(PhoneRadio radio, CancelToken cancellation) async {
+    cancellation.throwIfCancellationRequested();
+    await _phoneRadios?.ensurePhoneRadio(radio, cancellation);
+    cancellation.throwIfCancellationRequested();
+    if (_phoneRadios != null && radio == PhoneRadio.wifi) {
+      final granted = await _wifi.ensurePermissions();
+      cancellation.throwIfCancellationRequested();
+      if (!granted) throw const PhoneRadioException(PhoneRadio.wifi, PhoneRadioFailure.permissionDenied);
+    }
+  }
+
+  @override
+  Future<void> openPhoneRadioSettings(PhoneRadio radio) async => _phoneRadios?.openPhoneRadioSettings(radio);
+  @override
+  Future<void> openNativeWifiProbe() async => _phoneRadios?.openNativeWifiProbe();
+  @override
+  void consentToBondLossRecovery(ProvisioningDevice device) {
+    _checkNotDisposed();
+    final ble = _ble;
+    if (ble is! BirdBoxBondLossRecovery) throw const ProvisioningException(code: ProvisioningErrorCode.blePairingPreflightUnavailable, retryable: false);
+    (ble as BirdBoxBondLossRecovery).consentToBondLossRecovery(device.advertisement);
+  }
+
   final BirdBoxBleDataSource _ble;
   final BirdBoxWifiPlatform _wifi;
   final DirectApConnectionCoordinator directApConnection;
   final DirectApProfileStore _apProfiles;
+  late final _stopIntents = DirectApStopIntentStore(_apProfiles.storage);
+  final _memoryStops = <String, DirectApStopIntent>{};
+  final _policyEpoch = <String, int>{};
+  final _explicitApRequests = <String, int>{};
+  final _stopCleanups = <String, Future<void>>{};
+  @override
+  Future<DirectApStopIntent?> readStopIntent(String deviceId) async => _memoryStops[deviceId] ?? await _stopIntents.read(deviceId);
+
+  Future<void> _observeStoppedMode(String deviceId, ProvisioningNetworkMode mode, {int? expectedEpoch}) async {
+    if (mode == ProvisioningNetworkMode.directAp) return;
+    final epoch = expectedEpoch ?? _policyEpoch[deviceId] ?? 0;
+    bool current() => (_policyEpoch[deviceId] ?? 0) == epoch;
+    final intent = await readStopIntent(deviceId);
+    if (!current()) return;
+    _automaticJoinBlocked.add(deviceId);
+    final key = '$deviceId:${intent?.requestId ?? "observed-sta"}:$epoch:${mode.wireValue}';
+    final pending = _stopCleanups.putIfAbsent(key, () async {
+      if (intent != null) {
+        final observed = intent.observed(mode: mode.wireValue);
+        _memoryStops[deviceId] = observed;
+        await _stopIntents.observe(deviceId, intent.requestId, mode: mode.wireValue);
+      }
+      if (!current()) return;
+      await _apProfiles.setEnabled(deviceId, false);
+      if (!current()) return;
+      await directApConnection.release(reason: 'stop_mode_confirmed', deviceId: deviceId);
+      _recordControl({'event': 'ap_stop_mode_confirmed', 'device_id': deviceId, 'network_mode': mode.wireValue, 'stop_requested': intent != null, 'business_verified': false});
+    });
+    try {
+      await pending;
+    } catch (_) {
+      if (identical(_stopCleanups[key], pending)) {
+        unawaited(_stopCleanups.remove(key));
+      }
+      rethrow;
+    }
+  }
+
   final BlePeerHintStore _bleHints;
   final Duration _controlRecoveryTimeout, _controlScanTimeout;
   final Duration _savedNetworkRefreshTimeout;
@@ -158,6 +233,7 @@ final class ProvisioningRepositoryImpl
   final PairingApi _pairingApi;
   final SessionCoordinator? _sessionCoordinator;
   final Future<void> Function(String deviceId, Uri baseUri, ProvisioningNetworkMode mode, {CancelToken? cancelToken})? _rememberDynamicAddress;
+  final Future<Uri?> Function(String deviceId, CancelToken cancellation)? _discoverStaEndpoint;
   final RequestIdFactory _requestIds;
   final DateTime Function() _clock;
   final DiagnosticStorage? _savedStaIntents;
@@ -171,6 +247,10 @@ final class ProvisioningRepositoryImpl
   Future<bool> prepareDirectApNetwork(ProvisioningCompletion completion, {required String operationId, required String attemptId, required CancelToken cancelToken, bool manualRescue = false}) async {
     cancelToken.throwIfCancellationRequested();
     _profileAttempts[completion.deviceId] = attemptId;
+    if (completion.networkMode == ProvisioningNetworkMode.directAp && await readStopIntent(completion.deviceId) != null) {
+      throw const DirectApRestoreSuspended(allowStatusRefresh: true);
+    }
+    cancelToken.throwIfCancellationRequested();
     if (_readyApDeviceId != completion.deviceId || _readyAp == null) {
       final stored = await _apProfiles.load(completion.deviceId);
       cancelToken.throwIfCancellationRequested();
@@ -251,6 +331,13 @@ final class ProvisioningRepositoryImpl
   Future<bool> restoreSavedDirectApNetwork(String deviceId, String attemptId, CancelToken token, {bool userInitiated = false}) async {
     token.throwIfCancellationRequested();
     _profileAttempts[deviceId] = attemptId;
+    final stop = await readStopIntent(deviceId);
+    token.throwIfCancellationRequested();
+    if (stop != null) {
+      _automaticJoinBlocked.add(deviceId);
+      if (await _restoreCurrentStaEndpoint(deviceId, attemptId, token)) return true;
+      throw const DirectApRestoreSuspended(allowStatusRefresh: true);
+    }
     var profile = await _apProfiles.load(deviceId);
     token.throwIfCancellationRequested();
     if (!userInitiated && profile?.automaticRestore == false) throw const DirectApRestoreSuspended();
@@ -333,18 +420,30 @@ final class ProvisioningRepositoryImpl
     Future<T> bounded<T>(Future<T> work) => Future.any([work, token.whenCancel.then<T>((error) => throw error)]);
     try {
       check();
-      final info = await bounded(recoverBleControl(deviceId, token));
+      ProvisioningNetworkStatus? status;
+      try {
+        final info = await bounded(recoverBleControl(deviceId, token));
+        check();
+        if (info.deviceId != deviceId) return false;
+        status = await bounded(getNetworkStatus());
+        check();
+      } catch (_) {
+        check();
+      }
+      Uri? endpoint;
+      if (_deviceInfo?.deviceId == deviceId && status != null && !status.busy && status.activeMode == ProvisioningNetworkMode.infrastructureSta && status.operationState == NetworkOperationState.staConnected) {
+        await bounded(_observeStoppedMode(deviceId, ProvisioningNetworkMode.infrastructureSta));
+        check();
+        endpoint = status.baseUri;
+      }
+      endpoint ??= await bounded(_discoverStaEndpoint?.call(deviceId, token) ?? Future<Uri?>.value());
       check();
-      if (info.deviceId != deviceId) return false;
-      final status = await bounded(getNetworkStatus());
+      if (endpoint == null || _rememberDynamicAddress == null) return false;
+      await bounded(directApConnection.release(reason: 'sta_endpoint_candidate', deviceId: deviceId));
       check();
-      if (_deviceInfo?.deviceId != deviceId || status.busy || status.activeMode != ProvisioningNetworkMode.infrastructureSta || status.operationState != NetworkOperationState.staConnected || status.baseUri == null) return false;
-      if (_rememberDynamicAddress == null) return false;
-      await bounded(directApConnection.release(reason: 'sta_confirmed', deviceId: deviceId));
+      await bounded(_rememberDynamicAddress(deviceId, endpoint, ProvisioningNetworkMode.infrastructureSta, cancelToken: token));
       check();
-      await bounded(_rememberDynamicAddress(deviceId, status.baseUri!, ProvisioningNetworkMode.infrastructureSta, cancelToken: token));
-      check();
-      _recordControl({'event': 'saved_network_mode_refreshed', 'device_id': deviceId, 'attempt_id': attemptId, 'network_mode': 'infrastructure_sta', 'operation_state': status.operationState.wireValue, 'outcome': 'endpoint_candidate'});
+      _recordControl({'event': 'saved_network_mode_refreshed', 'device_id': deviceId, 'attempt_id': attemptId, 'network_mode': 'infrastructure_sta', 'outcome': 'endpoint_candidate'});
       return true;
     } catch (_) {
       parent.throwIfCancellationRequested();
@@ -363,10 +462,12 @@ final class ProvisioningRepositoryImpl
     token.throwIfCancellationRequested();
     if (status.busy) throw const ProvisioningException(code: ProvisioningErrorCode.networkOperationBusy, retryable: true);
     if (status.activeMode == ProvisioningNetworkMode.infrastructureSta) {
-      if (status.baseUri == null) throw const ProvisioningException(code: ProvisioningErrorCode.healthCheckFailed, retryable: true);
-      await directApConnection.release(reason: 'sta_confirmed', deviceId: deviceId);
-      await _apProfiles.setEnabled(deviceId, false);
-      await _rememberDynamicAddress?.call(deviceId, status.baseUri!, ProvisioningNetworkMode.infrastructureSta, cancelToken: token);
+      await _observeStoppedMode(deviceId, ProvisioningNetworkMode.infrastructureSta);
+      token.throwIfCancellationRequested();
+      final endpoint = status.baseUri ?? await _discoverStaEndpoint?.call(deviceId, token);
+      token.throwIfCancellationRequested();
+      if (endpoint == null) throw const ProvisioningException(code: ProvisioningErrorCode.healthCheckFailed, retryable: true);
+      await _rememberDynamicAddress?.call(deviceId, endpoint, ProvisioningNetworkMode.infrastructureSta, cancelToken: token);
       return null;
     }
     // The existing authorized start command requests current AP configuration.
@@ -387,7 +488,7 @@ final class ProvisioningRepositoryImpl
     unawaited(observed.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
     var completed = false;
     try {
-      final accepted = await startDirectAp();
+      final accepted = await _startDirectAp(explicitChoice: false);
       operationId = accepted.operationId;
       token.throwIfCancellationRequested();
       if (_readyApDeviceId != deviceId || _readyAp?.operationId != operationId) {
@@ -1056,6 +1157,12 @@ final class ProvisioningRepositoryImpl
 
   @override
   Future<ProvisioningNetworkStatus> getNetworkStatus() async {
+    final device = _requireDeviceInfo().deviceId;
+    final epoch = _policyEpoch[device] ?? 0;
+    void checkPolicy() {
+      if (_deviceInfo?.deviceId != device || (_policyEpoch[device] ?? 0) != epoch) throw StateError('Network policy superseded');
+    }
+
     ProvisioningAuthorization? authorization;
     try {
       authorization = await _authorization();
@@ -1069,11 +1176,16 @@ final class ProvisioningRepositoryImpl
         'get_network_status must return network_status',
       );
     }
+    checkPolicy();
     final status = event.payload as ProvisioningNetworkStatus;
     _lastNetworkSnapshot = status;
+    if (!status.busy && status.activeMode != ProvisioningNetworkMode.directAp && await readStopIntent(_requireDeviceInfo().deviceId) != null) {
+      await _observeStoppedMode(device, status.activeMode, expectedEpoch: epoch);
+    }
     if (!status.busy && _operations[status.operationId] == BleCommandType.stopDirectAp && status.activeMode != ProvisioningNetworkMode.directAp) {
       await confirmStoppedNetwork(_requireDeviceInfo().deviceId, status.operationId!);
     }
+    checkPolicy();
     _resumeOperation(status);
     return status;
   }
@@ -1084,9 +1196,7 @@ final class ProvisioningRepositoryImpl
     if (_requireDeviceInfo().deviceId != deviceId || status == null || status.operationId != operationId || status.busy || status.activeMode == ProvisioningNetworkMode.directAp) {
       throw const ProvisioningProtocolException('network_status', 'stop is not confirmed by the current device');
     }
-    _automaticJoinBlocked.add(deviceId);
-    await _apProfiles.setEnabled(deviceId, false);
-    await directApConnection.release(reason: 'stop_confirmed', deviceId: deviceId);
+    await _observeStoppedMode(deviceId, status.activeMode);
   }
 
   @override
@@ -1103,7 +1213,7 @@ final class ProvisioningRepositoryImpl
       );
     }
     if (status.activeMode == ProvisioningNetworkMode.infrastructureSta) {
-      await directApConnection.release(reason: 'network_mode_changed', force: true);
+      await directApConnection.release(reason: 'network_mode_changed', deviceId: _requireDeviceInfo().deviceId, force: true);
     }
     await _validateAndExchange(baseUri, status.activeMode);
   }
@@ -1137,13 +1247,58 @@ final class ProvisioningRepositoryImpl
   }
 
   @override
-  Future<CommandAccepted> startDirectAp() => _startOperation(BleCommandType.startDirectAp);
+  Future<CommandAccepted> startDirectAp() => _startDirectAp(explicitChoice: true);
+
+  Future<CommandAccepted> _startDirectAp({required bool explicitChoice}) async {
+    final device = _requireDeviceInfo().deviceId;
+    final epoch = explicitChoice ? (_policyEpoch[device] = (_policyEpoch[device] ?? 0) + 1) : (_policyEpoch[device] ?? 0);
+    if (explicitChoice) {
+      _explicitApRequests.clear();
+      _lastNetworkSnapshot = null;
+    }
+    final stop = await readStopIntent(device);
+    if ((_policyEpoch[device] ?? 0) != epoch) throw StateError('Network policy superseded');
+    if (!explicitChoice && stop != null) throw const DirectApRestoreSuspended(allowStatusRefresh: true);
+    final request = _requestIds.create();
+    if (explicitChoice) _explicitApRequests[request] = epoch;
+    try {
+      final accepted = await _startOperation(BleCommandType.startDirectAp, requestId: request, isCurrent: () => (_policyEpoch[device] ?? 0) == epoch);
+      if ((_policyEpoch[device] ?? 0) == epoch) {
+        if (stop != null) {
+          await _stopIntents.clear(device, stop.requestId);
+          if ((_policyEpoch[device] ?? 0) != epoch) return accepted;
+          if (_memoryStops[device]?.requestId == stop.requestId) _memoryStops.remove(device);
+        }
+        _automaticJoinBlocked.remove(device);
+        _stopCleanups.removeWhere((key, _) => key.startsWith('$device:'));
+      }
+      return accepted;
+    } catch (_) {
+      _explicitApRequests.remove(request);
+      rethrow;
+    }
+  }
 
   @override
-  Future<CommandAccepted> stopDirectAp() => _startOperation(
-    BleCommandType.stopDirectAp,
-    payload: const {'restore_previous_sta': true},
-  );
+  Future<CommandAccepted> stopDirectAp() async {
+    final device = _requireDeviceInfo().deviceId;
+    final epoch = _policyEpoch[device] = (_policyEpoch[device] ?? 0) + 1;
+    _explicitApRequests.clear();
+    _lastNetworkSnapshot = null;
+    final existing = await readStopIntent(device);
+    if (_policyEpoch[device] != epoch) throw StateError('Network policy superseded');
+    final intent = existing ?? DirectApStopIntent(deviceId: device, requestId: _requestIds.create(), requestedAt: _clock());
+    _memoryStops[device] = intent; // Also fail closed when persistence fails.
+    _automaticJoinBlocked.add(device);
+    await _stopIntents.write(intent); // Persist before sending a command that may lose its ack.
+    await _apProfiles.setEnabled(device, false);
+    if (_policyEpoch[device] != epoch) throw StateError('Network policy superseded');
+    final accepted = await _startOperation(BleCommandType.stopDirectAp, requestId: intent.requestId, payload: const {'restore_previous_sta': true}, isCurrent: () => _policyEpoch[device] == epoch);
+    await _stopIntents.observe(device, intent.requestId, operationId: accepted.operationId);
+    if (_policyEpoch[device] == epoch && _memoryStops[device]?.requestId == intent.requestId) _memoryStops[device] = _memoryStops[device]!.observed(operationId: accepted.operationId);
+    _recordControl({'event': 'ap_stop_intent_accepted', 'device_id': device, 'operation_id': accepted.operationId, 'request_id': intent.requestId, 'stop_requested': true});
+    return accepted;
+  }
 
   @override
   Future<CommandAccepted> scanWifi() async {
@@ -1224,10 +1379,14 @@ final class ProvisioningRepositoryImpl
     }
     _checkOwner(owner);
     try {
-      final accepted = await _startOperation(BleCommandType.activateSavedStaConfig, requestId: requestId, payload: {
-        'profile_id': profile.id,
-        'expected_profile_revision': profile.revision,
-      });
+      final accepted = await _startOperation(
+        BleCommandType.activateSavedStaConfig,
+        requestId: requestId,
+        payload: {
+          'profile_id': profile.id,
+          'expected_profile_revision': profile.revision,
+        },
+      );
       if (accepted.desiredMode != ProvisioningNetworkMode.infrastructureSta) {
         throw const ProvisioningProtocolException('desired_mode', 'expected infrastructure_sta');
       }
@@ -1338,8 +1497,10 @@ final class ProvisioningRepositoryImpl
     BleCommandType type, {
     Map<String, dynamic> payload = const {},
     String? requestId,
+    bool Function()? isCurrent,
   }) async {
     final authorization = await _authorization();
+    if (isCurrent != null && !isCurrent()) throw StateError('Network policy superseded');
     final event = await _send(
       type,
       requestId: requestId,
@@ -1354,6 +1515,7 @@ final class ProvisioningRepositoryImpl
         '${type.wireValue} must return command_accepted',
       );
     }
+    if (isCurrent != null && !isCurrent()) throw StateError('Network policy superseded');
     final accepted = event.payload as CommandAccepted;
     _registerOperation(accepted.operationId, type, event.requestId);
     _requestTypes.remove(event.requestId);
@@ -1472,10 +1634,13 @@ final class ProvisioningRepositoryImpl
     final expectedRequest = _operationRequests[operationId];
     if (expectedRequest != null && event.requestId != expectedRequest) return null;
     final epoch = _connectionEpoch;
+    final policy = _policyEpoch[info.deviceId] ?? 0;
 
     try {
       switch (event.payload) {
         case DirectApReady ready:
+          if (await readStopIntent(info.deviceId) != null && _explicitApRequests[event.requestId] != _policyEpoch[info.deviceId]) return null;
+          if ((_policyEpoch[info.deviceId] ?? 0) != policy) return null;
           // Retain this trusted configuration across BLE loss. The handoff
           // requests the system network before any HTTP identity/auth traffic.
           _readyAp = _DirectApNetworkConfiguration(ready.operationId, ready.ssid, ready.passphrase, ready.security, ready.baseUri);
@@ -1493,12 +1658,16 @@ final class ProvisioningRepositoryImpl
               bleName: hint?.localName,
             ),
           );
+          if ((_policyEpoch[info.deviceId] ?? 0) != policy) {
+            await _apProfiles.setEnabled(info.deviceId, false);
+            return null;
+          }
           _automaticJoinBlocked.remove(info.deviceId);
           await _saveDirectApAuthorization();
           final saved = await _directApAuthorizationStore.load(info.deviceId) ?? <String, dynamic>{};
           await _directApAuthorizationStore.write(info.deviceId, {...saved, 'ssid': ready.ssid, 'passphrase': ready.passphrase, 'security': ready.security.wireValue});
         case StaConnected _:
-          await directApConnection.release(reason: 'network_mode_changed', force: true);
+          await directApConnection.release(reason: 'network_mode_changed', deviceId: _requireDeviceInfo().deviceId, force: true);
           // Readiness is evidence, not a UI session. The shared HTTP handoff
           // verifies identity/auth and promotes the global session independently
           // of BLE lifetime. Do not establish WS here then fail a second BLE read.
@@ -1525,11 +1694,11 @@ final class ProvisioningRepositoryImpl
             );
           }
         case NetworkRecovered recovered:
+          if (recovered.recoveredMode == ProvisioningNetworkMode.directAp && await readStopIntent(info.deviceId) != null) return null;
           await _applyRecovery(recovered);
-        case DirectApStopped _:
-          _automaticJoinBlocked.add(info.deviceId);
-          await _apProfiles.setEnabled(info.deviceId, false);
-          await directApConnection.release(reason: 'network_mode_changed', force: true);
+        case DirectApStopped stopped:
+          if (_operations[operationId] != BleCommandType.stopDirectAp) return null;
+          await _observeStoppedMode(info.deviceId, stopped.restoredSta ? ProvisioningNetworkMode.infrastructureSta : ProvisioningNetworkMode.none);
         default:
           break;
       }
@@ -1627,27 +1796,15 @@ final class ProvisioningRepositoryImpl
         );
         return;
       case ProvisioningNetworkMode.infrastructureSta:
+        final deviceId = _requireDeviceInfo().deviceId;
+        await _observeStoppedMode(deviceId, ProvisioningNetworkMode.infrastructureSta);
+        if (_operations[recovered.operationId] == BleCommandType.stopDirectAp || await readStopIntent(deviceId) != null) return;
         final baseUri = recovered.baseUri;
-        if (baseUri == null) {
-          throw const ProvisioningProtocolException(
-            'network_recovered.base_uri',
-            'is required for infrastructure_sta recovery',
-          );
-        }
-        await directApConnection.release(reason: 'network_mode_changed', force: true);
-        if (_operations[recovered.operationId] == BleCommandType.stopDirectAp) {
-          final deviceId = _requireDeviceInfo().deviceId;
-          _automaticJoinBlocked.add(deviceId);
-          await _apProfiles.setEnabled(deviceId, false);
-          return; // The independent settings handoff verifies business reachability.
-        }
-        await _validateAndExchange(
-          baseUri,
-          ProvisioningNetworkMode.infrastructureSta,
-        );
+        if (baseUri == null) throw const ProvisioningProtocolException('network_recovered.base_uri', 'is required for infrastructure_sta recovery');
+        await _validateAndExchange(baseUri, ProvisioningNetworkMode.infrastructureSta);
         return;
       case ProvisioningNetworkMode.none:
-        await directApConnection.release(reason: 'network_mode_changed', force: true);
+        await _observeStoppedMode(_requireDeviceInfo().deviceId, ProvisioningNetworkMode.none);
         return;
     }
   }
@@ -1848,6 +2005,7 @@ final class ProvisioningRepositoryImpl
     _scanSawComplete = false;
     _activeScanRequestId = null;
     _activeDppLaunches.clear();
+    _explicitApRequests.clear();
     unawaited(_clearDppTransientUri());
     _deviceInfo = null;
     _clientId = null;

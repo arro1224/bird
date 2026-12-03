@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/connection/domain/phone_radio_readiness.dart';
 import 'dart:async';
 import 'package:aves/bird_companion/features/connection/data/direct_ap_pending_store.dart';
 import 'package:aves/bird_companion/features/connection/data/direct_ap_profile_store.dart';
@@ -40,30 +41,218 @@ const _scanRequest = '10000000-0000-4000-8000-000000000004';
 const _staRequest = '10000000-0000-4000-8000-000000000005';
 
 void main() {
+  group('B2 persistent stop policy', () {
+    test('lost stop ack persists before BLE, retries the same request and never auto-reopens AP after restart', () async {
+      final profiles = DirectApProfileStore(MemoryDirectApAuthorizationStore());
+      final h = await _Harness.create(profileStore: profiles);
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      await h.completeDirectApExchange();
+      h.ble.beforeCommand = (request) async {
+        if (request.type == BleCommandType.stopDirectAp) {
+          expect((await h.repository.readStopIntent(_deviceId))!.requestId, _scanRequest);
+          expect((await profiles.load(_deviceId))!.automaticRestore, false);
+        }
+      };
+      h.ble.queueError(BleCommandType.stopDirectAp, TimeoutException('ack lost'));
+      await expectLater(h.repository.stopDirectAp(), throwsA(isA<TimeoutException>()));
+      expect((await h.repository.readStopIntent(_deviceId))!.operationId, isNull);
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_scanRequest));
+      await h.repository.stopDirectAp();
+      expect(h.ble.requests.where((r) => r.type == BleCommandType.stopDirectAp).map((r) => r.requestId), [_scanRequest, _scanRequest]);
+      final reopened = await _Harness.create(profileStore: DirectApProfileStore(profiles.storage));
+      addTearDown(reopened.close);
+      await reopened.connect();
+      await reopened.authorize();
+      expect((await reopened.repository.readStopIntent(_deviceId))!.operationId, 'op_b2_stop');
+      reopened.ble.queueResponse(BleCommandType.getNetworkStatus, _event(ProvisioningEventType.networkStatus, _apRequest, _staStatus(reopened.baseUri, mode: 'ap')));
+      await expectLater(reopened.repository.restoreSavedDirectApNetwork(_deviceId, 'reopened', CancelToken(), userInitiated: true), throwsA(isA<DirectApRestoreSuspended>()));
+      expect(reopened.ble.requests.any((r) => r.type == BleCommandType.startDirectAp), false);
+      expect(reopened.wifi.requestedSsids, isEmpty);
+    });
+
+    test('STA mode with no address clears AP first, discovers current endpoint and remains distinct from business verification', () async {
+      final profiles = DirectApProfileStore(MemoryDirectApAuthorizationStore());
+      late _Harness h;
+      Uri? remembered;
+      final fresh = Uri.parse('http://192.0.2.99:8080');
+      h = await _Harness.create(
+        profileStore: profiles,
+        discoverStaEndpoint: (device, token) async {
+          expect(device, _deviceId);
+          expect((await profiles.load(device))!.automaticRestore, false);
+          expect(h.wifi.boundNetwork, isNull);
+          expect((await h.repository.readStopIntent(device))!.confirmedMode, 'infrastructure_sta');
+          return fresh;
+        },
+        rememberAddress: (device, uri, mode, {cancelToken}) async {
+          remembered = uri;
+        },
+      );
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      await h.completeDirectApExchange();
+      final joins = h.wifi.requestedSsids.length;
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_scanRequest));
+      await h.repository.stopDirectAp();
+      h.ble.queueResponse(BleCommandType.getNetworkStatus, _event(ProvisioningEventType.networkStatus, _staRequest, {..._staStatus(h.baseUri), 'base_uri': null, 'operation_id': 'op_b2_stop'}));
+      expect(await h.repository.restoreSavedDirectApNetwork(_deviceId, 'sta-candidate', CancelToken()), true);
+      expect(remembered, fresh);
+      expect(h.wifi.requestedSsids.length, joins);
+      expect(h.ble.requests.where((r) => r.type == BleCommandType.startDirectAp), hasLength(1));
+      expect(h.server.pairingExchangeCount, 1, reason: 'Discovery is only a candidate, not another HTTP exchange.');
+    });
+
+    test('stop persistence failure prevents the BLE command and blocks automatic AP in memory', () async {
+      final h = await _Harness.create(profileStore: DirectApProfileStore(_FailingStopStore()));
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      await expectLater(h.repository.stopDirectAp(), throwsStateError);
+      expect(h.ble.requests.any((r) => r.type == BleCommandType.stopDirectAp), false);
+      expect(await h.repository.readStopIntent(_deviceId), isNotNull);
+      h.ble.queueResponse(BleCommandType.getNetworkStatus, _event(ProvisioningEventType.networkStatus, _scanRequest, _staStatus(h.baseUri, mode: 'ap')));
+      await expectLater(h.repository.restoreSavedDirectApNetwork(_deviceId, 'failed-disk', CancelToken(), userInitiated: true), throwsA(isA<DirectApRestoreSuspended>()));
+      expect(h.wifi.requestedSsids, isEmpty);
+      expect(h.ble.requests.any((r) => r.type == BleCommandType.startDirectAp), false);
+    });
+
+    test('a later observed STA updates an earlier confirmed no-network stop mode', () async {
+      final h = await _Harness.create();
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_apRequest));
+      await h.repository.stopDirectAp();
+      h.ble.queueResponse(
+        BleCommandType.getNetworkStatus,
+        _event(ProvisioningEventType.networkStatus, _scanRequest, {..._staStatus(h.baseUri), 'active_mode': 'none', 'desired_mode': 'none', 'operation_state': 'idle', 'base_uri': null, 'operation_id': 'op_b2_stop'}),
+      );
+      await h.repository.getNetworkStatus();
+      expect((await h.repository.readStopIntent(_deviceId))!.confirmedMode, 'none');
+      h.ble.queueResponse(BleCommandType.getNetworkStatus, _event(ProvisioningEventType.networkStatus, _staRequest, {..._staStatus(h.baseUri), 'operation_id': 'op_b2_stop'}));
+      await h.repository.getNetworkStatus();
+      expect((await h.repository.readStopIntent(_deviceId))!.confirmedMode, 'infrastructure_sta');
+    });
+
+    test('only a new explicit AP choice clears the stop marker', () async {
+      final profiles = DirectApProfileStore(MemoryDirectApAuthorizationStore());
+      final h = await _Harness.create(profileStore: profiles);
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_apRequest));
+      await h.repository.stopDirectAp();
+      h.ble.queueResponse(BleCommandType.startDirectAp, _event(ProvisioningEventType.commandAccepted, _scanRequest, {'operation_id': 'op_b2_new_ap', 'desired_mode': 'direct_ap', 'provisioning_method': null}));
+      await h.repository.startDirectAp();
+      expect(await h.repository.readStopIntent(_deviceId), isNull);
+      final event = h.repository.events.first;
+      h.ble.emitEvent(h.apReady(requestId: _scanRequest, operationId: 'op_b2_new_ap'));
+      await event;
+      expect((await profiles.load(_deviceId))!.automaticRestore, true);
+    });
+
+    test('late STA status cannot overwrite the newer explicit AP choice', () async {
+      final profiles = DirectApProfileStore(MemoryDirectApAuthorizationStore());
+      final h = await _Harness.create(profileStore: profiles);
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_apRequest));
+      await h.repository.stopDirectAp();
+      final gate = Completer<void>(), entered = Completer<void>();
+      h.ble.beforeCommand = (request) async {
+        if (request.type == BleCommandType.getNetworkStatus) {
+          entered.complete();
+          await gate.future;
+        }
+      };
+      h.ble.queueResponse(BleCommandType.getNetworkStatus, _event(ProvisioningEventType.networkStatus, _scanRequest, {..._staStatus(h.baseUri), 'operation_id': 'op_b2_stop'}));
+      final old = h.repository.getNetworkStatus();
+      final rejected = expectLater(old, throwsStateError);
+      await entered.future;
+      h.ble.queueResponse(BleCommandType.startDirectAp, _event(ProvisioningEventType.commandAccepted, _staRequest, {'operation_id': 'op_b2_new_ap', 'desired_mode': 'direct_ap', 'provisioning_method': null}));
+      await h.repository.startDirectAp();
+      final ready = h.repository.events.first;
+      h.ble.emitEvent(h.apReady(requestId: _staRequest, operationId: 'op_b2_new_ap'));
+      await ready;
+      gate.complete();
+      await rejected;
+      expect(await h.repository.readStopIntent(_deviceId), isNull);
+      expect((await profiles.load(_deviceId))!.automaticRestore, true);
+      expect(h.repository.lastNetworkSnapshot, isNull);
+    });
+
+    test('AP rollback during stop cannot automatically join or emit ready', () async {
+      final h = await _Harness.create();
+      addTearDown(h.close);
+      await h.connect();
+      await h.authorize();
+      h.ble.queueResponse(BleCommandType.stopDirectAp, _stopAccepted(_apRequest));
+      await h.repository.stopDirectAp();
+      final seen = <ProvisioningEvent>[];
+      final subscription = h.repository.events.listen(seen.add);
+      addTearDown(subscription.cancel);
+      h.ble.emitEvent(
+        _event(ProvisioningEventType.networkRecovered, _apRequest, {
+          'operation_id': 'op_b2_stop',
+          'recovered_mode': 'direct_ap',
+          'recovery_reason': 'previous_sta_connect_failed',
+          'active_mode': 'direct_ap',
+          'operation_state': 'ap_ready',
+          'base_uri': h.baseUri.toString(),
+          'ssid': 'BirdBox-82F41C9E',
+          'passphrase': 'TEST_ONLY_NOT_A_REAL_SECRET',
+          'security': 'wpa2_personal',
+        }),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.wifi.requestedSsids, isEmpty);
+      expect(h.server.pairingExchangeCount, 0);
+      expect(seen, isEmpty);
+      expect(await h.repository.readStopIntent(_deviceId), isNotNull);
+    });
+  });
+  test('B1 phone Wi-Fi permission denial occurs before any board network command', () async {
+    final radios = _ReadyPhoneRadios();
+    final h = await _Harness.create(phoneRadios: radios);
+    addTearDown(h.close);
+    h.wifi.permissionGranted = false;
+    await expectLater(h.repository.ensurePhoneRadio(PhoneRadio.wifi, CancelToken()), throwsA(isA<PhoneRadioException>().having((e) => e.failure, 'failure', PhoneRadioFailure.permissionDenied)));
+    expect(radios.calls, 1);
+    expect(h.ble.requests, isEmpty);
+    expect(h.wifi.requestedSsids, isEmpty);
+  });
   test('saved Wi-Fi uses authorized wire commands and recovers a lost activation receipt by original request ID', () async {
     final intents = _SavedStaIntents();
     final first = await _Harness.create(savedStaReuse: true, savedStaIntents: intents);
     addTearDown(first.close);
     await first.connect();
     await first.authorize();
-    first.ble.queueResponse(BleCommandType.listSavedStaConfigs, _event(ProvisioningEventType.savedStaConfigs, _apRequest, {
-      'schema_version': 1,
-      'list_revision': 'revision-1',
-      'profiles': [
-        for (final id in ['profile-a', 'profile-b']) {
-          'profile_id': id,
-          'profile_revision': 'revision-$id',
-          'ssid': 'same-name',
-          'security': 'wpa2',
-          'is_current': false,
-          'is_last_good': id == 'profile-a',
-          'reusable': true,
-          'unavailable_reason': null,
-          'last_success_at': null,
-        },
-      ],
-      'next_cursor': null,
-    }));
+    first.ble.queueResponse(
+      BleCommandType.listSavedStaConfigs,
+      _event(ProvisioningEventType.savedStaConfigs, _apRequest, {
+        'schema_version': 1,
+        'list_revision': 'revision-1',
+        'profiles': [
+          for (final id in ['profile-a', 'profile-b'])
+            {
+              'profile_id': id,
+              'profile_revision': 'revision-$id',
+              'ssid': 'same-name',
+              'security': 'wpa2',
+              'is_current': false,
+              'is_last_good': id == 'profile-a',
+              'reusable': true,
+              'unavailable_reason': null,
+              'last_success_at': null,
+            },
+        ],
+        'next_cursor': null,
+      }),
+    );
     final profiles = await first.repository.listSavedStaProfiles();
     expect(profiles.map((profile) => profile.id), ['profile-a', 'profile-b']);
     first.ble.queueError(BleCommandType.activateSavedStaConfig, const ProvisioningException(code: ProvisioningErrorCode.bleCommandResponseTimeout, retryable: true));
@@ -1090,6 +1279,8 @@ final class _Harness {
     Duration savedNetworkRefreshTimeout = const Duration(seconds: 10),
     bool savedStaReuse = false,
     DiagnosticStorage? savedStaIntents,
+    PhoneRadioReadiness? phoneRadios,
+    Future<Uri?> Function(String, CancelToken)? discoverStaEndpoint,
     Future<void> Function(String, Uri, ProvisioningNetworkMode, {CancelToken? cancelToken})? rememberAddress,
   }) async {
     final server = MockBoxServer(
@@ -1133,8 +1324,10 @@ final class _Harness {
       credentialStore: credentials,
       directApProfileStore: profileStore,
       rememberDynamicAddress: rememberAddress,
+      discoverStaEndpoint: discoverStaEndpoint,
       savedNetworkRefreshTimeout: savedNetworkRefreshTimeout,
       savedStaIntents: savedStaIntents,
+      phoneRadios: phoneRadios,
       healthApi: HealthApi(client),
       pairingApi: PairingApi(client),
       requestIds: _SequenceRequestIdFactory(const [
@@ -1143,6 +1336,8 @@ final class _Harness {
         _apRequest,
         _scanRequest,
         _staRequest,
+        '10000000-0000-4000-8000-000000000006',
+        '10000000-0000-4000-8000-000000000007',
       ]),
       clock: () => DateTime.utc(2026, 8, 24, 12),
     );
@@ -1338,4 +1533,33 @@ final class _FailOnceStore extends MemorySecureSessionStore {
     }
     await super.write(credential);
   }
+}
+
+class _ReadyPhoneRadios implements PhoneRadioReadiness {
+  int calls = 0;
+  @override
+  Future<void> ensurePhoneRadio(PhoneRadio radio, CancelToken cancellation) async {
+    calls++;
+  }
+
+  @override
+  Future<void> openPhoneRadioSettings(PhoneRadio radio) async {}
+  @override
+  Future<void> openNativeWifiProbe() async {}
+}
+
+ProvisioningEvent _stopAccepted(String request) => _event(ProvisioningEventType.commandAccepted, request, {'operation_id': 'op_b2_stop', 'desired_mode': 'infrastructure_sta', 'provisioning_method': null});
+
+class _FailingStopStore implements DirectApAuthorizationStore {
+  final delegate = MemoryDirectApAuthorizationStore();
+  @override
+  Future<Map<String, dynamic>?> load(String deviceId) => delegate.load(deviceId);
+  @override
+  Future<void> write(String deviceId, Map<String, dynamic> value) {
+    if (deviceId.startsWith('stop-intent-v1:')) throw StateError('disk unavailable');
+    return delegate.write(deviceId, value);
+  }
+
+  @override
+  Future<void> remove(String deviceId) => delegate.remove(deviceId);
 }

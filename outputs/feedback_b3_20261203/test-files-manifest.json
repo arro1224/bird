@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "new_test_cases": 58,
+  "new_cases_by_file": {
+    "b3_round_cancellation_test.dart": 29,
+    "b3_cancellation_policy_test.dart": 29
+  },
+  "test_files_sha256": {
+    "test/bird_companion/features/jobs/b3_round_cancellation_test.dart": "b2432d65dd2d2d0459aa8993795699990111e8bccfa4034c469f1c8d25607b21",
+    "test/bird_companion/features/tasks/b3_cancellation_policy_test.dart": "9a16f6cce34fecbaef8f7c0c95509f1edc534c2effd4613e932f7b4bc64054be",
+    "test/bird_companion/features/tasks/import_analysis_service_test.dart": "06a69dd7583a15147548063037fe87c9691bea66f3df9962899bb4beff2a050d",
+    "test/bird_companion/features/tasks/f25_b6_import_workflow_ui_test.dart": "2a6572304772f38f834fe48be734dd6751a46479c95c86935d3de834233d56b8",
+    "test/bird_companion/features/tasks/f25_b5_task_semantics_test.dart": "5f49ca2e391fa0ea71b4a23122128c3b61dffaa7f9df9a7bc21ca5a8ebaaaf98",
+    "test/bird_companion/features/tasks/import_analysis_http_test.dart": "23b3b54b1b09ee0861572a38f1c9a1d306a69ab17b869c2e0a4f4c4e56f77507"
+  }
+}

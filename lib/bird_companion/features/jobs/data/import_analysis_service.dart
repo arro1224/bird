@@ -88,7 +88,7 @@ class ImportAnalysisService {
         // progress raises the version too, so a version difference never proves
         // that the original request was skipped or refused.
         final job = ImportStartResult.fromSnapshot(Map<String, dynamic>.from(saved['snapshot'] as Map), projectId: project).analysisJob;
-        if (job.isTerminal) saved['cancel'] = {...control, 'confirmed': true, 'outcome': job.state.name};
+        if (job.isTerminal && !job.pendingCancellation) saved['cancel'] = {...control, 'confirmed': true, 'outcome': job.state.name};
       }
       records[immutable['id'] as String] = saved;
       await cache.write(_slot(immutable['device_id'] as String), {'format': 1, 'records': records});
@@ -274,7 +274,7 @@ class ImportAnalysisService {
     );
     record.addAll({'managed': true, 'phase': phase, 'snapshot': merged.toSnapshot()});
     final cancel = record['cancel'];
-    if (cancel is Map && cancel['confirmed'] != true && merged.analysisJob.isTerminal) {
+    if (cancel is Map && cancel['confirmed'] != true && merged.analysisJob.isTerminal && !merged.analysisJob.pendingCancellation) {
       record['cancel'] = {...cancel, 'confirmed': true, 'outcome': merged.analysisJob.state.name};
     }
     await _save(record, context);
@@ -363,7 +363,7 @@ class ImportAnalysisService {
     // The refresh closes a pending control that the box already finished; the
     // real terminal state (cancelled or completed) is what the user must see.
     if (current.analysisJob.isTerminal) return current.analysisJob;
-    if (!current.analysisJob.allowsControl(action)) {
+    if (action == 'cancel' ? !current.analysisJob.canCancelInCurrentPhase : !current.analysisJob.allowsControl(action)) {
       if (pending != null) throw const ImportAnalysisPending(cancel: true);
       throw StateError('请刷新原识别任务后再操作');
     }
@@ -371,9 +371,7 @@ class ImportAnalysisService {
     if (latest == null) throw StateError('The task version is unavailable');
     // Replay an already sent request before forming a new one, so a lost ACK is
     // never mistaken for a new intent or a new version.
-    var attempt = pending == null || pending['key'] is! String || pending['version'] is! int
-        ? _ControlAttempt(_controlKey(jobId, action, latest), latest)
-        : _ControlAttempt(pending['key'] as String, pending['version'] as int);
+    var attempt = pending == null || pending['key'] is! String || pending['version'] is! int ? _ControlAttempt(_controlKey(jobId, action, latest), latest) : _ControlAttempt(pending['key'] as String, pending['version'] as int);
     if (pending == null) {
       record['cancel'] = {'job_id': jobId, 'action': action, 'version': attempt.version, 'key': attempt.key, 'confirmed': false};
       await _save(record, context);
@@ -384,7 +382,12 @@ class ImportAnalysisService {
         final updated = await repository.controlWorkflowJob(jobId, action, submitted, key);
         _check(context);
         record = _record(project)!;
-        await _accept(record, ImportStartResult(workflow: current.workflow, importJob: current.importJob, analysisJob: updated), context, phase: 'ready');
+        await _accept(
+          record,
+          ImportStartResult(workflow: current.workflow, importJob: current.importJob, analysisJob: updated),
+          context,
+          phase: 'ready',
+        );
         final ack = snapshot(project)!.analysisJob;
         if (ack.isTerminal || action != 'cancel') return ack;
         // An accepted cancel is not a cancelled task: ask the box until it
@@ -418,9 +421,10 @@ class ImportAnalysisService {
           }
           if (refreshed == null) rethrow;
           current = refreshed;
+          _checkJob(current, jobId);
           if (current.analysisJob.isTerminal) return current.analysisJob;
           final next = current.analysisJob.version;
-          if (action != 'cancel' || resubmissions >= _maxResubmissions || next == null || !current.analysisJob.allowsControl(action)) rethrow;
+          if (action != 'cancel' || resubmissions >= _maxResubmissions || next == null || !current.analysisJob.canCancelInCurrentPhase) rethrow;
           attempt = _ControlAttempt(_controlKey(jobId, action, next), next);
           record = _record(project)!;
           record['cancel'] = {'job_id': jobId, 'action': action, 'version': next, 'key': attempt.key, 'confirmed': false};

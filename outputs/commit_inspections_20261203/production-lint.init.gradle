@@ -1,0 +1,9 @@
+// Verify production Android sources without resolving third-party plugin test
+// engines. The application's complete Robolectric suite is run separately.
+gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        project.plugins.withId(pluginId) {
+            project.extensions.getByName('android').lint.ignoreTestSources = true
+        }
+    }
+}

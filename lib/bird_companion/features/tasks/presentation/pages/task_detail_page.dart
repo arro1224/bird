@@ -135,16 +135,18 @@ class TaskDetailPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 13),
-            if (task.pendingCancellation)
-              Text(task.roundStopping ? '正在停止本轮处理' : '取消待确认', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700))
-            else if (task.waitingForImport)
+            if (task.pendingCancellation) ...[
+              Text(task.roundCancellationState?.label ?? (task.roundStopping ? '正在停止本轮处理' : '取消待确认'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+              if (task.roundCancellationState != null) Text(task.roundCancellationState!.description),
+            ] else if (task.waitingForImport)
               const Text('等待导入完成', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700))
             else if (task.isFinishing)
               // 数字到顶但任务没结束：给一句话，别让人盯着 100% 猜（07 规范 ②）。
               Text(
                 '${_count(task.processed)} 张都做完了，等盒子核对一遍',
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-              )            else ...[
+              )
+            else ...[
               RichText(
                 key: const Key('task-progress-emphasis'),
                 text: TextSpan(
@@ -563,7 +565,7 @@ class TaskDetailPage extends StatelessWidget {
   }
 
   String _stateLabel(TaskSummary task) => task.pendingCancellation
-      ? (task.roundStopping ? '正在停止' : '待确认')
+      ? (task.roundCancellationState?.label ?? (task.roundStopping ? '正在停止' : '待确认'))
       : task.waitingForImport
       ? '等待导入完成'
       : task.isFinishing

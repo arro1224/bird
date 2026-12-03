@@ -409,6 +409,61 @@ void main() {
     expect(sink.events.map((event) => event.resultCode), contains('bond_disappeared_before_preflight_without_rejection_evidence'));
   });
 
+  test('B1 explicit recovery consent continues once to scoped public preflight', () async {
+    final platform = PreflightBlePlatform()
+      ..boardOld = true
+      ..bond = NativeBondState.bonding;
+    final sink = _Sink();
+    final ble = source(platform, diagnostics: sink);
+    ble.consentToBondLossRecovery(advertisement);
+    final timer = Timer(const Duration(milliseconds: 5), () => platform.bond = NativeBondState.notBonded);
+    addTearDown(timer.cancel);
+    final info = await ble.prepareConnection(advertisement, clientId: client);
+    expect(info.deviceId, PreflightBlePlatform.device);
+    expect(platform.requests.where((r) => r['type'] == 'confirm_pairing_reset'), hasLength(1));
+    expect(platform.bondsInitiated, 0);
+    expect(sink.events.where((event) => event.eventType == 'pairing_preflight_bond_disappeared'), hasLength(1));
+    expect(sink.events.where((event) => event.eventType == 'pairing_preflight_recovery_consented'), hasLength(1));
+  });
+
+  test('B1 leaving the owner revokes unconsumed recovery consent', () async {
+    final platform = PreflightBlePlatform();
+    final ble = source(platform);
+    final owner = ble.claimSession();
+    ble.consentToBondLossRecovery(advertisement);
+    await ble.endSession(owner);
+    ble.claimSession();
+    platform.bond = NativeBondState.bonding;
+    final timer = Timer(const Duration(milliseconds: 5), () => platform.bond = NativeBondState.notBonded);
+    addTearDown(timer.cancel);
+    await expectLater(ble.prepareConnection(advertisement, clientId: client), errorCode(ProvisioningErrorCode.bleBondLost));
+    expect(platform.requests, isEmpty);
+  });
+
+  test('B1 recovery consent never applies to a different BLE peer', () async {
+    final platform = PreflightBlePlatform()..bond = NativeBondState.bonding;
+    final ble = source(platform);
+    final other = BirdBoxAdvertisement(localName: advertisement.localName, serviceUuids: advertisement.serviceUuids, rssi: -40, platformDeviceId: 'other-peer');
+    ble.consentToBondLossRecovery(other);
+    final timer = Timer(const Duration(milliseconds: 5), () => platform.bond = NativeBondState.notBonded);
+    addTearDown(timer.cancel);
+    await expectLater(ble.prepareConnection(advertisement, clientId: client), errorCode(ProvisioningErrorCode.bleBondLost));
+    expect(platform.requests, isEmpty);
+  });
+
+  test('B1 recovery consent cannot bypass a missing public-preflight capability', () async {
+    final platform = PreflightBlePlatform()
+      ..capability = false
+      ..bond = NativeBondState.bonding;
+    final ble = source(platform);
+    ble.consentToBondLossRecovery(advertisement);
+    final timer = Timer(const Duration(milliseconds: 5), () => platform.bond = NativeBondState.notBonded);
+    addTearDown(timer.cancel);
+    await expectLater(ble.prepareConnection(advertisement, clientId: client), errorCode(ProvisioningErrorCode.pairingPreflightCommandUnsupported));
+    expect(platform.requests, isEmpty);
+    expect(platform.bondsInitiated, 0);
+  });
+
   test('cancelling while waiting for fresh advertisement releases the scan', () async {
     final platform = PreflightBlePlatform()
       ..boardOld = true

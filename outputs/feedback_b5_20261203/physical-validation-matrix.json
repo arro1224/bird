@@ -1,0 +1,21 @@
+{
+  "batch": "B5",
+  "date": "2026-12-03",
+  "status": "pending_physical_validation",
+  "environment": "ADB 当前未连接手机；未部署或修改板端；本机双 WebSocket 测试不能计为两手机验收。",
+  "required_backend": "受控新后端：REST 照片页返回非负 version，project_updated 携带 project_id、resource=files 和 version；记录部署版本及设备身份。",
+  "cases": [
+    {"id": "B5-P01", "scenario": "OPPO 首次进入已保留筛选及历史批次", "acceptance": "无需先打开全部照片即可读到当前集合，首次请求保持原筛选。", "status": "pending"},
+    {"id": "B5-P02", "scenario": "华为首次进入已保留筛选及历史批次", "acceptance": "分别留存本机请求和画面证据，不复用 OPPO 结论。", "status": "pending"},
+    {"id": "B5-P03", "scenario": "双机依次修改保留、丢弃和标签", "acceptance": "另一手机经通知补读 REST 后达到同一版本与集合，通知不直接伪造照片数据。", "status": "pending"},
+    {"id": "B5-P04", "scenario": "查询中连续修改，通知先于旧快照返回", "acceptance": "旧结果不能覆盖最新状态，后续请求最终达到已见最高版本。", "status": "pending"},
+    {"id": "B5-P05", "scenario": "断 WebSocket 后重连，以及 App 后台返回前台", "acceptance": "分别证明触发了新 REST；不复用旧候选快照冒充新结果。", "status": "pending"},
+    {"id": "B5-P06", "scenario": "切换盒子或批次，旧请求迟到", "acceptance": "新页面归属正确，旧选择清空，旧设备、旧批次回调不污染当前图库。", "status": "pending"},
+    {"id": "B5-P07", "scenario": "两手机并发修改同一照片引发 409", "acceptance": "保留既有冲突提示及版本核对，不把冲突当成功；刷新后展示权威结果。", "status": "pending"},
+    {"id": "B5-P08", "scenario": "本地筛选跨页扫描或加载更多时批次版本变化", "acceptance": "不同版本页不能合并为完整结果；有界补读后收敛或显示手动重试。", "status": "pending"},
+    {"id": "B5-P09", "scenario": "后端持续返回旧版本或缺失已知版本", "acceptance": "连续三次不一致后停止自动重试，保留已有画面并提供重试；恢复后可手动成功。", "status": "pending"},
+    {"id": "B5-P10", "scenario": "离线缓存、恢复连接与旧服务兼容", "acceptance": "缓存可辨识，恢复时补读；旧服务全程不提供版本时仍可使用，不能据此宣称实时双机同步通过。", "status": "pending"}
+  ],
+  "evidence_required": ["手机型号与 App 构建身份", "同一盒子的 device_id 与 project_id", "请求时间及 request_id", "REST version 与 WS version 时间线", "两手机画面", "板端日志和服务部署身份"],
+  "handoff_batch": "B7"
+}

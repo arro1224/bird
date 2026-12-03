@@ -153,7 +153,7 @@ void main() {
   });
 
   test('AI actions remain its own available actions and progress is independent of preparation', () {
-    final ai = JobStatusViewAdapter.toTaskSummary(_job(progress: .6, actions: ['cancel']))!;
+    final ai = JobStatusViewAdapter.toTaskSummary(_job(progress: .6, actions: ['cancel'], stage: 'analyzing'))!;
     final preparation = JobStatusViewAdapter.toTaskSummary(_job(type: BirdJobType.sync, progress: 1))!;
     expect(ai.progressPercent, 60);
     expect(ai.availableActions, {TaskAction.cancel, TaskAction.exportLog});
@@ -350,18 +350,20 @@ class _FollowGateway extends FakeSmartFollowBackend {
   }
 }
 
-BirdJobStatus _job({int? version = 9, BirdJobType type = BirdJobType.analysis, BirdJobState state = BirdJobState.running, double progress = .2, List<String> actions = const [], String project = 'project-b5'}) => BirdJobStatus(
-  id: 'job-b5',
-  type: type,
-  state: state,
-  version: version,
-  sourceProjectId: project,
-  progress: progress,
-  finishedCount: (progress * 10).round(),
-  totalCount: 10,
-  updatedAt: DateTime.utc(2026, 11, 25, 1, 2, 3),
-  availableActions: actions,
-);
+BirdJobStatus _job({int? version = 9, BirdJobType type = BirdJobType.analysis, BirdJobState state = BirdJobState.running, double progress = .2, List<String> actions = const [], String? stage, String project = 'project-b5'}) =>
+    BirdJobStatus(
+      id: 'job-b5',
+      type: type,
+      state: state,
+      version: version,
+      sourceProjectId: project,
+      workflowStage: stage,
+      progress: progress,
+      finishedCount: (progress * 10).round(),
+      totalCount: 10,
+      updatedAt: DateTime.utc(2026, 11, 25, 1, 2, 3),
+      availableActions: actions,
+    );
 
 class _Jobs implements JobRepository {
   BirdJobStatus value = _job();

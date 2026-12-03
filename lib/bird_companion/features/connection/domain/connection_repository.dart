@@ -1,6 +1,11 @@
 import 'package:aves/bird_companion/core/models/device_models.dart';
 import 'package:dio/dio.dart';
 
+abstract interface class CurrentEndpointDiscovery {
+  /// Live discovery only. Saved addresses must not masquerade as fresh results.
+  Future<List<DeviceConnection>> discoverCurrent({CancelToken? cancelToken});
+}
+
 abstract interface class ConnectionRepository {
   Future<List<DeviceConnection>> discover();
   Future<List<DeviceConnection>> recentDevices();

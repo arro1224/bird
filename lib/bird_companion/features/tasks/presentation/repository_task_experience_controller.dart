@@ -564,6 +564,9 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     }
   }
 
+  bool _cancellationPending(BirdJobStatus job) =>
+      job.pendingCancellation || importAnalysis?.cancelPending(job.id) == true || (_jobRepository is PendingJobCancellation && (_jobRepository as PendingJobCancellation).cancellationPending(job.id));
+
   Future<void> controlJob(String taskId, TaskAction action) async {
     if (!_deviceSessionCubit.state.isConnected) {
       throw StateError('The box is not connected');
@@ -588,11 +591,11 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
       await _jobRepository.exportLogs(scope: 'jobs', jobId: taskId);
       return;
     }
-    if (wireAction == 'cancel' && current.pendingCancellation && current.isTerminal) {
+    if (wireAction == 'cancel' && _cancellationPending(current) && (current.isTerminal || !current.canCancelInCurrentPhase)) {
       await refreshJobDetail(taskId);
       return;
     }
-    if (!jobControlActions.contains(wireAction) || (!current.allowsControl(wireAction) && !(wireAction == 'cancel' && importAnalysis?.cancelPending(current.id) == true))) {
+    if (!jobControlActions.contains(wireAction) || ((wireAction == 'cancel' ? !current.canCancelInCurrentPhase : !current.allowsControl(wireAction)) && !(wireAction == 'cancel' && _cancellationPending(current)))) {
       throw StateError('$wireAction is unavailable for $taskId');
     }
 
@@ -609,8 +612,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
       if (!managed && version == null) {
         throw StateError('The task version is unavailable');
       }
-      final updated =
-          managed
+      final updated = managed
           ? await importAnalysis!.controlAnalysis(project, wireAction, jobId: taskId)
           : await _jobRepository.control(
               taskId,
@@ -633,6 +635,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
       _mergeWorkflowSnapshots();
       _syncTaskSnapshots();
       setBusyState(acting: false);
+      _configurePolling();
     }
   }
 
@@ -905,7 +908,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
                 job,
                 connectionState: connectionState,
               )?.copyWith(
-                pendingCancellation: job.pendingCancellation || importAnalysis?.cancelPending(job.id) == true,
+                pendingCancellation: _cancellationPending(job),
                 availableActions: job.type == BirdJobType.import && job.sourceProjectId != null && importAnalysis?.owns(job.sourceProjectId!) == true ? {TaskAction.exportLog} : null,
               ),
         )
@@ -974,18 +977,24 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     replaceExecutableTaskTypes(next);
   }
 
+  final _cancelPollWindow = CancellationPollWindow();
+
   void _configurePolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
-    final recent = DateTime.now().subtract(const Duration(seconds: 90));
-    final pending = _jobs.values.where((job) => job.pendingCancellation && (job.finishedAt ?? job.updatedAt)?.isAfter(recent) == true).firstOrNull;
+    final pending = _jobs.values.where((job) => _cancelPollWindow.shouldPoll(job.id, pending: _cancellationPending(job), pollable: job.roundCancellationState?.canPoll ?? true)).toList().firstOrNull;
     if (_deviceSessionCubit.state.isConnected && pending != null) {
       _pollTimer = Timer(const Duration(seconds: 3), () {
         final lifecycle = WidgetsBinding.instance.lifecycleState;
         if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
-        unawaited(refreshJobDetail(pending.id).then<void>((_) {}, onError: (Object _) {
-          if (!_disposed) _configurePolling();
-        }));
+        unawaited(
+          refreshJobDetail(pending.id).then<void>(
+            (_) {},
+            onError: (Object _) {
+              if (!_disposed) _configurePolling();
+            },
+          ),
+        );
       });
       return;
     }
@@ -993,7 +1002,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
         _deviceSessionCubit.state.isConnected &&
         _eventClient.currentState != EventConnectionState.connected &&
         _jobs.values.any(
-          (job) => job.state == BirdJobState.running || job.state == BirdJobState.queued,
+          (job) => !_cancellationPending(job) && (job.state == BirdJobState.running || job.state == BirdJobState.queued),
         );
     if (needsPolling) {
       // 2026-11-18 演示反馈：WS 断连期间事件流缺失，4s 轮询 + refreshFromBox

@@ -1,0 +1,1 @@
+Local audit evidence is deliberately excluded from APK build input identity.

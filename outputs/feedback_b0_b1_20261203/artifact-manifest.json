@@ -1,0 +1,58 @@
+{
+  "analyze.log": {
+    "bytes": 202,
+    "sha256": "e89ceab781885b86c270ad3ab6388fd909765daf10dee1a0f78e277dd1831a46"
+  },
+  "B0_B1实施回执.txt": {
+    "bytes": 8360,
+    "sha256": "16f4cc63941cfe53d7cbd92c997a34ebbe55d8ffad60605354646e5eed7b41d9"
+  },
+  "baseline-final.json": {
+    "bytes": 68239,
+    "sha256": "1beab2341375b70e749483b9354e54e1503925d3723780600b5a8520cdcd8984"
+  },
+  "baseline.json": {
+    "bytes": 68239,
+    "sha256": "1045b5b3ed01c8110d9882844af2c7148c5cd009f58c92ea29a5f36fb87a4f6f"
+  },
+  "dart-regression.log": {
+    "bytes": 86674,
+    "sha256": "c8acc538f143f706ed56a6ce07021b8e2ca0de766829eaf2d3742af4c133f8b7"
+  },
+  "dart-targeted.log": {
+    "bytes": 57796,
+    "sha256": "7f8d0101f750ebe468c35882fd32da1f8b6c6b38dbf5bb82695d7b710bf740e3"
+  },
+  "fingerprint-evidence-sample.txt": {
+    "bytes": 78,
+    "sha256": "e1ca16cbf3988bdc33a1e993cf90a2b55f4bf0ee20559c8d961f915a63caeab6"
+  },
+  "implementation-receipt.json": {
+    "bytes": 3714,
+    "sha256": "f8682c318cc3e6ab66e7c89cf601161f50766193262fd218eed5562d21f290f4"
+  },
+  "native-regression.log": {
+    "bytes": 49501,
+    "sha256": "0357bba35c0136bd1b84346bdb1f178b970ebc020f55b7d0d73f4635c68790ff"
+  },
+  "native-targeted.log": {
+    "bytes": 49420,
+    "sha256": "e1b769eeb2d7cbdf713fc9c2aec6c432af370d0bb251736a48dcbe55f796dc57"
+  },
+  "native-test-summary.json": {
+    "bytes": 2812,
+    "sha256": "c186e6f765c5d92a99e4c4d2b36b7a937404946db5241f45ed18f2252d8385e3"
+  },
+  "native-tests.log": {
+    "bytes": 50570,
+    "sha256": "dd99491c5a1e894d205eb1dfcf70d4e938c397216bb9e1d54d0d3eb53596389b"
+  },
+  "release-source-before.json": {
+    "bytes": 114,
+    "sha256": "bf4bf378800472032f9ec32435cebc43b5abd13e6e932f1683f9e568c4f7e713"
+  },
+  "release-source-verification.json": {
+    "bytes": 337,
+    "sha256": "9ca99f6b80632c3c8456133bb236b5504dad33fb138a4c2970ed373242161949"
+  }
+}

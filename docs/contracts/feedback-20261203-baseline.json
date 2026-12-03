@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "feedback_baseline": {
+    "version": "1.14.12+179",
+    "package": "deckers.thibault.aves.bird.integration",
+    "commit": "d1586aa96ff31fad713596ee98e984b1d3823cd4",
+    "build_dirty": true,
+    "apk_sha256": "a31a46e764ac0acaac5ffcaea19dcd35dbfb217fdea7d38402486e7459f6e5c3"
+  },
+  "implementation_base": "942ad182660ee0df15e46a903afef43ba62184c6",
+  "backend_handoff": {
+    "reported_commit": "9136fb6b6e6a9d83a47219c5c7607f4a84308ada",
+    "entry": "continuous/",
+    "source": "user-supplied 2026-12-03 handoff; not independently checked",
+    "production_deployment": "unverified",
+    "saved_sta_default_enabled": false
+  },
+  "capability_matrix": [
+    {
+      "transport": "HTTP",
+      "probe": "/api/v1/feedback-capabilities",
+      "flag": "round_cancellation",
+      "missing_or_404": "unsupported; never infer safe whole-round stop",
+      "result": "/api/v1/jobs/{analysis_job_id}/round-cancellation",
+      "null_result": "no record; not proof of safe stop"
+    },
+    {
+      "transport": "HTTP",
+      "probe": "/api/v1/feedback-capabilities",
+      "flag": "copy_active_filter",
+      "enabled": "/api/v1/copy-jobs?state=active",
+      "missing_or_404": "legacy listing fallback; do not combine state and grouped=true"
+    },
+    {
+      "transport": "HTTP-WebSocket",
+      "event": "project_updated",
+      "semantics": "device/project/version scoped invalidation; REST supplies authoritative snapshot; no replay assumed"
+    },
+    {
+      "transport": "BLE",
+      "flag": "sta_saved_config_reuse_v1",
+      "default": false,
+      "commands": [
+        "list_saved_sta_configs",
+        "activate_saved_sta_config",
+        "get_saved_sta_operation"
+      ],
+      "authorization": "existing bearer_token or pairing_session",
+      "gate": "independent of HTTP capabilities"
+    }
+  ],
+  "request_diagnostics": {
+    "header": "X-Request-Id",
+    "request": "valid UUID generated per HTTP request",
+    "response": "record actual valid UUID independently of UUID version",
+    "redaction": "no authorization, passwords, raw URL or request body",
+    "new_paths": [
+      "/api/v1/feedback-capabilities",
+      "/api/v1/jobs/{id}/round-cancellation"
+    ]
+  },
+  "identity_plan": {
+    "default_bird_package": "deckers.thibault.aves.bird",
+    "integration_package": "deckers.thibault.aves.bird.integration",
+    "candidate": "new version and unique build identity required before delivery",
+    "cover_upgrade": "same package and certificate plus real data migration test; parallel install is not acceptance",
+    "private_keys": "never copy or inspect in baseline capture"
+  },
+  "rollback": {
+    "app": "retain previous verified APK and migration compatibility evidence",
+    "board": "capture live files and service configuration, single-file backup and minimal merge; preserve 2048 preview/capacity, identities, authorizations, original files, databases, models and Wi-Fi profiles",
+    "deployment_authorized_by_this_batch": false
+  },
+  "ownership": {
+    "app": [
+      "F01",
+      "F02",
+      "F03",
+      "F04",
+      "F05",
+      "F06",
+      "F07",
+      "F09",
+      "F10",
+      "F12",
+      "F13",
+      "F16",
+      "F17",
+      "A08",
+      "R01"
+    ],
+    "joint": [
+      "F08",
+      "F11",
+      "F14",
+      "F15",
+      "F18",
+      "N04",
+      "R03"
+    ]
+  },
+  "batches": {
+    "B0": "local evidence and compatibility baseline; live board/signature gates remain explicit",
+    "B1": "phone radios, public bond evidence, consent-scoped recovery and debug native probe",
+    "B2_to_B7": "out of current implementation scope"
+  },
+  "reported_production_fingerprints_20261202": {
+    "source": "attached technical appendix; historic read-only capture, not current live verification",
+    "ble.py": "b7113e1ce01a2c780e2669406bee5b6f7e324f35ae78b16566bd29e691b779df",
+    "state.py": "712a185b7f2ef194e6aca1e6d89a0b73f286c46eded1c9b3020bb23c6d9a65ea",
+    "sta_control.py": "58b261d5e86612d332278525dce0edcfce045d7598f692f992572be7c5293854",
+    "metadata.py": "24366a4adbbb7f70b6f3a073275c9b677e153b28cde7d17314691c4a324a6561",
+    "root_helper": "9598d17cdd49d111a778a211c8727cd1eb30f35f2567f1645703e01fc17457e2",
+    "api_source": null,
+    "model": null
+  }
+}
