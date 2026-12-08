@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-08",
+  "git_head": "9dfa5e9a332e3473580c6e08fe07ab53bf0daded",
+  "source_snapshot": {
+    "indexed_files": 971,
+    "production_files": 424,
+    "dart_files": 384,
+    "internal_dart_import_edges": 1809,
+    "endpoint_definitions": 69,
+    "frozen_operations": 28,
+    "method_channel_files": 10,
+    "broken_imports": 0,
+    "design_files": 37,
+    "java_symbol_edges": 66,
+    "modules": {
+      "android": 40,
+      "app": 14,
+      "core": 66,
+      "batches": 13,
+      "connection": 76,
+      "copy": 26,
+      "device": 10,
+      "gallery": 34,
+      "jobs": 15,
+      "recognition": 2,
+      "review": 27,
+      "settings": 33,
+      "smart_follow": 29,
+      "storage": 4,
+      "tasks": 24,
+      "simulation": 6,
+      "entrypoints": 5
+    }
+  },
+  "source_fingerprint_mismatches": [],
+  "new_business_source_changes_in_this_task": false,
+  "stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+  "design_states_reviewed": 10,
+  "word_pages": 23,
+  "word_render": "native Word to internal PDF, every final page visually inspected; corrected pages 3 and 10 rechecked",
+  "html_index": "JavaScript syntax, file/endpoint/frozen modes, counts, module filtering and dependency search passed in Node vm; no full-browser rendering claim",
+  "draft_validation": "16 JSON Schemas checked with Draft7-compatible constraints; six positive snapshots plus bbox, identities, classifications and request-negative checks. OpenAPI 3.1 draft references are local. Not a live server conformance test.",
+  "checks": {
+    "flutter_analyze": "passed, no issues",
+    "frozen_contracts": "passed, OpenAPI/refs/Schema/fixtures",
+    "related_tests": {
+      "passed": 371,
+      "failed": 0
+    },
+    "previous_full_suite_in_same_chat": {
+      "passed": 2581,
+      "skipped": 10,
+      "note": "Not rerun in this planning task; subsequent business sources were not changed."
+    },
+    "strict_baseline": {
+      "status": "failed_external_inputs",
+      "problem_count": 13,
+      "note": "Expected missing real backend baseline, not counted as a passing check."
+    }
+  },
+  "proposal": {
+    "status": "DRAFT_NOT_IMPLEMENTED",
+    "new_paths": 4,
+    "schemas": 16,
+    "snapshots": 6,
+    "capability": "Proposed data.multibird object on existing recognition-capabilities endpoint"
+  }
+}

@@ -76,7 +76,7 @@ val diagnosticFingerprint = sha256(fingerprintInput.toByteArray(Charsets.UTF_8))
 val configuredFingerprint = System.getenv("AVES_SOURCE_FINGERPRINT")?.trim()
 require(configuredFingerprint == null || configuredFingerprint == diagnosticFingerprint) { "Source fingerprint differs from build manifest" }
 val diagnosticBuildId = System.getenv("AVES_BUILD_ID")?.trim()
-    ?: "ble-" + Instant.now().toEpochMilli() + "-" + diagnosticFingerprint.take(12)
+    ?: ("ble-" + Instant.now().toEpochMilli() + "-" + diagnosticFingerprint.take(12))
 require(diagnosticBuildId.matches(Regex("[A-Za-z0-9._-]{1,100}"))) { "Invalid build ID" }
 // A final APK cannot embed its own final hash. Read installed APK bytes at runtime.
 val diagnosticApkSha = "unknown"
@@ -166,6 +166,9 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            // Flutter enables resource shrinking by default. Override it too:
+            // resource shrinking requires code shrinking, which is disabled above.
+            //noinspection NotShrinkingResources
             isShrinkResources = false
             if (embeddedDemoBuild) {
                 signingConfig = signingConfigs.getByName("debug")

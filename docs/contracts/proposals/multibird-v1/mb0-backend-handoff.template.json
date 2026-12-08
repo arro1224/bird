@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "batch": "MB0",
+  "status": "pending_backend_input",
+  "instructions": "复制后填写真实资料；未有资料保留 null。部署地址可在 MB2 前补；不提交密码、令牌、私钥或签名 URL。文档路径为仓库相对路径或本地绝对路径。",
+  "backend": {
+    "repository": null,
+    "branch": null,
+    "commit": null,
+    "local_root": null,
+    "verification": "pending",
+    "source_review": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "database": {
+    "schema_version": null,
+    "migration_plan": null,
+    "rollback_plan": null
+  },
+  "algorithm": {
+    "model_version": null,
+    "model_sha256": null,
+    "subject_identity_policy": null,
+    "coordinate_policy": null,
+    "primary_selection_policy": null,
+    "filter_and_threshold_policy": null,
+    "max_subjects": null,
+    "truncation_policy": null,
+    "score_mapping": {
+      "status": "pending",
+      "source": null,
+      "scale_max": null,
+      "legacy_interpretation": null,
+      "display_policy": null
+    }
+  },
+  "compatibility": {
+    "legacy_primary_projection": null,
+    "reanalysis_human_decision_policy": null,
+    "transaction_and_idempotency": null
+  },
+  "owners": {
+    "protocol": {
+      "contact": null,
+      "reviewed": false
+    },
+    "flutter_core": {
+      "contact": null,
+      "reviewed": false
+    },
+    "box_api": {
+      "contact": null,
+      "reviewed": false
+    },
+    "qa_release": {
+      "contact": null,
+      "reviewed": false
+    }
+  },
+  "review": {
+    "status": "pending",
+    "record": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "real_output": {
+    "origin": null,
+    "model_version": null,
+    "original_image": {
+      "path": null,
+      "sha256": null
+    },
+    "raw_output": {
+      "path": null,
+      "sha256": null
+    },
+    "mapping_review": {
+      "path": null,
+      "sha256": null
+    },
+    "verified_findings": []
+  },
+  "deployment": {
+    "status": "not_deployed_user_reported",
+    "integration_base_url": null,
+    "deploy_command": null,
+    "stop_command": null,
+    "rollback_command": null,
+    "auth_bootstrap_instructions": null,
+    "device_model": null,
+    "deployed_commit": null
+  },
+  "note": "MB0 联合资料门只检查资料及指纹完整性；部署/真实HTTP联调/实机验收由 MB2–MB9 独立验证。填写不等于验证。"
+}

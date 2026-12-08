@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-08",
+  "status": "PLANNING_DELIVERABLES_NOT_IMPLEMENTED",
+  "files": [
+    {
+      "name": "项目4全项目检查与多鸟识别方案A实施方案及批次.docx",
+      "bytes": 67143,
+      "sha256": "6fc8699e36f0cf392192562d2784e13e74ae2754bc22df7f90f8911ff9caf6aa"
+    },
+    {
+      "name": "项目4接口与文件关系索引.html",
+      "bytes": 1072011,
+      "sha256": "3ba0c53ee394f6b3c3c8b5a442a3d9664d5b988a036531d329c77fdf227b041f"
+    },
+    {
+      "name": "项目4接口与文件关系索引.json",
+      "bytes": 1305815,
+      "sha256": "6ded8a813670805f3ced9434a5aecfde694725da0ab2097d18ee59c1bf7d508a"
+    },
+    {
+      "name": "multibird-v1.openapi.draft.json",
+      "bytes": 37057,
+      "sha256": "fab6699cddcd4733f7d30fc542e94533ce87d86ec2f74a4fe5e719205c5c0230"
+    },
+    {
+      "name": "multibird-v1.fixtures.draft.json",
+      "bytes": 31742,
+      "sha256": "5d926c2986aa55c927bb990e4d855d9861baea98fa37d814f3d2576b56c2beae"
+    },
+    {
+      "name": "先读这里_交付说明.txt",
+      "bytes": 2671,
+      "sha256": "23ce2b4bdebe8259a83c64ba24e5de2020edc8ebc3fa7da7c35c5eef8ca74fcc"
+    },
+    {
+      "name": "检查与交付验证.json",
+      "bytes": 2379,
+      "sha256": "e2feab9d93ce284a8b24f7cc411e7ff79bd598962fba717e1e959adabd94639d"
+    }
+  ]
+}

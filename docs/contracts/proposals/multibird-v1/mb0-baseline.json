@@ -1,0 +1,361 @@
+{
+  "schema_version": 1,
+  "batch": "MB0",
+  "recorded_on": "2026-12-08",
+  "scope": "app_rules_and_backend_handoff",
+  "status": "local_record_external_pending",
+  "app": {
+    "git_head": "9dfa5e9a332e3473580c6e08fe07ab53bf0daded",
+    "worktree": "dirty_with_previous_verified_fixes_not_part_of_MB0",
+    "runtime_changed_by_MB0": false
+  },
+  "authorization": {
+    "source": "user_request",
+    "statement": "实施MB0；还未部署，先开始，后面总结缺少的资料交给后端负责人员。",
+    "backend_approval": false,
+    "deployment_authorized": false
+  },
+  "backend": {
+    "deployment_status": "not_deployed_user_reported",
+    "current_source_verified": false,
+    "current_model_verified": false,
+    "historical_reported_commit": "9136fb6b6e6a9d83a47219c5c7607f4a84308ada",
+    "historical_commit_is_current_baseline": false
+  },
+  "decisions": [
+    {
+      "id": "D01",
+      "topic": "edit_scope",
+      "policy": "subject_species_only",
+      "status": "accepted_app_baseline",
+      "decision": "C1 保存按钮只提交当前目标的人工鸟种；照片标签在原面板独立保存。",
+      "reason": "避免连续两次请求被一个成功提示掩盖部分失败。",
+      "responsible_roles": "App/协议"
+    },
+    {
+      "id": "D02",
+      "topic": "filtered_subjects",
+      "policy": "read_only",
+      "status": "accepted_app_baseline",
+      "decision": "过小、模糊等过滤目标第一版只读，展示过滤原因；不显示虚构的 0% 候选。",
+      "reason": "没有有效逐鸟分类上下文时不能把照片级结果当作该目标结果。",
+      "responsible_roles": "App/算法"
+    },
+    {
+      "id": "D03",
+      "topic": "primary_subject",
+      "policy": "fixed_per_revision",
+      "status": "accepted_app_baseline",
+      "decision": "同一 revision 主鸟由后端确定；第一版不提供人工换主鸟。",
+      "reason": "各页面不能用面积、编号或当前点选位置重新推断主鸟。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D04",
+      "topic": "selection",
+      "policy": "ui_only",
+      "status": "accepted_app_baseline",
+      "decision": "selectedSubjectId 是 UI 状态；默认主鸟，刷新保留仍存在的 ID，否则回到主鸟或无选择。",
+      "reason": "切换 2 号不能修改主鸟、评分、标签或保留状态。",
+      "responsible_roles": "App"
+    },
+    {
+      "id": "D05",
+      "topic": "identity",
+      "policy": "subject_id_and_revision",
+      "status": "accepted_app_baseline",
+      "decision": "使用设备、项目、照片、recognition_revision、subject_id 定位；序号仅作展示。重跑不按序号迁移人工草稿。",
+      "reason": "重排或重新检测后同一个 2 号可能已经是另一只鸟。",
+      "responsible_roles": "App/后端/算法"
+    },
+    {
+      "id": "D06",
+      "topic": "human_override",
+      "policy": "separate_from_ai",
+      "status": "accepted_app_baseline",
+      "decision": "人工结论与原始 AI 候选分层；清空人工结论恢复 AI；人工结论不附模型概率。",
+      "reason": "保存原始证据，避免人工修正被伪装成模型 100% 结果。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D07",
+      "topic": "photo_operations",
+      "policy": "photo_scoped",
+      "status": "accepted_app_baseline",
+      "decision": "保留、精选、标签、人工评分、翻页、复制保持照片或源资产作用域。",
+      "reason": "一图四鸟不能产生四套照片标签或重复复制资产。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D08",
+      "topic": "score",
+      "policy": "explicit_source_and_scale",
+      "status": "accepted_app_baseline",
+      "decision": "新多鸟页面仅展示来源、满分和版本已明确的照片级分数；未知时显示“评分信息待确认”。旧传输尺度不变，不默认除二或用置信度生成画质分。",
+      "reason": "现有 fixture 8.7、user_score 0..10 与旧 UI /5 不一致；真实模型语义需要后端资料。",
+      "responsible_roles": "协议/后端/算法"
+    },
+    {
+      "id": "D09",
+      "topic": "query_and_counts",
+      "policy": "legacy_photo_semantics",
+      "status": "accepted_app_baseline",
+      "decision": "第一版沿用照片/主鸟筛选与项目待确认照片数；逐鸟待确认数仅作当前照片局部信息。任意鸟命中筛选另立能力。",
+      "reason": "相册展示集合、批量审阅、复制和持续复制必须一致。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D10",
+      "topic": "empty_and_legacy",
+      "policy": "capability_aware",
+      "status": "accepted_app_baseline",
+      "decision": "只有新快照检测完成且目标数为零才显示无鸟；能力缺失、旧数据、处理中、失败、认证错误和超时分别处理。",
+      "reason": "缺少 subjects、404 或网络错误不能等价于未检测到鸟。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D11",
+      "topic": "coordinates",
+      "policy": "upright_normalized_contain",
+      "status": "accepted_app_baseline",
+      "decision": "增量协议目标采用 EXIF 转正原图的归一化坐标；新详情优先 contain，图片、框和点击共用矩阵。后端提供原始坐标系及转换依据。",
+      "reason": "既有 cover 图片与视口直接乘坐标存在错位风险。",
+      "responsible_roles": "App/算法/协议"
+    },
+    {
+      "id": "D12",
+      "topic": "write_consistency",
+      "policy": "atomic_receipt_and_projection",
+      "status": "accepted_app_baseline",
+      "decision": "逐鸟写入、历史、版本及主鸟兼容投影同事务；鉴权后先查幂等回执再核验 revision；重试保持原键和原请求体。",
+      "reason": "超时、重跑和旧客户端并发不能引起重复写入或原始 AI 被覆盖。",
+      "responsible_roles": "后端/协议"
+    },
+    {
+      "id": "D13",
+      "topic": "offline",
+      "policy": "separate_journal_shared_lock",
+      "status": "accepted_app_baseline",
+      "decision": "逐鸟写入使用独立版本化日志，与既有照片写入共享项目锁；旧客户端忽略新日志，不降级为 updateReview。",
+      "reason": "旧 PendingOperation 未知类型会回退照片审阅，直接加枚举存在误写风险。",
+      "responsible_roles": "App/后端"
+    },
+    {
+      "id": "D14",
+      "topic": "contract",
+      "policy": "additive_draft",
+      "status": "accepted_app_baseline",
+      "decision": "birdbox-v1 冻结文件保持原样；R0/N1–N4 是增量协议提案，MB1 联合评审后才冻结。",
+      "reason": "旧 Photo 与 decision schema 禁止随意加字段；本地通过不能代表后端接口已存在。",
+      "responsible_roles": "协议/App/后端"
+    }
+  ],
+  "protected_artifacts": [
+    {
+      "path": "docs/contracts/birdbox-v1-baseline.json",
+      "sha256": "a5ecf1879e2a61991358619cfa2ab6d99db081a49fb72b58c1282ffae5396597"
+    },
+    {
+      "path": "docs/contracts/birdbox-v1-freeze.json",
+      "sha256": "4afb10000380b1184d1701214c18b7ec4def4dccdbcf189fda647a4dccd3e2dc"
+    },
+    {
+      "path": "docs/contracts/birdbox-v1.openapi.yaml",
+      "sha256": "44f8a04a6daf94e2b41533ec0303fcc2249c749e1f1eecae69123e33c725d76f"
+    },
+    {
+      "path": "docs/contracts/schemas/bird-job-status.schema.json",
+      "sha256": "6b3b2c1e80e6ccebe2fe2da8823d7b3c7034df2809a05a65e2b0779c1ba29e00"
+    },
+    {
+      "path": "docs/contracts/schemas/device-status.schema.json",
+      "sha256": "f27111d5b5f21e48a3a0c0440f585f6a7f4880c36298aa19b22d1079011f7e48"
+    },
+    {
+      "path": "docs/contracts/schemas/error-response.schema.json",
+      "sha256": "44164207e1e82a738bbdcea408554592a7a2dc83b851a9b084c45956adae5fc1"
+    },
+    {
+      "path": "docs/contracts/schemas/event-envelope.schema.json",
+      "sha256": "a66734ea4169005dc41fd434b8c910ed3b18b361baa93daf0241e2d8c3ffa661"
+    },
+    {
+      "path": "docs/contracts/schemas/photo.schema.json",
+      "sha256": "956e99cef368ebef773f8b01e34ce6eecc93487571c808d88ebca0737f1b35a7"
+    },
+    {
+      "path": "docs/contracts/schemas/project.schema.json",
+      "sha256": "d76615ca68c8362f9fcd294508825e2106a8083a7e21f0c12df2ad6acddae671"
+    },
+    {
+      "path": "docs/contracts/schemas/user-decision-patch.schema.json",
+      "sha256": "0589b45d983b0c890073241947654d47d9acffe1eecf17b5182650c73d106961"
+    },
+    {
+      "path": "docs/decisions/ADR-001-birdbox-v1.md",
+      "sha256": "c64aece279a6b4a7fd0f740fc8af3f9cb0dd5c5a8ae2ebd3b0eda90f319f7d79"
+    },
+    {
+      "path": "docs/盒子端接口说明7.24.md",
+      "sha256": "afda6c1db055a8035171e239f600a2142500f44126051a95897769a1bc67a9a4"
+    },
+    {
+      "path": "test/contracts/fixtures/bird-job-status.response.json",
+      "sha256": "67b7fa4d088ebcfcdd6efc1ffd6c9670db7f3c256cb9e4eb718afb2e5dcbb949"
+    },
+    {
+      "path": "test/contracts/fixtures/ble-command-envelope.rc4.json",
+      "sha256": "ec90c403802d587a29a7ec02f3ef2eb3720b2b7af163200860958a1b3b938372"
+    },
+    {
+      "path": "test/contracts/fixtures/ble-device-info.preflight-v1.json",
+      "sha256": "1746f4742aa36f2f06e890a1e3538c93d5cfa0c75a5230bd3b2d82de086715e1"
+    },
+    {
+      "path": "test/contracts/fixtures/ble-device-info.rc4.json",
+      "sha256": "d40a70a5745e5c62786601b492f9add49d4c30cf1583b3463b2bab59d76f73cb"
+    },
+    {
+      "path": "test/contracts/fixtures/ble-network-status.rc4.json",
+      "sha256": "bfd825f5f67d57464646857ec185a87e4ea2faa09647a81a8594a41f34b495e4"
+    },
+    {
+      "path": "test/contracts/fixtures/device-status.response.json",
+      "sha256": "e4f874aea67a3e6941a9317b07ddacb5e7c90020697a6cd3f71d2d9b96f0c49c"
+    },
+    {
+      "path": "test/contracts/fixtures/error.response.json",
+      "sha256": "97ee72979b8d566ede28960c97fe01bd02f0bd725e0d4653d7d28bdfd321121c"
+    },
+    {
+      "path": "test/contracts/fixtures/event-envelope.response.json",
+      "sha256": "6ec08c5ac72bfc008f332b7884a4505d56954723bfd93ad0dc3c229b0e5ea1c2"
+    },
+    {
+      "path": "test/contracts/fixtures/health.rc4.json",
+      "sha256": "cba901c4d1c45c293e5f2c1f799807e3ddd91fdd4f3c3168b80d25e789fe5d0d"
+    },
+    {
+      "path": "test/contracts/fixtures/invalid-ble-device-info.preflight-v1.json",
+      "sha256": "347c14860f87053b1857748e998d9ac5c45f2300535b3c93cda1d14db22d0914"
+    },
+    {
+      "path": "test/contracts/fixtures/invalid-empty-decision-patch.request.json",
+      "sha256": "36ac7873730b5dd6a5d93401521e64358476bf088eaba8e0f01e481631bd6548"
+    },
+    {
+      "path": "test/contracts/fixtures/invalid-job-progress.response.json",
+      "sha256": "662eaf0028796bd79217b3ab58dbdb5cfd7df244825ece83da515736c8ef2a91"
+    },
+    {
+      "path": "test/contracts/fixtures/invalid-partial-event.response.json",
+      "sha256": "2bb0a20702bdbe952b916f5d5aa1f7e8bed806004dd52fd03ff6ba76ef94e42f"
+    },
+    {
+      "path": "test/contracts/fixtures/pairing-token.rc4.json",
+      "sha256": "52258fe6c23b0f320d40f385c0f983d20fcb23ab90e6d413b3b8adbc4a6ffc9d"
+    },
+    {
+      "path": "test/contracts/fixtures/photo.response.json",
+      "sha256": "6812f7d9509916cff9799ecc9d8f121fc89d20007c49c531a9c322547b956b80"
+    },
+    {
+      "path": "test/contracts/fixtures/project.response.json",
+      "sha256": "c745b6b86dd37e41e0217a9818d80925856e665845eae849d410a7243b20003c"
+    },
+    {
+      "path": "test/contracts/fixtures/user-decision-patch.request.json",
+      "sha256": "ebc501500d98fc4839b019c059c4b7c52d6cfbb3e29f6da9bae4c69c7eecb6b4"
+    }
+  ],
+  "source_evidence": [
+    {
+      "path": "test/contracts/fixtures/photo.response.json",
+      "sha256": "6812f7d9509916cff9799ecc9d8f121fc89d20007c49c531a9c322547b956b80"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/widgets/rating_reason_panel.dart",
+      "sha256": "7d826209d759941f793c82d5279561be08063f871c58bc8aad7a122d8ec9791f"
+    },
+    {
+      "path": "lib/bird_companion/simulation/mock_box_server.dart",
+      "sha256": "db2cbb63dec70d9834ea2453e141a3542b1ef11eed805366f838dab92fca5a46"
+    },
+    {
+      "path": "lib/bird_companion/core/sync/pending_operation.dart",
+      "sha256": "dbbad94800547d1ae3d66428090b7668f18f72d20d38c87fc7e172d94e02d728"
+    },
+    {
+      "path": "lib/bird_companion/core/storage/pending_operation_store.dart",
+      "sha256": "832cb1be5ee4d1864cad754444231e04b7591f381c478860c5815f63a63f3018"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/domain/photo_local_filter_engine.dart",
+      "sha256": "9527131c556845a2fe33713187eac9787f37d2ca9ed4fcda50d5b41533b8ad12"
+    },
+    {
+      "path": "docs/contracts/feedback-20261203-baseline.json",
+      "sha256": "35a926d9133afee181ad06981b3bd053053223fa57bc0a9e5739cafb479fb1b6"
+    }
+  ],
+  "mb0_artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-design-manifest.json",
+      "sha256": "81abf23f3b6e5d74013dbf6b53c3988c21e5ee3c4fb1884bdfa384794d9e485f"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-state-matrix.json",
+      "sha256": "4233f72d2338f632e4d5e548be4f0db988d0d3ab796c59b2c91117c1be60816a"
+    }
+  ],
+  "gates": {
+    "can_prepare_mb1_draft": true,
+    "joint_contract_frozen": false,
+    "real_backend_integration_verified": false,
+    "release_ready": false
+  },
+  "pending_items": [
+    {
+      "id": "BE01",
+      "role": "盒子 API owner",
+      "due": "MB1 冻结前",
+      "need": "当前后端仓库/本地路径、分支、完整提交 SHA 和源码核对记录；历史 12.3 SHA 不自动沿用。"
+    },
+    {
+      "id": "BE02",
+      "role": "算法负责人、盒子 API owner",
+      "due": "MB1 冻结前",
+      "need": "真实原图及离线模型原始多目标输出、坐标系/EXIF、ID/revision、主鸟规则、过滤原因、阈值/版本。可先离线导出，不要求先部署。"
+    },
+    {
+      "id": "BE03",
+      "role": "算法负责人、协议 owner",
+      "due": "MB1 冻结前",
+      "need": "AI/人工评分真实来源和满分、旧数据解释、允许的展示换算；不能以 demo 数字推断。"
+    },
+    {
+      "id": "BE04",
+      "role": "盒子 API owner、协议 owner",
+      "due": "MB1 冻结前",
+      "need": "持久化/事务/历史/幂等设计、旧照片鸟种与主鸟人工层双向兼容、重跑人工结果策略、DB版本及迁移回滚方案。"
+    },
+    {
+      "id": "BE05",
+      "role": "协议 owner、Flutter owner、盒子 API owner、QA owner",
+      "due": "MB1 联合评审时",
+      "need": "四类实际联系人、联合评审结论及 R0/N1–N4/错误/版本/坐标/上限参数；本轮仅按角色分工。"
+    },
+    {
+      "id": "BE06",
+      "role": "盒子 API owner、运维",
+      "due": "MB2 真实联调前",
+      "need": "部署启动/停止/回滚命令、依赖、实际联调地址、鉴权申请流程、设备与部署版本。未部署时可以先提供计划。"
+    },
+    {
+      "id": "BE07",
+      "role": "QA/发布 owner",
+      "due": "MB2–MB9 按批次",
+      "need": "真实 0/1/N、过小、模糊、同种多目标、主鸟非1号、EXIF旋转、重跑/冲突/断网的脱敏证据；发布前完成实机迁移回滚。"
+    }
+  ]
+}

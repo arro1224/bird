@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,29 @@ import 'package:aves/bird_companion/core/network/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('切换盒子后旧响应中的照片地址仍属于原请求盒子', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final received = Completer<HttpRequest>();
+    server.listen(received.complete);
+    final original = Uri.parse('http://127.0.0.1:${server.port}');
+    final client = ApiClient()..configure(original);
+    addTearDown(() async {
+      await client.dispose();
+      await server.close(force: true);
+    });
+    final pending = client.get('/api/v1/photos/first');
+    final request = await received.future;
+    client.configure(Uri.parse('http://192.168.4.2:8080'));
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(
+      jsonEncode({
+        'data': {'thumb_ref': '/media/first.jpg'},
+      }),
+    );
+    await request.response.close();
+    expect((await pending)['thumb_ref'], '$original/media/first.jpg');
+  });
+
   test('API 响应中的相对照片地址统一解析到当前盒子', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(server.close);

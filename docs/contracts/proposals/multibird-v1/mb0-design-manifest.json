@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "captured_on": "2026-12-08",
+  "source_root": "C:\\Users\\32714\\Desktop\\前端任务清单\\12.2单张照片多鸟识别设计稿\\方案A_完整展开版_12.4",
+  "purpose": "设计证据指纹；图片和数字为设计示例，不是接口或真实模型证据。",
+  "files": [
+    {
+      "path": "00_设计稿预览.html",
+      "bytes": 1414,
+      "sha256": "daeae99a9c29fdacb63d6a5b9c3d32195dcf6e192dcc8eee0566dc5a82eeee3d"
+    },
+    {
+      "path": "01_方案A_全部页面速览.html",
+      "bytes": 5384,
+      "sha256": "8a7c301270bc745c077c688125b3c0fe87cdfa71e3acf14a0c6359096c1065d5"
+    },
+    {
+      "path": "01_方案A_全部页面速览.png",
+      "bytes": 1371245,
+      "sha256": "133e24143ce2a68c42c30c69e37bccc031eee269e7424cd93adfc122feb66690"
+    },
+    {
+      "path": "02_A1_多鸟识别总览_完整长图.png",
+      "bytes": 747245,
+      "sha256": "76d9c7bdee6567c9d4986f8c825cf3a9dc65f9c58c002ef202e58c56d931626d"
+    },
+    {
+      "path": "assets/egret.png",
+      "bytes": 1912748,
+      "sha256": "421af71e27d4617feae6d15bd5b86c14bb7ce8dfb1b2e5f48644187c7d645416"
+    },
+    {
+      "path": "assets/empty-wetland.png",
+      "bytes": 2139731,
+      "sha256": "7f4c1e7119e52a17fb1878da05f95a1eac24dd33b46886f3f898c4f918a99310"
+    },
+    {
+      "path": "assets/kingfisher.png",
+      "bytes": 1987875,
+      "sha256": "61e34ad612a06c1eb640d8f771e6be5211917a7c04034cdc46d6dbbde40f5145"
+    },
+    {
+      "path": "assets/multibird-scene.png",
+      "bytes": 2156764,
+      "sha256": "f508ed8ad05a8389309223b11c82a0f942c612ef9b6e9a49a17d22406ff7c6ad"
+    },
+    {
+      "path": "assets/sandpiper.png",
+      "bytes": 1796852,
+      "sha256": "98f8fb22c2c927ab7fb89259cd4afa18ee2b2207543970fa75238371b304444e"
+    },
+    {
+      "path": "assets/warbler.png",
+      "bytes": 1857846,
+      "sha256": "17c0fb0b9681d74e3fe52e6881451988697a940fd927f4091e1ebc6fb0d134f6"
+    },
+    {
+      "path": "design.css",
+      "bytes": 21498,
+      "sha256": "738044d6412a40e5e445ca1c45c93a937f21b43f4d33c540e0aa16952475e784"
+    },
+    {
+      "path": "design.js",
+      "bytes": 29517,
+      "sha256": "324071def5e59be20199f29a847f6045534b1663c239afa3eeb39f4569be6f29"
+    },
+    {
+      "path": "scheme-a.css",
+      "bytes": 3119,
+      "sha256": "0a47f765fd0ce4a7cb6c89f14d2ee7930ebef202d79f9ac154400c7f6cc521de"
+    },
+    {
+      "path": "scheme-a.js",
+      "bytes": 6128,
+      "sha256": "206f5d594b793d45e1f3d316e015cea01db79ddf79528f9c029cb5e3ca44eb37"
+    },
+    {
+      "path": "交付清单.json",
+      "bytes": 6720,
+      "sha256": "4b1013fe93a59d13783e60809d4fc85c4fb9977f198eea7c225c3810e8da4085"
+    },
+    {
+      "path": "单页完整长图/01_相册_多鸟入口.png",
+      "bytes": 1182159,
+      "sha256": "50329b1ffba94186ea66a8c4020cd5d8d5826f72b66fcb9ce44774521b0eeb04"
+    },
+    {
+      "path": "单页完整长图/02_A1_多鸟识别总览.png",
+      "bytes": 747245,
+      "sha256": "76d9c7bdee6567c9d4986f8c825cf3a9dc65f9c58c002ef202e58c56d931626d"
+    },
+    {
+      "path": "单页完整长图/03_A2_选中并切换2号鸟.png",
+      "bytes": 754857,
+      "sha256": "54de304b36e6ad565154469a6ecafe293f689d898397de2501825437cabae6d2"
+    },
+    {
+      "path": "单页完整长图/04_A3_当前鸟识别详情.png",
+      "bytes": 307359,
+      "sha256": "8fe01cfee06a520fccbf8d6a89dbc98972bbc668fe8887cd232bb0d08d0e0294"
+    },
+    {
+      "path": "单页完整长图/05_A4_低置信度待确认.png",
+      "bytes": 760530,
+      "sha256": "53299b84f0815635ac38d374296e47e9af8c6a71e31c40ae488c59cc25e27226"
+    },
+    {
+      "path": "单页完整长图/06_A5_目标过小过滤.png",
+      "bytes": 743916,
+      "sha256": "5939d87088ffceb933c268aa11cc3272cde722990f24893d8612738dfe06c330"
+    },
+    {
+      "path": "单页完整长图/07_A6_模糊过滤状态.png",
+      "bytes": 750152,
+      "sha256": "d39aaf55635ae8138c546fb5fac95786f00aeb6184cc28a03b891d6f6dcecdcc"
+    },
+    {
+      "path": "单页完整长图/10_C1_逐鸟修改识别结果_待确认.png",
+      "bytes": 194088,
+      "sha256": "41eac1e7a464cc9603d13a6762c9275af0edd1803af0b747be8a60079bf77a2f"
+    },
+    {
+      "path": "单页完整长图/11_C2_未检测到鸟.png",
+      "bytes": 451613,
+      "sha256": "df614b719629dbeb302fe5d55c69406f1e335a3d0d882147b33fa7101a898df7"
+    },
+    {
+      "path": "单页完整长图/12_C3_单鸟照片兼容.png",
+      "bytes": 540649,
+      "sha256": "309776308beccec47951a893e0ef1e43590af4be5b6d854b6c6405ac0c28df6c"
+    },
+    {
+      "path": "导出与核对记录.json",
+      "bytes": 3081,
+      "sha256": "ad8cbd3353b12faa0e394253d387aeaa300665f67f80fc2dbf498c519c8d1222"
+    },
+    {
+      "path": "阅读说明.txt",
+      "bytes": 1447,
+      "sha256": "05f8502e6e94e35d5062c9139e0827bd5c4746f3e53e61cdd67b0f9107915b5d"
+    },
+    {
+      "path": "首屏预览/01_相册_多鸟入口.png",
+      "bytes": 1106846,
+      "sha256": "3db340530494b0331a4a55d4e6f69cb2a75d85467eff0858eb783c261d3bc943"
+    },
+    {
+      "path": "首屏预览/02_A1_多鸟识别总览.png",
+      "bytes": 574066,
+      "sha256": "58c808bd815c059d4b6d0dc3fd5f31ecbf6b56764f8bfe34d13ed5d56b103481"
+    },
+    {
+      "path": "首屏预览/03_A2_选中并切换2号鸟.png",
+      "bytes": 578354,
+      "sha256": "cde95c305a596d76387283059ae468e982ea04cdf21debce4ea434be165bd109"
+    },
+    {
+      "path": "首屏预览/04_A3_当前鸟识别详情.png",
+      "bytes": 174807,
+      "sha256": "1b4bff6f7a523c0a7164234cc1e7df1c715dfc7fd70e8a057b363d2cbb4a695e"
+    },
+    {
+      "path": "首屏预览/05_A4_低置信度待确认.png",
+      "bytes": 583051,
+      "sha256": "7bc703257ef72925026c3d4ec75c796dcc0bbd7eb65686dda8e6c5030d8363de"
+    },
+    {
+      "path": "首屏预览/06_A5_目标过小过滤.png",
+      "bytes": 581051,
+      "sha256": "834bfde4cdacaad3a65cc5b3ba24500c3f0ca7fbc6ac37b8687ef8ae6f576643"
+    },
+    {
+      "path": "首屏预览/07_A6_模糊过滤状态.png",
+      "bytes": 586287,
+      "sha256": "f34cbfea8f0b14ae78014edbcc879bdbc5e7a97846db0cdf73ae88fb4169dc4f"
+    },
+    {
+      "path": "首屏预览/10_C1_逐鸟修改识别结果_待确认.png",
+      "bytes": 179954,
+      "sha256": "79fb76d407e8287c1d2d863f84ffce63948b8e14133ea43b5b733d2e44a403df"
+    },
+    {
+      "path": "首屏预览/11_C2_未检测到鸟.png",
+      "bytes": 440613,
+      "sha256": "71cf771c5479406bba9e9bb23688931de1bc8c377aca4f081dbc7da00eb8d45d"
+    },
+    {
+      "path": "首屏预览/12_C3_单鸟照片兼容.png",
+      "bytes": 372363,
+      "sha256": "e5f7509ac3857b1e4d252d9cfbcb91fc5f715e07cfca90b4ba6bb16ae257a302"
+    }
+  ]
+}

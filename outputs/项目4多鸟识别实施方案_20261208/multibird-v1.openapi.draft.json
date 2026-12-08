@@ -1,0 +1,1311 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DRAFT 项目4单张照片多鸟识别扩展",
+    "version": "0.1.0-draft",
+    "description": "This is a planning proposal produced 2026-12-08, not an accepted or deployed contract. Do not replace birdbox-v1@1.0.0. Requires MB0/MB1 decisions before implementation.",
+    "x-status": "DRAFT_NOT_IMPLEMENTED"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/files/{fileId}/bird-recognition": {
+      "get": {
+        "operationId": "getMultiBirdSnapshot",
+        "summary": "PROPOSED N1 atomic snapshot",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, authoritative data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Snapshot"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File/subject not found or no capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: VERSION_CONFLICT, REVISION_CHANGED, PROJECT_SNAPSHOT_CHANGED, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Subject revision no longer available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid subject decision, malformed IDs/data or unsupported target state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{fileId}/bird-recognition/subjects/{subjectId}/decision": {
+      "post": {
+        "operationId": "saveSubjectDecision",
+        "summary": "PROPOSED N2 subject-only human species decision",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "X-Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubjectDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success, authoritative data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DecisionReceipt"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File/subject not found or no capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: VERSION_CONFLICT, REVISION_CHANGED, PROJECT_SNAPSHOT_CHANGED, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Subject revision no longer available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid subject decision, malformed IDs/data or unsupported target state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/bird-recognition-summaries/query": {
+      "post": {
+        "operationId": "queryMultiBirdSummaries",
+        "summary": "PROPOSED N3 read-only batch summary query",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success, authoritative data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SummaryPage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File/subject not found or no capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: VERSION_CONFLICT, REVISION_CHANGED, PROJECT_SNAPSHOT_CHANGED, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Subject revision no longer available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid subject decision, malformed IDs/data or unsupported target state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{fileId}/bird-recognition/history": {
+      "get": {
+        "operationId": "getSubjectHistory",
+        "summary": "PROPOSED N4 subject-only history, existing photo history remains separate",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "after_event_seq",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success, authoritative data envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/HistoryPage"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "File/subject not found or no capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: VERSION_CONFLICT, REVISION_CHANGED, PROJECT_SNAPSHOT_CHANGED, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Subject revision no longer available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid subject decision, malformed IDs/data or unsupported target state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "BBox": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "Upright original image normalized coordinates. Semantic checks must enforce x+width<=1 and y+height<=1."
+      },
+      "SpeciesCandidate": {
+        "type": "object",
+        "properties": {
+          "species_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "latin_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "species_id",
+          "name",
+          "latin_name",
+          "confidence"
+        ],
+        "additionalProperties": false
+      },
+      "Classification": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "classified",
+              "skipped",
+              "failed"
+            ]
+          },
+          "skip_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "too_small",
+              "blurred",
+              null
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "high",
+              "medium",
+              "unknown",
+              null
+            ]
+          },
+          "species_topn": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeciesCandidate"
+            }
+          },
+          "model_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "skip_reason",
+          "verdict",
+          "species_topn",
+          "model_version"
+        ],
+        "additionalProperties": false,
+        "description": "classified requires nonempty species_topn and verdict; skipped requires reason and no candidates/verdict; pending/processing/failed have no fabricated probabilities. Unknown is an AI verdict, not a zero probability.",
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "classified"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "species_topn": {
+                  "minItems": 1
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "high",
+                    "medium",
+                    "unknown"
+                  ]
+                },
+                "skip_reason": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "skipped"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "species_topn": {
+                  "maxItems": 0
+                },
+                "verdict": {
+                  "type": "null"
+                },
+                "skip_reason": {
+                  "type": "string",
+                  "enum": [
+                    "too_small",
+                    "blurred"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "pending",
+                    "processing",
+                    "failed"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "species_topn": {
+                  "maxItems": 0
+                },
+                "verdict": {
+                  "type": "null"
+                },
+                "skip_reason": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "HumanDecision": {
+        "type": "object",
+        "properties": {
+          "user_species_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_species": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "user_species_id",
+          "user_species",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "Subject": {
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_ordinal": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "subject_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bbox": {
+            "$ref": "#/components/schemas/BBox"
+          },
+          "detection_confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "classification": {
+            "$ref": "#/components/schemas/Classification"
+          },
+          "human_decision": {
+            "$ref": "#/components/schemas/HumanDecision"
+          }
+        },
+        "required": [
+          "subject_id",
+          "display_ordinal",
+          "subject_version",
+          "bbox",
+          "detection_confidence",
+          "classification",
+          "human_decision"
+        ],
+        "additionalProperties": false
+      },
+      "PhotoScore": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number",
+            "minimum": 0
+          },
+          "scale_max": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "derived_from_subject_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "value",
+          "scale_max",
+          "source",
+          "derived_from_subject_id",
+          "policy_version"
+        ],
+        "additionalProperties": false,
+        "description": "Draft field. Value<=scale_max. MB0 must agree actual scale/source and historical 0..10 versus /5 semantics. Do not infer image quality from classification confidence."
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "contract_version": {
+            "const": "multibird-v1"
+          },
+          "device_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recognition_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "photo_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "project_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "detection_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ]
+          },
+          "source_image": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "orientation_applied": {
+                "const": true
+              },
+              "coordinate_space": {
+                "const": "upright_original_normalized"
+              }
+            },
+            "required": [
+              "width",
+              "height",
+              "orientation_applied",
+              "coordinate_space"
+            ],
+            "additionalProperties": false
+          },
+          "primary_subject_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "candidate_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          },
+          "photo_score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "contract_version",
+          "device_id",
+          "project_id",
+          "file_id",
+          "recognition_revision",
+          "snapshot_version",
+          "photo_version",
+          "project_version",
+          "detection_status",
+          "source_image",
+          "primary_subject_id",
+          "candidate_count",
+          "subjects",
+          "photo_score"
+        ],
+        "additionalProperties": false,
+        "description": "All fields form one atomic snapshot. candidate_count==len(subjects); unique IDs and ordinals; primary null or a member; completed+0 means no detected targets. Unknown legacy support is not this empty state."
+      },
+      "SubjectDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "expected_recognition_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_subject_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected_photo_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "user_species_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_species": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "expected_recognition_revision",
+          "expected_subject_version",
+          "expected_photo_version"
+        ],
+        "additionalProperties": false,
+        "description": "At least one human field present; both null clears the human override. Omitted fields retain prior values. Free-text edits must also send user_species_id=null so that an old dictionary ID cannot survive a changed text name; dictionary selections send both canonical fields. No photo tags, rating, keep_state or raw AI fields accepted. Idempotency lookup precedes current-revision validation for retries of an already applied intent.",
+        "anyOf": [
+          {
+            "required": [
+              "user_species_id"
+            ]
+          },
+          {
+            "required": [
+              "user_species"
+            ]
+          }
+        ]
+      },
+      "DecisionReceipt": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "const": true
+          },
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
+          }
+        },
+        "required": [
+          "applied",
+          "operation_id",
+          "snapshot"
+        ],
+        "additionalProperties": false
+      },
+      "SummaryQuery": {
+        "type": "object",
+        "properties": {
+          "file_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 60,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "expected_project_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "file_ids",
+          "expected_project_version"
+        ],
+        "additionalProperties": false
+      },
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "file_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "photo_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "recognition_revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "snapshot_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending",
+              "processing",
+              "failed",
+              "legacy",
+              "not_found"
+            ]
+          },
+          "candidate_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "primary_subject_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primary_display_species": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "file_id",
+          "photo_version",
+          "recognition_revision",
+          "snapshot_version",
+          "availability",
+          "candidate_count",
+          "primary_subject_id",
+          "primary_display_species"
+        ],
+        "additionalProperties": false,
+        "description": "For ready use exact candidate count, including filtered targets; legacy/not_found has unknown count, never zero. Returned photo_version must match the photo page before attaching decorations."
+      },
+      "SummaryPage": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            }
+          }
+        },
+        "required": [
+          "project_id",
+          "project_version",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Use project snapshot consistency. Mismatch to expected_project_version returns 409 PROJECT_SNAPSHOT_CHANGED; no hidden pagination beyond the requested <=60 unique IDs. Each requested ID has exactly one result."
+      },
+      "HistoryEvent": {
+        "type": "object",
+        "properties": {
+          "event_seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "event_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "file_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "const": "subject"
+          },
+          "subject_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "display_ordinal_at_change": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "recognition_revision": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subject_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "before": {
+            "$ref": "#/components/schemas/HumanDecision"
+          },
+          "after": {
+            "$ref": "#/components/schemas/HumanDecision"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "event_seq",
+          "event_id",
+          "file_id",
+          "scope",
+          "subject_id",
+          "display_ordinal_at_change",
+          "recognition_revision",
+          "subject_version",
+          "operation_id",
+          "before",
+          "after",
+          "occurred_at"
+        ],
+        "additionalProperties": false
+      },
+      "HistoryPage": {
+        "type": "object",
+        "properties": {
+          "file_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            }
+          },
+          "next_event_seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "file_id",
+          "items",
+          "next_event_seq",
+          "has_more"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "error_message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "error_code",
+          "error_message"
+        ],
+        "additionalProperties": false
+      },
+      "CapabilitiesExtension": {
+        "type": "object",
+        "properties": {
+          "contract_version": {
+            "const": "multibird-v1"
+          },
+          "snapshot": {
+            "type": "boolean"
+          },
+          "subject_decision": {
+            "type": "boolean"
+          },
+          "summaries": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "boolean"
+          },
+          "maximum_subjects_per_photo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "classification_policy_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "legacy_photo_species_mode": {
+            "type": "string",
+            "enum": [
+              "primary_projection",
+              "read_only"
+            ]
+          }
+        },
+        "required": [
+          "contract_version",
+          "snapshot",
+          "subject_decision",
+          "summaries",
+          "history",
+          "maximum_subjects_per_photo",
+          "classification_policy_version",
+          "legacy_photo_species_mode"
+        ],
+        "additionalProperties": false,
+        "description": "PROPOSED multibird object under existing recognition-capabilities data. Missing/404 is unsupported; authentication/transport/server errors are not unsupported. Each flag gates only its own feature."
+      }
+    }
+  },
+  "x-existing-capability-extension": {
+    "method": "GET",
+    "path": "/api/v1/recognition-capabilities",
+    "proposed_property": "data.multibird",
+    "schema": {
+      "$ref": "#/components/schemas/CapabilitiesExtension"
+    }
+  },
+  "x-required-common-header": {
+    "X-Api-Version": "v1"
+  },
+  "x-transaction-policy": [
+    "Return a previously saved idempotency receipt before checking current revision/version. Same key with a different body is conflict. Authenticate and authorize before returning any receipt.",
+    "Atomically save subject human decision, history, subject_version++, snapshot_version++, photo.version++, project.version++ and any agreed primary projection.",
+    "AI originals are immutable; nonprimary edits do not overwrite photo primary species, score, tags, keep state or copy selection.",
+    "Reanalysis creates a new recognition_revision; never remap human edits by display ordinal.",
+    "N3 is a read-only POST; never journal/replay it as a mutation.",
+    "Legacy primary projection and rating scale require MB0 approval; no inference from design examples."
+  ]
+}

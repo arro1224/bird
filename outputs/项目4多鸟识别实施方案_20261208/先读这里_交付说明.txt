@@ -1,0 +1,32 @@
+项目4多鸟识别实施材料，2026-12-08
+
+阅读顺序
+1. 项目4全项目检查与多鸟识别方案A实施方案及批次.docx
+   23页：当前架构/接口检查、10个设计状态映射、差距、接口方案、文件落点、MB0至MB9、验收和源码依据。
+2. 项目4接口与文件关系索引.html
+   可离线打开，按模块/文件/接口关键词检索。包括971个文本文件的依赖与反向引用、69个路径定义、28个冻结HTTP操作及原生通道定位。
+   文件链接指向本机 D:/Androidstudio2/project/4；换机器后可阅读清单，但需自行对应新的源码根目录。
+3. multibird-v1.openapi.draft.json 与 multibird-v1.fixtures.draft.json
+   4个新增接口、16个Schema、6个状态快照与人工修改/恢复AI/错误/负样例。仅为DRAFT接口提案，尚未获后端确认或部署。
+4. 项目4接口与文件关系索引.json
+   机器可读源文件指纹、路径及引用数据。HTML为这份索引的可检索视图。
+5. 检查与交付验证.json、交付文件清单.json
+   记录本次范围、检查结果、未通过的真实联调条件及交付文件哈希。
+
+实施建议
+先执行MB0确认对象与照片边界、C1保存范围、主鸟投影和评分尺度，并补齐后端基线；MB1冻结契约后开展数据与只读UI，再逐步开放逐鸟保存、离线、相册联动、重识别及复制验收。
+现有SubjectBox/照片级Top-K不足以直接实施逐鸟保存。不能把候选名称拆成多只鸟，也不能把UI序号当对象ID。
+
+本次实际运行的基线检查（在项目根目录）
+flutter analyze --no-pub
+dart run tool/contracts/verify_contracts.dart
+dart run tool/contracts/verify_contracts.dart --strict-baseline
+flutter test --no-pub --reporter expanded test/contracts test/bird_companion/features/review test/bird_companion/features/gallery test/bird_companion/core/offline_sync_test.dart test/bird_companion/core/pending_operation_device_test.dart
+
+检查结果
+静态分析、非严格契约和相关371项测试通过。严格基线返回13项问题：状态未ready，并缺后端仓库、分支、固件SHA、部署命令、数据库版本、迁移、回滚、联调地址和四类负责人联系信息。
+本次未连接真实盒子或真实Python后端，不声称全部接口已进行真实请求验证。模拟用例与真实后端验收分开。
+
+修改范围
+本次只新增本目录交付材料和build下内部生成/渲染脚本；未修改App业务源码、冻结协议或设计源文件，未恢复原stash。
+协议草案文件名/字段/接口路径均需MB0和MB1评审后才作为编码基线。

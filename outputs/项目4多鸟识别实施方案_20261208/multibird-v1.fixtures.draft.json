@@ -1,0 +1,1032 @@
+{
+  "status": "DRAFT_NOT_IMPLEMENTED",
+  "note": "All data is illustrative test data; photo_score intentionally null until rating semantics are agreed.",
+  "snapshots": {
+    "four_targets": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 1,
+      "photo_version": 12,
+      "project_version": 30,
+      "detection_status": "completed",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": "subject-stable-egret-a7",
+      "candidate_count": 4,
+      "subjects": [
+        {
+          "subject_id": "subject-stable-egret-a7",
+          "display_ordinal": 1,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.11,
+            "y": 0.15,
+            "width": 0.3,
+            "height": 0.56
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "high",
+            "species_topn": [
+              {
+                "species_id": "egret",
+                "name": "白鹭",
+                "latin_name": null,
+                "confidence": 0.932
+              },
+              {
+                "species_id": "intermediate-egret",
+                "name": "中白鹭",
+                "latin_name": null,
+                "confidence": 0.041
+              },
+              {
+                "species_id": "great-egret",
+                "name": "大白鹭",
+                "latin_name": null,
+                "confidence": 0.014
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-pond-heron-a7",
+          "display_ordinal": 2,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.55,
+            "y": 0.33,
+            "width": 0.24,
+            "height": 0.37
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "medium",
+            "species_topn": [
+              {
+                "species_id": "pond-heron",
+                "name": "池鹭",
+                "latin_name": null,
+                "confidence": 0.678
+              },
+              {
+                "species_id": "green-heron",
+                "name": "绿鹭",
+                "latin_name": null,
+                "confidence": 0.184
+              },
+              {
+                "species_id": "night-heron",
+                "name": "夜鹭",
+                "latin_name": null,
+                "confidence": 0.086
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-wagtail-a7",
+          "display_ordinal": 3,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.37,
+            "y": 0.69,
+            "width": 0.15,
+            "height": 0.15
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "unknown",
+            "species_topn": [
+              {
+                "species_id": "wagtail",
+                "name": "白鹡鸰",
+                "latin_name": null,
+                "confidence": 0.421
+              },
+              {
+                "species_id": "gray-wagtail",
+                "name": "灰鹡鸰",
+                "latin_name": null,
+                "confidence": 0.274
+              },
+              {
+                "species_id": "yellow-wagtail",
+                "name": "黄鹡鸰",
+                "latin_name": null,
+                "confidence": 0.16
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-small-c3",
+          "display_ordinal": 4,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.85,
+            "y": 0.25,
+            "width": 0.06,
+            "height": 0.07
+          },
+          "detection_confidence": 0.72,
+          "classification": {
+            "status": "skipped",
+            "skip_reason": "too_small",
+            "verdict": null,
+            "species_topn": [],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        }
+      ],
+      "photo_score": null
+    },
+    "blurred_target": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 1,
+      "photo_version": 12,
+      "project_version": 30,
+      "detection_status": "completed",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": "subject-stable-egret-a7",
+      "candidate_count": 4,
+      "subjects": [
+        {
+          "subject_id": "subject-stable-egret-a7",
+          "display_ordinal": 1,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.11,
+            "y": 0.15,
+            "width": 0.3,
+            "height": 0.56
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "high",
+            "species_topn": [
+              {
+                "species_id": "egret",
+                "name": "白鹭",
+                "latin_name": null,
+                "confidence": 0.932
+              },
+              {
+                "species_id": "intermediate-egret",
+                "name": "中白鹭",
+                "latin_name": null,
+                "confidence": 0.041
+              },
+              {
+                "species_id": "great-egret",
+                "name": "大白鹭",
+                "latin_name": null,
+                "confidence": 0.014
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-pond-heron-a7",
+          "display_ordinal": 2,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.55,
+            "y": 0.33,
+            "width": 0.24,
+            "height": 0.37
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "medium",
+            "species_topn": [
+              {
+                "species_id": "pond-heron",
+                "name": "池鹭",
+                "latin_name": null,
+                "confidence": 0.678
+              },
+              {
+                "species_id": "green-heron",
+                "name": "绿鹭",
+                "latin_name": null,
+                "confidence": 0.184
+              },
+              {
+                "species_id": "night-heron",
+                "name": "夜鹭",
+                "latin_name": null,
+                "confidence": 0.086
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-wagtail-a7",
+          "display_ordinal": 3,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.37,
+            "y": 0.69,
+            "width": 0.15,
+            "height": 0.15
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "skipped",
+            "skip_reason": "blurred",
+            "verdict": null,
+            "species_topn": [],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-small-c3",
+          "display_ordinal": 4,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.85,
+            "y": 0.25,
+            "width": 0.06,
+            "height": 0.07
+          },
+          "detection_confidence": 0.72,
+          "classification": {
+            "status": "skipped",
+            "skip_reason": "too_small",
+            "verdict": null,
+            "species_topn": [],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        }
+      ],
+      "photo_score": null
+    },
+    "completed_no_targets": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 1,
+      "photo_version": 12,
+      "project_version": 30,
+      "detection_status": "completed",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": null,
+      "candidate_count": 0,
+      "subjects": [],
+      "photo_score": null
+    },
+    "one_target": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 1,
+      "photo_version": 12,
+      "project_version": 30,
+      "detection_status": "completed",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": "subject-stable-egret-a7",
+      "candidate_count": 1,
+      "subjects": [
+        {
+          "subject_id": "subject-stable-egret-a7",
+          "display_ordinal": 1,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.11,
+            "y": 0.15,
+            "width": 0.3,
+            "height": 0.56
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "high",
+            "species_topn": [
+              {
+                "species_id": "egret",
+                "name": "白鹭",
+                "latin_name": null,
+                "confidence": 0.932
+              },
+              {
+                "species_id": "intermediate-egret",
+                "name": "中白鹭",
+                "latin_name": null,
+                "confidence": 0.041
+              },
+              {
+                "species_id": "great-egret",
+                "name": "大白鹭",
+                "latin_name": null,
+                "confidence": 0.014
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        }
+      ],
+      "photo_score": null
+    },
+    "processing_not_empty_state": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 1,
+      "photo_version": 12,
+      "project_version": 30,
+      "detection_status": "processing",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": null,
+      "candidate_count": 0,
+      "subjects": [],
+      "photo_score": null
+    },
+    "corrected_second_target": {
+      "contract_version": "multibird-v1",
+      "device_id": "test-box-a",
+      "project_id": "test-project",
+      "file_id": "test-file",
+      "recognition_revision": "recognition-run-opaque-a1",
+      "snapshot_version": 2,
+      "photo_version": 13,
+      "project_version": 31,
+      "detection_status": "completed",
+      "source_image": {
+        "width": 6000,
+        "height": 4000,
+        "orientation_applied": true,
+        "coordinate_space": "upright_original_normalized"
+      },
+      "primary_subject_id": "subject-stable-egret-a7",
+      "candidate_count": 4,
+      "subjects": [
+        {
+          "subject_id": "subject-stable-egret-a7",
+          "display_ordinal": 1,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.11,
+            "y": 0.15,
+            "width": 0.3,
+            "height": 0.56
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "high",
+            "species_topn": [
+              {
+                "species_id": "egret",
+                "name": "白鹭",
+                "latin_name": null,
+                "confidence": 0.932
+              },
+              {
+                "species_id": "intermediate-egret",
+                "name": "中白鹭",
+                "latin_name": null,
+                "confidence": 0.041
+              },
+              {
+                "species_id": "great-egret",
+                "name": "大白鹭",
+                "latin_name": null,
+                "confidence": 0.014
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-pond-heron-a7",
+          "display_ordinal": 2,
+          "subject_version": 1,
+          "bbox": {
+            "x": 0.55,
+            "y": 0.33,
+            "width": 0.24,
+            "height": 0.37
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "medium",
+            "species_topn": [
+              {
+                "species_id": "pond-heron",
+                "name": "池鹭",
+                "latin_name": null,
+                "confidence": 0.678
+              },
+              {
+                "species_id": "green-heron",
+                "name": "绿鹭",
+                "latin_name": null,
+                "confidence": 0.184
+              },
+              {
+                "species_id": "night-heron",
+                "name": "夜鹭",
+                "latin_name": null,
+                "confidence": 0.086
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": "night-heron",
+            "user_species": "夜鹭",
+            "updated_at": "2026-12-08T09:00:00+08:00"
+          }
+        },
+        {
+          "subject_id": "subject-stable-wagtail-a7",
+          "display_ordinal": 3,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.37,
+            "y": 0.69,
+            "width": 0.15,
+            "height": 0.15
+          },
+          "detection_confidence": 0.95,
+          "classification": {
+            "status": "classified",
+            "skip_reason": null,
+            "verdict": "unknown",
+            "species_topn": [
+              {
+                "species_id": "wagtail",
+                "name": "白鹡鸰",
+                "latin_name": null,
+                "confidence": 0.421
+              },
+              {
+                "species_id": "gray-wagtail",
+                "name": "灰鹡鸰",
+                "latin_name": null,
+                "confidence": 0.274
+              },
+              {
+                "species_id": "yellow-wagtail",
+                "name": "黄鹡鸰",
+                "latin_name": null,
+                "confidence": 0.16
+              }
+            ],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        },
+        {
+          "subject_id": "subject-stable-small-c3",
+          "display_ordinal": 4,
+          "subject_version": 0,
+          "bbox": {
+            "x": 0.85,
+            "y": 0.25,
+            "width": 0.06,
+            "height": 0.07
+          },
+          "detection_confidence": 0.72,
+          "classification": {
+            "status": "skipped",
+            "skip_reason": "too_small",
+            "verdict": null,
+            "species_topn": [],
+            "model_version": "test-model-only"
+          },
+          "human_decision": {
+            "user_species_id": null,
+            "user_species": null,
+            "updated_at": null
+          }
+        }
+      ],
+      "photo_score": null
+    }
+  },
+  "subject_decision_request": {
+    "expected_recognition_revision": "recognition-run-opaque-a1",
+    "expected_subject_version": 0,
+    "expected_photo_version": 12,
+    "user_species_id": "night-heron",
+    "user_species": "夜鹭"
+  },
+  "decision_receipt": {
+    "data": {
+      "applied": true,
+      "operation_id": "example-operation-key",
+      "snapshot": {
+        "contract_version": "multibird-v1",
+        "device_id": "test-box-a",
+        "project_id": "test-project",
+        "file_id": "test-file",
+        "recognition_revision": "recognition-run-opaque-a1",
+        "snapshot_version": 2,
+        "photo_version": 13,
+        "project_version": 31,
+        "detection_status": "completed",
+        "source_image": {
+          "width": 6000,
+          "height": 4000,
+          "orientation_applied": true,
+          "coordinate_space": "upright_original_normalized"
+        },
+        "primary_subject_id": "subject-stable-egret-a7",
+        "candidate_count": 4,
+        "subjects": [
+          {
+            "subject_id": "subject-stable-egret-a7",
+            "display_ordinal": 1,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.11,
+              "y": 0.15,
+              "width": 0.3,
+              "height": 0.56
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "high",
+              "species_topn": [
+                {
+                  "species_id": "egret",
+                  "name": "白鹭",
+                  "latin_name": null,
+                  "confidence": 0.932
+                },
+                {
+                  "species_id": "intermediate-egret",
+                  "name": "中白鹭",
+                  "latin_name": null,
+                  "confidence": 0.041
+                },
+                {
+                  "species_id": "great-egret",
+                  "name": "大白鹭",
+                  "latin_name": null,
+                  "confidence": 0.014
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          },
+          {
+            "subject_id": "subject-stable-pond-heron-a7",
+            "display_ordinal": 2,
+            "subject_version": 1,
+            "bbox": {
+              "x": 0.55,
+              "y": 0.33,
+              "width": 0.24,
+              "height": 0.37
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "medium",
+              "species_topn": [
+                {
+                  "species_id": "pond-heron",
+                  "name": "池鹭",
+                  "latin_name": null,
+                  "confidence": 0.678
+                },
+                {
+                  "species_id": "green-heron",
+                  "name": "绿鹭",
+                  "latin_name": null,
+                  "confidence": 0.184
+                },
+                {
+                  "species_id": "night-heron",
+                  "name": "夜鹭",
+                  "latin_name": null,
+                  "confidence": 0.086
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": "night-heron",
+              "user_species": "夜鹭",
+              "updated_at": "2026-12-08T09:00:00+08:00"
+            }
+          },
+          {
+            "subject_id": "subject-stable-wagtail-a7",
+            "display_ordinal": 3,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.37,
+              "y": 0.69,
+              "width": 0.15,
+              "height": 0.15
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "unknown",
+              "species_topn": [
+                {
+                  "species_id": "wagtail",
+                  "name": "白鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.421
+                },
+                {
+                  "species_id": "gray-wagtail",
+                  "name": "灰鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.274
+                },
+                {
+                  "species_id": "yellow-wagtail",
+                  "name": "黄鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.16
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          },
+          {
+            "subject_id": "subject-stable-small-c3",
+            "display_ordinal": 4,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.85,
+              "y": 0.25,
+              "width": 0.06,
+              "height": 0.07
+            },
+            "detection_confidence": 0.72,
+            "classification": {
+              "status": "skipped",
+              "skip_reason": "too_small",
+              "verdict": null,
+              "species_topn": [],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          }
+        ],
+        "photo_score": null
+      }
+    }
+  },
+  "restore_ai_request": {
+    "expected_recognition_revision": "recognition-run-opaque-a1",
+    "expected_subject_version": 1,
+    "expected_photo_version": 13,
+    "user_species_id": null,
+    "user_species": null
+  },
+  "error_examples": [
+    {
+      "status": 409,
+      "body": {
+        "error_code": "REVISION_CHANGED",
+        "error_message": "这张照片已重新识别，请核对新目标后重新确认。"
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "error_code": "VERSION_CONFLICT",
+        "error_message": "当前鸟或照片已更新，请重新读取后确认。"
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "error_code": "IDEMPOTENCY_KEY_REUSED",
+        "error_message": "同一个请求标识不能用于不同的修改内容。"
+      }
+    }
+  ],
+  "negative_examples": [
+    {
+      "schema": "SubjectDecisionRequest",
+      "data": {
+        "expected_recognition_revision": "recognition-run-opaque-a1",
+        "expected_subject_version": 0,
+        "expected_photo_version": 12,
+        "user_species_id": "night-heron",
+        "user_species": "夜鹭",
+        "user_tags": [
+          "should-never-be-subject-scope"
+        ]
+      },
+      "expected": "reject photo-level user_tags"
+    },
+    {
+      "schema": "Snapshot",
+      "data": {
+        "contract_version": "multibird-v1",
+        "device_id": "test-box-a",
+        "project_id": "test-project",
+        "file_id": "test-file",
+        "recognition_revision": "recognition-run-opaque-a1",
+        "snapshot_version": 1,
+        "photo_version": 12,
+        "project_version": 30,
+        "detection_status": "completed",
+        "source_image": {
+          "width": 6000,
+          "height": 4000,
+          "orientation_applied": true,
+          "coordinate_space": "upright_original_normalized"
+        },
+        "primary_subject_id": "subject-stable-egret-a7",
+        "candidate_count": 4,
+        "subjects": [
+          {
+            "subject_id": "subject-stable-egret-a7",
+            "display_ordinal": 1,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.11,
+              "y": 0.15,
+              "width": 0,
+              "height": 0.56
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "high",
+              "species_topn": [
+                {
+                  "species_id": "egret",
+                  "name": "白鹭",
+                  "latin_name": null,
+                  "confidence": 0.932
+                },
+                {
+                  "species_id": "intermediate-egret",
+                  "name": "中白鹭",
+                  "latin_name": null,
+                  "confidence": 0.041
+                },
+                {
+                  "species_id": "great-egret",
+                  "name": "大白鹭",
+                  "latin_name": null,
+                  "confidence": 0.014
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          },
+          {
+            "subject_id": "subject-stable-pond-heron-a7",
+            "display_ordinal": 2,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.55,
+              "y": 0.33,
+              "width": 0.24,
+              "height": 0.37
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "medium",
+              "species_topn": [
+                {
+                  "species_id": "pond-heron",
+                  "name": "池鹭",
+                  "latin_name": null,
+                  "confidence": 0.678
+                },
+                {
+                  "species_id": "green-heron",
+                  "name": "绿鹭",
+                  "latin_name": null,
+                  "confidence": 0.184
+                },
+                {
+                  "species_id": "night-heron",
+                  "name": "夜鹭",
+                  "latin_name": null,
+                  "confidence": 0.086
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          },
+          {
+            "subject_id": "subject-stable-wagtail-a7",
+            "display_ordinal": 3,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.37,
+              "y": 0.69,
+              "width": 0.15,
+              "height": 0.15
+            },
+            "detection_confidence": 0.95,
+            "classification": {
+              "status": "classified",
+              "skip_reason": null,
+              "verdict": "unknown",
+              "species_topn": [
+                {
+                  "species_id": "wagtail",
+                  "name": "白鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.421
+                },
+                {
+                  "species_id": "gray-wagtail",
+                  "name": "灰鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.274
+                },
+                {
+                  "species_id": "yellow-wagtail",
+                  "name": "黄鹡鸰",
+                  "latin_name": null,
+                  "confidence": 0.16
+                }
+              ],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          },
+          {
+            "subject_id": "subject-stable-small-c3",
+            "display_ordinal": 4,
+            "subject_version": 0,
+            "bbox": {
+              "x": 0.85,
+              "y": 0.25,
+              "width": 0.06,
+              "height": 0.07
+            },
+            "detection_confidence": 0.72,
+            "classification": {
+              "status": "skipped",
+              "skip_reason": "too_small",
+              "verdict": null,
+              "species_topn": [],
+              "model_version": "test-model-only"
+            },
+            "human_decision": {
+              "user_species_id": null,
+              "user_species": null,
+              "updated_at": null
+            }
+          }
+        ],
+        "photo_score": null
+      },
+      "expected": "reject zero-width bbox"
+    }
+  ]
+}

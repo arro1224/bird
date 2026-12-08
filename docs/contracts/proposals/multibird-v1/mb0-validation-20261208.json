@@ -1,0 +1,77 @@
+{
+  "batch": "MB0",
+  "checked_at": "2026-12-08T09:13:55.124314+00:00",
+  "local_scope_complete": true,
+  "joint_backend_baseline_complete": false,
+  "real_backend_http_verified": false,
+  "deployment_verified": false,
+  "checks": {
+    "local_readiness_with_original_design": "passed",
+    "joint_input_gate": {
+      "result": "expected_pending",
+      "native_exit_code": 2,
+      "missing_checks": 40
+    },
+    "flutter_mb0_acceptance_tests": {
+      "passed": 11,
+      "failed": 0
+    },
+    "dart_analyze_new_tool_and_test": "no_issues",
+    "frozen_contract_verifier": "PASS birdbox-v1@1.0.0",
+    "relative_document_links": {
+      "passed": 16
+    }
+  },
+  "artifacts": [
+    {
+      "path": "docs/implementation/MB0-多鸟识别规则决议与基线-2026-12-08.md",
+      "sha256": "5365bb7203d4c5fe7bb79bb2a06edea8116a8f59e55c52dbe1b86306e7ea6836"
+    },
+    {
+      "path": "docs/implementation/MB0-后端交接清单-2026-12-08.md",
+      "sha256": "964c28dd2888c96f69feea15af47a764ed33af49c664057e1e105444c7f13fec"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "7a5c1ee498a12de3d9018385612db26368886e547151cafdc533acf1527fabe8"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-backend-handoff.template.json",
+      "sha256": "771186667ed8aedab1ae237fd7af53f1dfd57b663920c89ce85dd6cc786a4b01"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-baseline.json",
+      "sha256": "90274d6497a2a373d6aa6dfabe116a1a0268c359cd8ab1863cdcc6e203580009"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-design-manifest.json",
+      "sha256": "81abf23f3b6e5d74013dbf6b53c3988c21e5ee3c4fb1884bdfa384794d9e485f"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-readiness.latest.json",
+      "sha256": "d1cc80ed478c082993ee93bc87313bb65acf8e22e17a8d28732f81e3d78780ec"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-state-matrix.json",
+      "sha256": "4233f72d2338f632e4d5e548be4f0db988d0d3ab796c59b2c91117c1be60816a"
+    },
+    {
+      "path": "tool/acceptance/mb0_multibird_readiness.dart",
+      "sha256": "a33f0524ddf9088e0fee3caa56e61b52ec7008085aa0ca7a9fde82afc2b1cb53"
+    },
+    {
+      "path": "test/bird_companion/acceptance/mb0_multibird_readiness_test.dart",
+      "sha256": "a17194eb016e427e07739e5a9bbbf5ea0fbaacdabf445cba3e179c73383a0a65"
+    },
+    {
+      "path": "outputs/项目4多鸟识别实施方案_20261208/multibird-v1.openapi.draft.json",
+      "sha256": "fab6699cddcd4733f7d30fc542e94533ce87d86ec2f74a4fe5e719205c5c0230"
+    },
+    {
+      "path": "outputs/项目4多鸟识别实施方案_20261208/multibird-v1.fixtures.draft.json",
+      "sha256": "5d926c2986aa55c927bb990e4d855d9861baea98fa37d814f3d2576b56c2beae"
+    }
+  ],
+  "worktree": "Earlier user-authorized fixes remain; MB0 only adds documents, input checks and tests. Original stash retained.",
+  "next": "MB1 draft can proceed; BE01–BE05 are needed before joint contract sign-off. BE06 before MB2 live integration; BE07 by relevant later batches."
+}

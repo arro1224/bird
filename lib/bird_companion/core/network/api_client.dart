@@ -274,7 +274,8 @@ class ApiClient {
     try {
       final response = await request();
       final payload = preserveEnvelope ? response.data : unwrapResponse(response.data);
-      final resolved = resolveMediaReferences(payload, baseUri: _baseUri);
+      // The active box may have changed while this request was in flight.
+      final resolved = resolveMediaReferences(payload, baseUri: requestBase);
       if (resolved is Map) return Map<String, dynamic>.from(resolved);
       throw const ProtocolCompatibilityException(
         'response.data',

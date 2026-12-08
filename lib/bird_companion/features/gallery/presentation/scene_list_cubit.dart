@@ -15,12 +15,18 @@ class SceneListCubit extends Cubit<SceneListState> {
 
   final PhotoRepository _repository;
   final String batchId;
+  int _loadGeneration = 0;
 
   Future<void> load() async {
+    if (isClosed) return;
+    final generation = ++_loadGeneration;
     emit(SceneListState(items: state.items, loading: true));
     try {
-      emit(SceneListState(items: await _repository.scenes(batchId)));
+      final items = await _repository.scenes(batchId);
+      if (isClosed || generation != _loadGeneration) return;
+      emit(SceneListState(items: items));
     } catch (error) {
+      if (isClosed || generation != _loadGeneration) return;
       emit(SceneListState(items: state.items, error: error));
     }
   }

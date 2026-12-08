@@ -343,12 +343,17 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
 
   @override
   Future<List<SceneSummary>> scenes(String id) async {
-    final key = '$_scenePrefix${_cacheNamespace()}:$id';
+    final namespace = _cacheNamespace();
+    final generation = _api.sessionGeneration;
+    final key = '$_scenePrefix$namespace:$id';
     try {
       final items = await _api.scenes(id);
+      _ensureReadScope(namespace, generation);
       await _cache.write(key, {'items': items.map((item) => item.toJson()).toList(), 'cached_at': DateTime.now().toIso8601String()});
+      _ensureReadScope(namespace, generation);
       return items;
     } on ApiException {
+      _ensureReadScope(namespace, generation);
       final cached = _cache.read<Map>(key);
       if (cached == null) rethrow;
       return (cached['items'] as List? ?? const []).whereType<Map>().map((item) => SceneSummary.fromJson(Map<String, dynamic>.from(item))).toList();
@@ -358,16 +363,25 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
   @override
   Future<List<SpeciesCandidate>> searchSpecies(String query) async {
     final normalized = query.trim().toLowerCase();
-    final key = '$_speciesPrefix${_cacheNamespace()}:$normalized';
+    final namespace = _cacheNamespace();
+    final generation = _api.sessionGeneration;
+    final key = '$_speciesPrefix$namespace:$normalized';
     try {
       final items = await _api.searchSpecies(normalized);
+      _ensureReadScope(namespace, generation);
       await _cache.write(key, {'items': items.map((item) => item.toJson()).toList(), 'cached_at': DateTime.now().toIso8601String()});
+      _ensureReadScope(namespace, generation);
       return items;
     } on ApiException {
+      _ensureReadScope(namespace, generation);
       final cached = _cache.read<Map>(key);
       if (cached == null) rethrow;
       return (cached['items'] as List? ?? const []).whereType<Map>().map((item) => SpeciesCandidate.fromJson(Map<String, dynamic>.from(item))).toList();
     }
+  }
+
+  void _ensureReadScope(String namespace, int generation) {
+    if (_cacheNamespace() != namespace || _api.sessionGeneration != generation) throw const PhotoQueryCancelled();
   }
 
   void _ensureBatchScope(_PhotoScope scope, String deviceId) {

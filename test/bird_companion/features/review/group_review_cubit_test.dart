@@ -128,7 +128,7 @@ class _GroupRepository implements ReviewRepository {
   final List<String?> projectIds = [];
 
   @override
-  Future<ReviewDetail> detail(String fileId) => throw UnimplementedError();
+  Future<ReviewDetail> detail(String fileId) async => ReviewDetail(photo: PhotoDetail(summary: group.members.firstWhere((photo) => photo.id == fileId)));
 
   @override
   Future<List<BirdGroup>> groups(
