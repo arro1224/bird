@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MB6 相册摘要与入口预览</title>
+<style>body{margin:0;background:#f7f3ea;color:#14341e;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}header,main,footer{max-width:1200px;margin:auto;padding:24px}h1{font-size:28px;margin:0 0 8px}p{max-width:950px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:22px}figure{margin:0;background:#fffdfa;border:1px solid #d8ddcf;border-radius:16px;padding:16px}img{width:100%;height:auto;border:1px solid #ddd;border-radius:10px}h2{font-size:18px;margin:0 0 8px}figcaption{font-size:14px;color:#706d68}a{color:#245e2b}footer{border-top:1px solid #d8ddcf}</style>
+<header><h1>MB6 · 相册摘要与入口联动</h1><p>2026-12-10 · 实际 Flutter 相册页面渲染，使用合成识别结果及原设计示意图片。此预览用于核对 App 布局和交互，不代表真实盒子、HTTP 联调或 APK 安装验收。</p><p>多目标角标包含过滤目标；主鸟名称与当前照片版本匹配。一张照片仍是一张卡片和一个选择项。无支持能力时保留旧相册。</p></header>
+<main class="grid">
+<figure><h2>多目标与主鸟</h2><a href="相册_多目标入口.png"><img src="相册_多目标入口.png" alt="正常多目标相册与主鸟摘要"></a><figcaption>4 个目标共用一个照片入口，单鸟、零目标及检测中明确区分。</figcaption></figure>
+<figure><h2>缓存摘要</h2><a href="缓存_摘要提示.png"><img src="缓存_摘要提示.png" alt="缓存来源及角标提示"></a><figcaption>仅复用版本匹配的近期缓存，明确标注来源。</figcaption></figure>
+<figure><h2>摘要暂不可用</h2><a href="摘要不可用_可刷新.png"><img src="摘要不可用_可刷新.png" alt="摘要失败与刷新入口"></a><figcaption>请求失败不显示成零目标，照片列表及原导航仍可用。</figcaption></figure>
+<figure><h2>截断计数</h2><a href="截断计数_明示范围.png"><img src="截断计数_明示范围.png" alt="截断角标"></a><figcaption>示例总数 23、当前展示 16，明确标注截断；未知总数使用下界。</figcaption></figure>
+<figure><h2>多选仍按照片</h2><a href="多选_仍按照片.png"><img src="多选_仍按照片.png" alt="多鸟照片在批量选择中仍算一张"></a><figcaption>选择多鸟照片及另一张照片，仍只有两个照片 ID。</figcaption></figure>
+</main><footer><a href="../../docs/implementation/MB6-相册摘要与入口联动实施回执-2026-12-10.md">MB6 实施回执</a> · <a href="../../docs/implementation/MB6-盒子端N3摘要联调交付说明-2026-12-10.md">后端 N3 交付说明</a></footer></html>

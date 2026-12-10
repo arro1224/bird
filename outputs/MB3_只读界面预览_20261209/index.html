@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MB3 多鸟识别 · 八种只读状态预览</title>
+<style>
+  :root{color-scheme:light;font-family:"Microsoft YaHei",sans-serif;color:#17351f;background:#f7f4eb}
+  body{max-width:1180px;margin:0 auto;padding:32px 20px}h1{font-size:26px;margin:0 0 14px}p{line-height:1.8;color:#60705e}
+  nav{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}a{color:#245c2b;text-decoration:none}nav a{border:1px solid #bccab5;border-radius:18px;padding:8px 14px;background:#fffdf6}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;align-items:start}article{padding:14px;background:#e9ecdf;border-radius:20px;scroll-margin:20px}h2{font-size:17px;margin:4px 0 12px}img{display:block;width:100%;height:auto;border-radius:12px}small{display:block;line-height:1.7;margin:10px 0;color:#60705e}
+  footer{margin-top:28px;border-top:1px solid #c9d1c3;padding-top:20px;line-height:1.8}
+</style>
+<h1>MB3 多鸟识别 · 八种只读状态</h1>
+<p>2026-12-09 · 实际 Flutter 组件渲染，使用测试快照及原设计示意图片。此页展示 App 界面，尚非盒子 HTTP、安装包或实机验收。图片内页码、底栏及照片信息是预览外壳。点击截图可查看大图。</p>
+<nav aria-label="状态导航">
+  <a href="#A1">A1 总览</a><a href="#A2">A2 切鸟</a><a href="#A3">A3 候选详情</a><a href="#A4">A4 待确认</a><a href="#A5">A5 过小</a><a href="#A6">A6 模糊</a><a href="#C2">C2 无鸟</a><a href="#C3">C3 单鸟</a>
+</nav>
+<main class="grid">
+  <article id="A1"><h2>A1 多鸟总览</h2><a href="A1.png"><img src="A1.png" alt="多鸟总览，默认选择服务端主鸟，展开详细指标"></a><small>编号框、编号条与当前卡片一致；评分与 AI 候选分开展示。</small></article>
+  <article id="A2"><h2>A2 切换到 2 号鸟</h2><a href="A2.png"><img src="A2.png" alt="选择2号池鹭，照片主鸟仍是1号"></a><small>只改变查看对象；保留和标签仍作用于整张照片。</small></article>
+  <article id="A3"><h2>A3 当前鸟候选详情</h2><a href="A3.png"><img src="A3.png" alt="2号鸟的独立候选列表和目标状态"></a><small>候选列表来自当前目标，不混用主鸟或其他鸟的结果。</small></article>
+  <article id="A4"><h2>A4 低置信度待确认</h2><a href="A4.png"><img src="A4.png" alt="3号鸟待确认，展示AI倾向"></a><small>使用后端判定，界面不自行定义阈值。</small></article>
+  <article id="A5"><h2>A5 目标过小</h2><a href="A5.png"><img src="A5.png" alt="4号目标过小，被过滤且不展示伪造置信度"></a><small>保留框和编号，解释原因；本批只读。</small></article>
+  <article id="A6"><h2>A6 模糊目标</h2><a href="A6.png"><img src="A6.png" alt="3号目标模糊，被过滤"></a><small>展示当前目标的过滤原因；支持查看大图。</small></article>
+  <article id="C2"><h2>C2 未检测到鸟</h2><a href="C2.png"><img src="C2.png" alt="检测完成且目标数为零，仍可保留照片和添加标签"></a><small>超时、认证失败、处理中和缺少能力均不会显示为无鸟。</small></article>
+  <article id="C3"><h2>C3 单鸟兼容</h2><a href="C3.png"><img src="C3.png" alt="新快照只有1个目标，隐藏多鸟切换条"></a><small>此例展示新单目标快照；旧能力设备继续原照片详情。</small></article>
+</main>
+<footer>实施说明：<a href="../../docs/implementation/MB3-多鸟识别只读界面实施回执-2026-12-09.md">MB3 回执</a>。下一批 MB4 实现逐鸟在线修改、恢复 AI 和逐鸟历史。相册多鸟角标属于 MB6。</footer>
+</html>

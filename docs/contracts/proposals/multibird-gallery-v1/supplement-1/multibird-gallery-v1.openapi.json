@@ -1,0 +1,453 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Multibird gallery additive App profile",
+    "version": "1.0.0-app.1",
+    "description": "App contract selected by user authorization. No runtime or real backend availability is claimed. Existing v1 calls without the opt-in header keep the frozen response."
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/recognition-capabilities": {
+      "get": {
+        "operationId": "R0-MG",
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "v1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Add data.multibird_gallery independently of data.multibird",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/CapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "SESSION_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "MULTIBIRD_GALLERY_UNSUPPORTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEVICE_BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/files": {
+      "get": {
+        "operationId": "G1",
+        "summary": "Opt-in versioned gallery list and project counts",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "v1"
+            }
+          },
+          {
+            "name": "X-BirdBox-Multibird-Gallery",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "multibird-gallery-v1"
+            }
+          },
+          {
+            "name": "bird_count_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "const": 2
+            }
+          },
+          {
+            "name": "species",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_confidence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+                "maxLength": 256
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "keep_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "keep",
+                "discard",
+                "featured"
+              ]
+            }
+          },
+          {
+            "name": "analysis_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "processing",
+                "completed",
+                "low_confidence",
+                "skipped",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "clarity_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "clear",
+                "average",
+                "blurred"
+              ]
+            }
+          },
+          {
+            "name": "recognition_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "recognized",
+                "needs_review",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "recommended_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "scene_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "captured_at_desc",
+                "captured_at_asc",
+                "score_desc",
+                "score_asc",
+                "confidence_desc",
+                "confidence_asc",
+                "recommended_desc",
+                "filename_asc",
+                "filename_desc"
+              ]
+            }
+          },
+          {
+            "name": "expected_project_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One complete page from a single project version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/GalleryPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "CONTRACT_HEADER_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "SESSION_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "MULTIBIRD_GALLERY_UNSUPPORTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PROJECT_SNAPSHOT_CHANGED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "GALLERY_CURSOR_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "GALLERY_FILTER_UNSUPPORTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEVICE_BUSY",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-gallery-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

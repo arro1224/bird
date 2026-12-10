@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MB4 逐鸟在线修改 · 界面预览</title>
+<style>
+:root{font-family:"Microsoft YaHei",sans-serif;color:#17351f;background:#f7f4eb;color-scheme:light}body{max-width:1160px;margin:auto;padding:32px 20px}h1{font-size:26px;margin:0}p{color:#60705e;line-height:1.8}nav{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}a{color:#245c2b;text-decoration:none}nav a{padding:9px 13px;border:1px solid #bccab5;border-radius:20px;background:#fffdf6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:24px;align-items:start}article{background:#e9ecdf;padding:14px;border-radius:20px;scroll-margin:20px}h2{font-size:17px;margin:4px 0 12px}img{display:block;width:100%;height:auto;border-radius:12px}small{display:block;color:#60705e;line-height:1.7;margin-top:10px}footer{margin-top:26px;border-top:1px solid #c9d1c3;padding-top:20px;line-height:1.8}
+</style>
+<h1>MB4 逐鸟在线修改</h1>
+<p>2026-12-09 · 实际 Flutter 编辑、详情及历史组件渲染。截图使用测试快照和原设计示意图片，页首明确标注测试数据；不代表盒子 HTTP、数据库事务、安装包或实机验收。点击图片可查看原尺寸。</p>
+<nav><a href="#edit">C1 编辑</a><a href="#restore">恢复 AI</a><a href="#unknown">结果待确认</a><a href="#conflict">版本冲突</a><a href="#history">逐鸟历史</a><a href="#manual">人工修正后</a></nav>
+<main class="grid">
+<article id="edit"><h2>C1 编辑当前鸟种</h2><a href="C1_编辑当前鸟.png"><img src="C1_编辑当前鸟.png" alt="正在修改2号鸟，可选择原始AI候选或手动输入"></a><small>只提交当前目标人工鸟种；照片标签独立保存。词典搜索复用现有接口。</small></article>
+<article id="restore"><h2>恢复当前鸟的 AI 结果</h2><a href="C1_恢复AI入口.png"><img src="C1_恢复AI入口.png" alt="人工鸟种为夜鹭，原始池鹭候选仍保留，底部提供恢复AI入口"></a><small>点击后还需确认；请求同时清空人工 ID 和名称，原始 AI 候选保留。</small></article>
+<article id="unknown"><h2>结果待确认</h2><a href="C1_结果待确认.png"><img src="C1_结果待确认.png" alt="输入被锁定，使用原请求重试"></a><small>保留原版本、请求体和幂等键；返回或重启后可继续确认。</small></article>
+<article id="conflict"><h2>版本冲突</h2><a href="C1_版本冲突.png"><img src="C1_版本冲突.png" alt="冲突时草稿保留，提示载入最新结果并重新确认"></a><small>新 revision 不按编号迁移草稿；明确未提交的旧草稿可由用户放弃。</small></article>
+<article id="history"><h2>逐鸟修改记录</h2><a href="逐鸟历史.png"><img src="逐鸟历史.png" alt="人工修正和恢复AI的两条历史，显示修改时目标和识别版本"></a><small>属于该照片的逐鸟历史，使用固定高水位分页，与原照片历史分开。</small></article>
+<article id="manual"><h2>人工修正后的详情</h2><a href="人工修正后.png"><img src="人工修正后.png" alt="2号鸟显示人工修正，原AI候选和照片评分独立保留"></a><small>人工结论不附模型概率；详细指标中的概率明确属于原始 AI。</small></article>
+</main>
+<footer><a href="../../docs/implementation/MB4-逐鸟在线修改实施回执-2026-12-09.md">MB4 实施回执</a> · <a href="../../docs/implementation/MB4-盒子端N2与N4联调交付说明-2026-12-09.md">后端 N2 / N4 联调说明</a> · 下一批 MB5：逐鸟离线同步与回滚。</footer>
+</html>

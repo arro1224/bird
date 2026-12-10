@@ -8,6 +8,7 @@ import 'package:aves/bird_companion/features/review/domain/review_save_receipt.d
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/core/network/connectivity_monitor.dart';
 import 'package:aves/bird_companion/core/storage/pending_operation_store.dart';
+import 'package:aves/bird_companion/core/sync/project_write_guard.dart';
 import 'package:aves/bird_companion/core/storage/local_cache.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/sync/sync_coordinator.dart';
@@ -114,7 +115,7 @@ class ReviewRepositoryImpl implements ReviewRepository, RemoteReviewConflictReso
     final deviceId = _activeDeviceId;
     final namespace = _cacheNamespace();
     if (deviceId == null) throw StateError('没有可用于隔离修改的设备身份');
-    return _pending.serializeProject(deviceId, projectId, () {
+    return _pending.serializeProjectGuarded(deviceId, projectId, () {
       _ensureNamespace(namespace);
       if (_activeDeviceId != deviceId) throw const SyncDeferred();
       return _saveDecisionLocked(v, projectId: projectId, speciesOnly: speciesOnly);
@@ -342,7 +343,7 @@ class ReviewRepositoryImpl implements ReviewRepository, RemoteReviewConflictReso
     final deviceId = snapshot.deviceId;
     if (deviceId == null) throw const PendingOperationConflict('离线审阅缺少盒子身份');
     final namespace = _cacheNamespace();
-    await _pending.serializeProject(deviceId, snapshot.projectId, () async {
+    await _pending.serializeProjectGuarded(deviceId, snapshot.projectId, () async {
       final generation = _api.sessionGeneration;
       final operation = _pending.read(snapshot.id);
       if (operation == null) return;

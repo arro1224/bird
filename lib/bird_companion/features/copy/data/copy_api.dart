@@ -6,6 +6,8 @@ import 'package:aves/bird_companion/core/network/api_client.dart';
 import 'package:aves/bird_companion/core/network/api_endpoints.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
+import 'package:aves/bird_companion/features/gallery/data/photo_api.dart';
 
 /// birdbox-copy-v1 HTTP 接口（主协议 §13）。
 ///
@@ -130,55 +132,128 @@ class CopyApi {
     String batchId,
     List<String> assetIds, {
     required int clientRevision,
+    int? expectedManifestRevision,
+    bool Function()? isCurrent,
   }) async {
     final batch = batchId.trim();
-    if (batch.isEmpty) {
+    if (batch.isEmpty || batch != batchId) {
       throw ArgumentError.value(batchId, 'batchId', 'must not be empty');
     }
-    if (assetIds.isEmpty) {
+    final assets = List<String>.unmodifiable(assetIds.toSet());
+    if (assets.isEmpty || assets.any((id) => id.isEmpty || id.trim() != id) || clientRevision < 0 || clientRevision > 9007199254740991) {
       throw ArgumentError.value(assetIds, 'assetIds', 'must not be empty');
     }
+    final generation = _c.sessionGeneration, base = _c.baseUri;
+    void current() {
+      if (isCurrent?.call() == false) throw const ApiException(message: '照片选择已变化，请重新选择复制范围', code: 'COPY_SESSION_CHANGED');
+      if (generation != _c.sessionGeneration || base != _c.baseUri) throw const ApiException(message: '盒子连接已变化，请重新选择照片', code: 'COPY_SESSION_CHANGED');
+    }
+
     final manifest = await _c.get(
-      ApiEndpoints.batchCopyAssets.replaceFirst('{batchId}', batch),
+      ApiEndpoints.batchCopyAssets.replaceFirst('{batchId}', Uri.encodeComponent(batch)),
       headers: _protocolHeader,
     );
+    current();
     final manifestRevision = ProtocolValidation.nonNegativeInt(
       manifest,
       'manifest_revision',
     );
+    if (expectedManifestRevision != null && (manifest['manifest_revision'] is! int || manifestRevision > 9007199254740991)) throw StateError('复制清单缺少有效修订号，请刷新');
+    if (expectedManifestRevision != null && manifestRevision != expectedManifestRevision) throw StateError('复制清单已变化，请重新选择照片');
     final session = await _c.post(
-      ApiEndpoints.copySelectionSessions.replaceFirst('{batchId}', batch),
+      ApiEndpoints.copySelectionSessions.replaceFirst('{batchId}', Uri.encodeComponent(batch)),
       data: {
         'client_revision': clientRevision,
         'manifest_revision': manifestRevision,
       },
       headers: _protocolHeader,
     );
+    current();
     final sessionId = ProtocolValidation.requiredId(session, 'session_id');
-    for (var offset = 0, chunkIndex = 0; offset < assetIds.length; offset += 1000, chunkIndex++) {
-      final end = offset + 1000 < assetIds.length ? offset + 1000 : assetIds.length;
+    for (var offset = 0, chunkIndex = 0; offset < assets.length; offset += 1000, chunkIndex++) {
+      final end = offset + 1000 < assets.length ? offset + 1000 : assets.length;
       await _c.post(
         ApiEndpoints.copySelectionSessionChunks.replaceFirst(
           '{sessionId}',
-          sessionId,
+          Uri.encodeComponent(sessionId),
         ),
         data: {
           'chunk_index': chunkIndex,
-          'asset_ids': assetIds.sublist(offset, end),
+          'asset_ids': assets.sublist(offset, end),
         },
         headers: _protocolHeader,
       );
+      current();
     }
-    return CopySelectionSnapshot.fromJson(
+    final result = CopySelectionSnapshot.fromJson(
       await _c.post(
         ApiEndpoints.copySelectionSessionSeal.replaceFirst(
           '{sessionId}',
-          sessionId,
+          Uri.encodeComponent(sessionId),
         ),
-        data: {'expected_unique_count': assetIds.toSet().length},
+        data: {'expected_unique_count': assets.length},
         headers: _protocolHeader,
       ),
     );
+    current();
+    if (result.assetCount != assets.length) throw const ProtocolCompatibilityException('selection.count', '选择快照的照片数与请求不一致');
+    return result;
+  }
+
+  Future<CopySelectionSnapshot> createPhotoSelection(String projectId, List<PhotoSummary> photos, {required int projectVersion, required bool Function() isCurrent}) async {
+    final source = List<PhotoSummary>.unmodifiable(photos);
+    if (source.isEmpty || source.any((p) => p.version == null) || source.map((p) => p.id).toSet().length != source.length) throw StateError('照片版本或选择范围不完整，请刷新');
+    final generation = _c.sessionGeneration;
+    void check() {
+      if (!isCurrent() || generation != _c.sessionGeneration) throw StateError('盒子或筛选已变化，请重新选择复制范围');
+    }
+
+    Future<void> checkVersion() async {
+      check();
+      final version = await PhotoApi(_c).projectVersion(projectId);
+      check();
+      if (version != projectVersion) throw StateError('项目已变化，请刷新多鸟照片后重试');
+    }
+
+    await checkVersion();
+    final wanted = {for (final p in source) p.id: p};
+    final assets = <String, String>{}, cursors = <String>{};
+    int? manifestVersion;
+    String? cursor;
+    for (var index = 0; index < 1000; index++) {
+      check();
+      final data = await _c.get(ApiEndpoints.batchCopyAssets.replaceFirst('{batchId}', Uri.encodeComponent(projectId)), headers: _protocolHeader, queryParameters: {'cursor': ?cursor});
+      check();
+      final revision = ProtocolValidation.nonNegativeInt(data, 'manifest_revision');
+      if (data['manifest_revision'] is! int || revision > 9007199254740991) throw StateError('复制清单缺少有效修订号，请刷新');
+      manifestVersion ??= revision;
+      if (revision != manifestVersion || data['batch_id'] != null && data['batch_id'] != projectId || data['items'] is! List) throw StateError('复制清单不完整或版本已变化，请重试');
+      final items = data['items'] as List;
+      for (final raw in items) {
+        if (raw is! Map) throw StateError('复制清单的照片映射无效');
+        final row = Map<String, dynamic>.from(raw);
+        final file = ProtocolValidation.requiredId(row, 'file_id');
+        if (!wanted.containsKey(file)) continue;
+        if (assets.containsKey(file)) throw StateError('复制清单中有重复照片，请刷新');
+        if (row['photo_version'] != null && ProtocolValidation.nonNegativeInt(row, 'photo_version') != wanted[file]!.version) throw StateError('照片版本已变化，请刷新');
+        assets[file] = ProtocolValidation.requiredId(row, 'asset_id');
+      }
+      final next = data['next_cursor'];
+      final more = data['has_more'] == true || next != null;
+      if (!more) {
+        if (assets.length != wanted.length) throw StateError('复制清单尚未提供全部照片映射，未创建复制任务');
+        await checkVersion();
+        final ids = assets.values.toSet().toList();
+        final revision = source.map((p) => p.version!).reduce((a, b) => a > b ? a : b);
+        final selection = await createSelection(projectId, ids, clientRevision: revision, expectedManifestRevision: manifestVersion, isCurrent: isCurrent);
+        check();
+        await checkVersion();
+        return selection;
+      }
+      if (items.isEmpty || next is! String || next.trim().isEmpty || !cursors.add(next)) throw StateError('复制清单分页未完成，请重试');
+      cursor = next;
+    }
+    throw StateError('复制清单较大，暂时无法完成核对');
   }
 
   Future<CopyPreview> preview(CopyRequestDraft draft) async {

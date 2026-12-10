@@ -35,6 +35,7 @@ class CopyPlanVerifier {
     CopyPlanIntegrity failure(CopyPlanIntegrityStatus status, String message) => CopyPlanIntegrity(status, token: preview.previewToken, message: message);
     if (repository == null) return failure(CopyPlanIntegrityStatus.unavailable, '预检明细暂不可用，请重新预检后再创建任务。');
     final items = <CopyJobItem>[], ids = <String>{}, cursors = <String>{};
+    final sourceFiles = <(String, String)>{}, targetFiles = <(String, String)>{};
     String? cursor;
     try {
       for (var pageIndex = 0; pageIndex < maxPages; pageIndex++) {
@@ -65,6 +66,8 @@ class CopyPlanVerifier {
             return failure(CopyPlanIntegrityStatus.unavailable, '计划状态或文件信息不完整，请重新预检后再创建任务。');
           }
           if (item.planState == CopyPlanState.copy && (item.targetFilename?.trim().isNotEmpty != true || item.targetRelativeDirectory == null)) return failure(CopyPlanIntegrityStatus.unavailable, '计划目标路径不完整，请重新预检。');
+          if (!sourceFiles.add((item.sourceMediaId ?? preview.source.mediaId, item.sourceRelativePath!))) return failure(CopyPlanIntegrityStatus.inconsistent, '同一源文件重复出现在复制计划中，请重新预检。');
+          if (item.planState == CopyPlanState.copy && !targetFiles.add((item.targetRelativeDirectory!, item.targetFilename!))) return failure(CopyPlanIntegrityStatus.inconsistent, '多个文件将写入同一目标路径，请重新预检。');
           items.add(item);
         }
         if (page.hasMore) {

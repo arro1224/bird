@@ -14,13 +14,28 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 enum CopyPreflightStatus { notRequested, loading, valid, invalidated, needsRecheck }
 
-enum CopyPreflightInvalidation { sourceOffline, targetOffline, bindingChanged, configurationChanged, expired, planInconsistent, deviceDataStale, sessionUnavailable, targetUnavailable, targetOccupied, insufficientSpace, verificationFailed }
+enum CopyPreflightInvalidation {
+  sourceOffline,
+  targetOffline,
+  bindingChanged,
+  configurationChanged,
+  sourceFactsChanged,
+  expired,
+  planInconsistent,
+  deviceDataStale,
+  sessionUnavailable,
+  targetUnavailable,
+  targetOccupied,
+  insufficientSpace,
+  verificationFailed,
+}
 
 String copyPreflightMessage(CopyPreflightInvalidation reason) => switch (reason) {
   CopyPreflightInvalidation.sourceOffline => '相机卡已断开，请重新插入后重新预检。',
   CopyPreflightInvalidation.targetOffline => '目标 U 盘已断开，请重新插入或选择其他目标设备。',
   CopyPreflightInvalidation.bindingChanged => '源设备绑定已变化，请确认相机卡后重新预检。',
   CopyPreflightInvalidation.configurationChanged => '复制配置已修改，请重新预检。',
+  CopyPreflightInvalidation.sourceFactsChanged => '照片识别或审阅信息已变化，请重新预检。',
   CopyPreflightInvalidation.expired => '预检已过期，正在重新检查，请稍候。',
   CopyPreflightInvalidation.planInconsistent => '预检中的设备与当前选择不一致，请重新检测。',
   CopyPreflightInvalidation.deviceDataStale => '设备状态暂时无法确认，请检查盒子连接后重新检测；当前显示上次记录。',
@@ -393,6 +408,7 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     this.onJobCreated,
     this.canUseDevice,
     this.dataChanges,
+    this.ownerDeviceId,
     this.sessionChanges,
     this.refreshSignals,
     this.diagnostic,
@@ -419,6 +435,17 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     _sessionSubscription = sessionChanges?.listen((_) => sessionChanged());
     _refreshSubscription = refreshSignals?.listen((_) => _requestRefresh());
     _dataSubscription = dataChanges?.changes.listen((change) {
+      bool owned(String device, String? project) => (ownerDeviceId == null || ownerDeviceId == device) && (state.batchId == null || state.batchId == project);
+      final sourceChanged = switch (change) {
+        ProjectFilesChanged() => owned(change.deviceId, change.projectId),
+        RecognitionFactsChanged() => owned(change.deviceId, change.projectId),
+        MultiBirdDecisionApplied() => owned(change.deviceId, change.projectId),
+        AnalysisCompleted() => owned(change.deviceId, change.projectId),
+        ReviewDecisionChanged() => owned(change.deviceId, change.projectId),
+        BatchReviewDecisionChanged() => owned(change.deviceId, change.projectId),
+        _ => false,
+      };
+      if (sourceChanged && !_creating && !state.submitted) _invalidate(CopyPreflightInvalidation.sourceFactsChanged);
       if (change.affects(AppDataResource.copyPreferences)) _change(state);
       // v10 问题 5：任务终态会释放设备占用，配置页必须重新拉设备可用性。
       if (change.affects(AppDataResource.device) || change.affects(AppDataResource.jobs)) _requestRefresh();
@@ -438,11 +465,13 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
   final CopyJobRepository? planRepository;
   final CopyPlanVerifier planVerifier;
 
-  Future<CopyPlanIntegrity> _verifyPlan(CopyPreview preview, bool Function() current) => planVerifier.verify(
-    preview,
-    planRepository ?? (_repository is CopyJobRepository ? _repository as CopyJobRepository : null),
-    isCurrent: current,
-  );
+  Future<CopyPlanIntegrity> _verifyPlan(CopyPreview preview, bool Function() current) {
+    final selected = state.selectionPhotoCount;
+    if (state.scope == CopyScope.selectedAssets && selected != null && preview.logicalPhotoCount > selected) {
+      return Future.value(CopyPlanIntegrity(CopyPlanIntegrityStatus.inconsistent, token: preview.previewToken, message: '预检照片数超过已选择照片数，请重新预检。'));
+    }
+    return planVerifier.verify(preview, planRepository ?? (_repository is CopyJobRepository ? _repository as CopyJobRepository : null), isCurrent: current);
+  }
 
   void cancelPlanVerification() {
     if (_creating || (!state.loadingPreview && !state.submitting)) return;
@@ -459,6 +488,7 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
   final Future<void> Function(CopyJobSummary job)? onJobCreated;
   final bool Function()? canUseDevice;
   final AppDataChangeBus? dataChanges;
+  final String? ownerDeviceId;
   final Stream<void>? sessionChanges, refreshSignals;
   final void Function(Map<String, dynamic>)? diagnostic;
   final Duration pollInterval;
@@ -969,12 +999,15 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
       final version = _contextVersion, draft = state.draft;
       // 预检实际使用的范围：现场「任务页复制了 38 张而不是精选 1 张」时，
       // 这条日志和盒端的候选集/排除原因对得上。
-      _trace('copy_preflight_scope', fields: {
-        'scope': draft.scope.wireValue,
-        'selection_present': draft.selectionId != null,
-        'filter_field_count': draft.filter?.length ?? 0,
-        'project_id': draft.batchId,
-      });
+      _trace(
+        'copy_preflight_scope',
+        fields: {
+          'scope': draft.scope.wireValue,
+          'selection_present': draft.selectionId != null,
+          'filter_field_count': draft.filter?.length ?? 0,
+          'project_id': draft.batchId,
+        },
+      );
       emit(state.copyWith(loadingPreview: true, preflightStatus: CopyPreflightStatus.loading));
       final preview = await _requestPreview(draft);
       if (!_current(environment, configuration, operation) || version != _contextVersion) return false;

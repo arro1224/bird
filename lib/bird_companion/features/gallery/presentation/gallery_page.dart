@@ -50,6 +50,21 @@ import 'package:aves/bird_companion/features/review/domain/review_checkpoint.dar
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_models.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_summaries.dart';
+import 'widgets/gallery_bird_summary_notice.dart';
+import 'package:aves/bird_companion/features/gallery/domain/multibird_gallery_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/photo_copy_selection_repository.dart';
+
+MultiBirdSummaries? _summaryReader(BuildContext context) {
+  try {
+    final repository = BirdCompanionScope.of(context).multiBirdRepository;
+    return repository is MultiBirdSummaries ? repository as MultiBirdSummaries : null;
+  } on NoSuchMethodError {
+    return null; // Legacy dependency fixtures without the optional extension.
+  }
+}
 
 class GalleryPage extends StatelessWidget {
   const GalleryPage({
@@ -105,6 +120,7 @@ class GalleryPage extends StatelessWidget {
                 BirdCompanionScope.of(context).reviewCheckpointStore,
                 BirdCompanionScope.of(context).settingsStore,
                 BirdCompanionScope.of(context).batchRepository is BatchSummaryReader ? BirdCompanionScope.of(context).batchRepository as BatchSummaryReader : null,
+                _summaryReader(context),
               )
               ..diagnostic = (event) {
                 BirdCompanionScope.of(context).connectionAttempts.record(event);
@@ -524,7 +540,7 @@ class _GalleryView extends StatelessWidget {
                           return false;
                         },
                         child: CustomScrollView(
-                          key: PageStorageKey<String>('photo-gallery-scroll-$batchId'),
+                          key: PageStorageKey<String>(state.query.multiBirdOnly ? 'photo-gallery-scroll-${BirdCompanionScope.of(context).deviceSessionCubit.state.device?.id}-$batchId-multibird' : 'photo-gallery-scroll-$batchId'),
                           scrollCacheExtent: const ScrollCacheExtent.viewport(.75),
                           physics: const AlwaysScrollableScrollPhysics(),
                           slivers: [
@@ -539,19 +555,22 @@ class _GalleryView extends StatelessWidget {
                                 reviewContext: _reviewContext,
                               ),
                             ),
-                            if (state.query.activeLabels.isNotEmpty)
+                            if (state.query.activeLabels.any((label) => label != '多鸟'))
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding: rootMode ? const EdgeInsets.fromLTRB(12, 0, 12, 4) : const EdgeInsets.fromLTRB(24, 0, 24, 8),
                                   child: ActiveFilterSummary(
                                     compact: rootMode,
-                                    labels: state.query.activeLabels,
+                                    labels: state.query.activeLabels.where((label) => label != '多鸟').toList(),
                                     onClear: () => context.read<GalleryCubit>().refresh(
-                                      query: const PhotoQuery(),
+                                      query: PhotoQuery(multiBirdOnly: state.query.multiBirdOnly, sort: state.query.sort),
                                     ),
                                   ),
                                 ),
                               ),
+                            SliverToBoxAdapter(
+                              child: GalleryBirdSummaryNotice(state: state, onRetry: () => context.read<GalleryCubit>().refresh(force: true)),
+                            ),
                             if (state.items.isEmpty)
                               SliverFillRemaining(
                                 hasScrollBody: false,
@@ -567,6 +586,8 @@ class _GalleryView extends StatelessWidget {
                                     photo: photo,
                                     compact: rootMode,
                                     showRatingOverlay: state.showRatingOverlay,
+                                    birdSummary: state.birdSummaries[photo.id],
+                                    birdSummaryFromCache: state.birdSummaryStatus == GalleryBirdSummaryStatus.cache,
                                     onFirstThumbnail: context.read<GalleryCubit>().visibleTiming?.firstThumbnail,
                                     onTap: () async {
                                       final selection = context.read<SelectionCubit>();
@@ -690,6 +711,39 @@ class _GalleryView extends StatelessWidget {
 
   Widget _emptyContent(BuildContext context, GalleryState state) {
     final gallery = context.read<GalleryCubit>();
+    if (state.query.multiBirdOnly) {
+      final error = state.error;
+      final message = error is MultibirdGalleryUnavailable
+          ? error.message
+          : error != null
+          ? UserMessageMapper.fromError(error).message
+          : state.filtering
+          ? '正在整个项目查找多鸟照片，已检查 ${state.scannedCount} 张'
+          : state.fromCache
+          ? '已缓存范围内暂无符合条件的多鸟照片，连接原盒子后可查找整个项目'
+          : !state.resultComplete
+          ? '尚未完成整个项目的多鸟查找，请重试'
+          : '当前筛选下暂无已识别为多鸟的照片${(state.unknownBirdCount ?? 0) > 0 ? '，另有 ${state.unknownBirdCount} 张尚无完整识别结果' : ''}';
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.photo_library_outlined, size: 48),
+              const SizedBox(height: 12),
+              Text(message, key: const ValueKey('multibird-gallery-empty'), textAlign: TextAlign.center),
+              if (!state.loading) TextButton(onPressed: () => gallery.refresh(force: true), child: const Text('重新查找')),
+              if (state.query.activeLabels.length > 1)
+                TextButton(
+                  onPressed: () => gallery.refresh(query: PhotoQuery(multiBirdOnly: true, sort: state.query.sort)),
+                  child: const Text('清除附加筛选'),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     void reset() => unawaited(gallery.refresh(query: const PhotoQuery()));
     final empty = _GalleryEmptyState(
       filtering: state.filtering,
@@ -745,6 +799,8 @@ class _SelectablePhotoTile extends StatelessWidget {
     required this.compact,
     required this.showRatingOverlay,
     this.onFirstThumbnail,
+    this.birdSummary,
+    this.birdSummaryFromCache = false,
   });
 
   final PhotoSummary photo;
@@ -753,6 +809,8 @@ class _SelectablePhotoTile extends StatelessWidget {
   final bool compact;
   final bool showRatingOverlay;
   final VoidCallback? onFirstThumbnail;
+  final MultiBirdSummary? birdSummary;
+  final bool birdSummaryFromCache;
 
   @override
   Widget build(BuildContext context) {
@@ -768,6 +826,8 @@ class _SelectablePhotoTile extends StatelessWidget {
         photo: photo,
         compact: compact,
         showRatingOverlay: showRatingOverlay,
+        birdSummary: birdSummary,
+        birdSummaryFromCache: birdSummaryFromCache,
         selected: selection.selected,
         operationFailed: selection.failed,
         deviceNamespace: session.device?.id,
@@ -828,11 +888,25 @@ class _SelectionActionPanelState extends State<_SelectionActionPanel> {
       );
       final deviceId = dependencies.deviceSessionCubit.state.device?.id;
       final selectedAssetIds = selectedPhotos.map((photo) => photo.assetId ?? photo.id).toSet().toList(growable: false);
-      final snapshot = await dependencies.copyRepository.createSelection(
-        widget.batchId,
-        selectedAssetIds,
-        clientRevision: clientRevision,
-      );
+      late final CopySelectionSnapshot snapshot;
+      if (galleryState.query.multiBirdOnly) {
+        final repository = dependencies.copyRepository;
+        final version = galleryState.projectVersion;
+        if (repository is! PhotoCopySelectionRepository || version == null || selectedPhotos.length != ids.length) throw StateError('所选多鸟照片范围或复制能力不完整，请刷新');
+        snapshot = await (repository as PhotoCopySelectionRepository).createPhotoSelection(
+          widget.batchId,
+          selectedPhotos,
+          projectVersion: version,
+          isCurrent: () =>
+              mounted &&
+              dependencies.deviceSessionCubit.state.isConnected &&
+              dependencies.deviceSessionCubit.state.device?.id == deviceId &&
+              context.read<GalleryCubit>().state.projectVersion == version &&
+              context.read<GalleryCubit>().state.query.multiBirdOnly,
+        );
+      } else {
+        snapshot = await dependencies.copyRepository.createSelection(widget.batchId, selectedAssetIds, clientRevision: clientRevision);
+      }
       final discardedCount = galleryState.items
           .where(
             (photo) => ids.contains(photo.id) && KeepStateWireValue.fromWire(photo.keepState) == KeepState.discard,
@@ -848,9 +922,9 @@ class _SelectionActionPanelState extends State<_SelectionActionPanel> {
             scope: 'selected_assets',
             selectionId: snapshot.selectionId,
             selectionPhotoCount: snapshot.assetCount,
-            selectionDiscardedCount: discardedCount,
+            selectionDiscardedCount: galleryState.query.multiBirdOnly ? null : discardedCount,
             sourceDeviceId: deviceId,
-            filter: galleryState.query.toCopyFilterV1(),
+            filter: galleryState.query.multiBirdOnly ? null : galleryState.query.toCopyFilterV1(),
           ),
         ),
       );
@@ -926,6 +1000,21 @@ class _GalleryHeader extends StatelessWidget {
                 onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
               ),
             _GalleryCountsNotice(state: state, offline: offline),
+            if (state.query.multiBirdOnly && state.items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  state.loading
+                      ? '正在整个项目查找多鸟照片，已检查 ${state.scannedCount} 张'
+                      : state.fromCache
+                      ? '仅显示已缓存范围内的多鸟照片，连接原盒子后可查找整个项目'
+                      : !state.resultComplete
+                      ? '查找尚未完成，已找到 ${state.items.length} 张；当前数量不代表项目总数'
+                      : state.multiBirdMessage ?? '当前筛选 ${state.matchedCount} 张多鸟照片${(state.unknownBirdCount ?? 0) > 0 ? ' · ${state.unknownBirdCount} 张尚无完整识别结果' : ''}',
+                  key: const ValueKey('multibird-gallery-status'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             if (rootMode) ...[
               _QuickFilters(
                 query: state.query,
@@ -935,6 +1024,7 @@ class _GalleryHeader extends StatelessWidget {
                 discardCount: state.discardCount,
                 recognizedCount: state.recognizedCount,
                 filteredCount: state.filteredCount,
+                multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
                 offline: offline,
               ),
               _AlbumBatchHeading(
@@ -956,7 +1046,16 @@ class _GalleryHeader extends StatelessWidget {
                   onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
                 ),
             ] else ...[
-              _QuickFilters(query: state.query, pendingCount: state.pendingCount, keepCount: state.keepCount, discardCount: state.discardCount, recognizedCount: state.recognizedCount, filteredCount: state.filteredCount, offline: offline),
+              _QuickFilters(
+                query: state.query,
+                pendingCount: state.pendingCount,
+                keepCount: state.keepCount,
+                discardCount: state.discardCount,
+                recognizedCount: state.recognizedCount,
+                filteredCount: state.filteredCount,
+                multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
+                offline: offline,
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -1374,6 +1473,7 @@ class _QuickFilters extends StatelessWidget {
     this.discardCount,
     this.recognizedCount,
     this.filteredCount,
+    this.multiBirdCount,
     this.offline = false,
     this.pinFilterAction = false,
   });
@@ -1383,6 +1483,7 @@ class _QuickFilters extends StatelessWidget {
   final int? keepCount;
   final int? discardCount;
   final int? recognizedCount, filteredCount;
+  final int? multiBirdCount;
   final bool offline;
   final bool pinFilterAction;
 
@@ -1390,6 +1491,7 @@ class _QuickFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final values = <(String, String?, int?, Color?, IconData?)>[
       ('全部', null, null, null, null),
+      ('多鸟', 'multibird', offline ? null : multiBirdCount, null, null),
       ('识别度高', 'recognized', recognizedCount, AppColors.brand, null),
       ('待确认', 'needs_review', pendingCount, AppColors.pending, Icons.circle),
       ('已跳过', 'filtered', filteredCount, null, null),
@@ -1397,7 +1499,11 @@ class _QuickFilters extends StatelessWidget {
       ('不用', 'discard', discardCount, AppColors.danger, Icons.circle),
       ('精选', 'featured', null, AppColors.amber, Icons.star_rounded),
     ];
-    final selected = query.recommendedOnly ? '__ai__' : query.recognitionState ?? (query.analysisState == 'skipped' ? 'filtered' : query.keepState);
+    final selected = query.multiBirdOnly
+        ? 'multibird'
+        : query.recommendedOnly
+        ? '__ai__'
+        : query.recognitionState ?? (query.analysisState == 'skipped' ? 'filtered' : query.keepState);
     final chips = SingleChildScrollView(
       key: pinFilterAction ? const ValueKey('album-quick-filters') : null,
       scrollDirection: Axis.horizontal,

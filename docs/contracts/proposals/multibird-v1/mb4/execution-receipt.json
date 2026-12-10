@@ -1,0 +1,263 @@
+{
+  "schema_version": 1,
+  "batch": "MB4",
+  "checked_at": "2026-12-09T22:40:14.620214+08:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_scope_complete": true,
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "database_transaction_verified": false,
+  "device_deployment_verified": false,
+  "installed_apk_verified": false,
+  "scope": [
+    "C1 current subject edit",
+    "dictionary/free text",
+    "restore AI",
+    "N2 immutable online intent and receipt",
+    "N4 fixed-window history",
+    "conflict/revision/session guards",
+    "post-save photo version guard"
+  ],
+  "interfaces": [
+    "R0",
+    "N1",
+    "N2",
+    "N4",
+    "existing species dictionary search",
+    "existing photo-level review/history"
+  ],
+  "new_server_routes": [],
+  "online_journal": {
+    "prefix": "multibird:online-decision:v1:",
+    "version": 1,
+    "persist_before_post": true,
+    "persist_receipt_before_cache": true,
+    "shared_photo_project_lock": true,
+    "enters_legacy_pending_enum": false,
+    "automatic_background_replay": false,
+    "retry_changes_key_or_body": false,
+    "corrupt_record_fails_closed": true
+  },
+  "checks": {
+    "dart_analyze_full": "no_issues",
+    "existing_v1_mb0_mb1_local_contracts": "passed",
+    "git_diff_check": "passed",
+    "preview_images_verified": 6,
+    "visually_reviewed_previews": [
+      "C1_编辑当前鸟",
+      "C1_恢复AI入口",
+      "C1_结果待确认",
+      "C1_版本冲突",
+      "逐鸟历史",
+      "人工修正后"
+    ],
+    "relative_document_and_preview_links": {
+      "passed": 41
+    }
+  },
+  "notes": [
+    "Joint evidence checker retains historical templates. Its external pending list is not treated as a blocker for the user-authorized App implementation.",
+    "Real backend transaction, idempotency and projection behavior still require HTTP/database evidence."
+  ],
+  "tests": {
+    "full_suite": {
+      "passed": 2934,
+      "skipped": 10,
+      "failed": 0
+    },
+    "multibird_and_legacy_navigation": {
+      "passed": 223,
+      "skipped": 0,
+      "failed": 0
+    },
+    "targeted_by_file": {
+      "multi_bird_actions_repository_test.dart": 28,
+      "multi_bird_action_models_test.dart": 17,
+      "multi_bird_api_test.dart": 10,
+      "multi_bird_detail_cubit_test.dart": 16,
+      "multi_bird_edit_controller_test.dart": 12,
+      "multi_bird_detail_section_test.dart": 18,
+      "multi_bird_models_test.dart": 49,
+      "multi_bird_repository_test.dart": 38,
+      "multi_bird_edit_page_test.dart": 13,
+      "photo_detail_navigation_test.dart": 18,
+      "photo_detail_multibird_integration_test.dart": 4
+    },
+    "new_tests_in_mb4": 73,
+    "preview_render_tests_passed": 6,
+    "full_suite_log": "build/mb4-full-tests-final.jsonl",
+    "targeted_log": "build/mb4-targeted-tests-final.jsonl",
+    "preview_log": "build/mb4-preview-tests.log"
+  },
+  "preview_index": "outputs/MB4_逐鸟修改预览_20261209/index.html",
+  "preview_data": "synthetic contract snapshots and original design illustrative photo; actual Flutter widgets",
+  "backend_required_file": "docs/implementation/MB4-盒子端N2与N4联调交付说明-2026-12-09.md",
+  "source_head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "worktree": "MB1 through MB4 remain uncommitted; no push performed.",
+  "preserved_stash": {
+    "ref": "stash@{0}",
+    "sha": "dba5d0039ae5f9802b18671bfe112d84e971fb87"
+  },
+  "deferred_to_mb5": [
+    "offline intent creation",
+    "background replay",
+    "full journal migration and recovery",
+    "generic subject rollback"
+  ],
+  "artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "b5773170a8c080334ea4d8ab6e538f551e4e719c897cc3a063cc41e84605768b"
+    },
+    {
+      "path": "docs/implementation/MB4-盒子端N2与N4联调交付说明-2026-12-09.md",
+      "sha256": "c56876d2426130db52e0e97fa67d72a83b84b9e1ed1985918f52401aaeb16c4b"
+    },
+    {
+      "path": "docs/implementation/MB4-逐鸟在线修改实施回执-2026-12-09.md",
+      "sha256": "87934d81c04230f1734e79ff17fadc7c8e852b29f105c62f83bca9de44d164d6"
+    },
+    {
+      "path": "lib/bird_companion/app/app_dependencies.dart",
+      "sha256": "7673bccca157e01bed5a035abff0164c4a9db52e1827d2cbaaf375ad10b0155c"
+    },
+    {
+      "path": "lib/bird_companion/core/network/api_endpoints.dart",
+      "sha256": "8070cb083a56ff207a3bba41bcf2474cf7833b93246f1f3697b8dfd39cd73675"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_api.dart",
+      "sha256": "16f75db63d3efa06ca8aeb732f991b73a8b780183eda98197e02ad0cd3940dfa"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_repository_impl.dart",
+      "sha256": "d586d9abe4903dfcab3d40e877c8ee0b11fbb69656675ae0ed4925632e65511e"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_actions.dart",
+      "sha256": "7f26996f409ef8f33f51cd8083086eb7ace99f186e3582a42f8383b31f2a5c72"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_models.dart",
+      "sha256": "dabcfca88b6a67df0df43b2addadd806d673dd57bef52730ccf4e559594e82c5"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_repository.dart",
+      "sha256": "3d3d0e73e26ea6270ea0a8c55b2da65a84010eececa629234512f7b72042660b"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_cubit.dart",
+      "sha256": "0d0fa8a886c34b5b10f6d40a29fd8c2c387bed2e1b01ba2f885fa188af5189ba"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_section.dart",
+      "sha256": "7487812348d5822dfdcc0bf7b08cfaeb76519ceaf8c920063429388d8f61abc6"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_edit_controller.dart",
+      "sha256": "38e8dcdf8a802dad78a71eb52e252310af8fbb4633ce5fe09ed7b08b5551c872"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_edit_page.dart",
+      "sha256": "585245303e82213b8e118a785489f18dc4915d7207d02b97bdd405f1ed47dce8"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_geometry.dart",
+      "sha256": "a8d5490041c4137699225931d2bee35c22ee448807ad656e00c0fff6474c9300"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_history_page.dart",
+      "sha256": "3e601e381cb08e7b11f7830141bc762939cd977eaae83f1c30d673ac55385283"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_photo_canvas.dart",
+      "sha256": "82e8abed1e74e115c3b17e830743c31043fae16f2b1afa82d4c43f537303b74e"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/photo_detail_page.dart",
+      "sha256": "59d9f2732a0129d9a8c7606815be678d62e8a0ccf6a6ab9cd6ab626de7063ab5"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/C1_恢复AI入口.png",
+      "sha256": "1ade98b3b9a11e1722e1e0420720a9fa0617029ae301dbbdd2496ab13f574f7f"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/C1_版本冲突.png",
+      "sha256": "45a5c4b6e7d9a4b742a3a1afbaf1d2a496dc384077bdea67f19311ba62c715f5"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/C1_结果待确认.png",
+      "sha256": "40b627fca4c68514572e520321721a9ea1ab86091ab433a0e50aa9accca422ac"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/C1_编辑当前鸟.png",
+      "sha256": "ad8bd00fc6312e80b4b97c916ae14ba5193f657334d09ee59bc41efe977241a4"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/contact-sheet.jpg",
+      "sha256": "0b21b63f472c0395138874a496d306ab5b6f2fdf04f218e5c58dea1673c4c6b4"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/index.html",
+      "sha256": "42d43dbf19bafd17961e0667e6ac08bb86cf0be041489b69efdba81939512cee"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/人工修正后.png",
+      "sha256": "03e8d11eec16a11c4052054e70690e1823d27ed9ace510194241134cb2998d6a"
+    },
+    {
+      "path": "outputs/MB4_逐鸟修改预览_20261209/逐鸟历史.png",
+      "sha256": "274a2cb2664d182507bc985e18e5864c8a832060c03d188386309a4ff576cb58"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb4_support.dart",
+      "sha256": "17ccbc23ab6a6ab22586dbf6649eaac08e47e8d9e98e21fa8e6811dbea46e59e"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_action_models_test.dart",
+      "sha256": "118c3b80294887827acb8f6f11cb0a9cbec04e63f48251fa91564f50b3a5cc59"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_actions_repository_test.dart",
+      "sha256": "9bd5b7041291f82a1f4a4af6e0b9ca7ff7d173a0d82ecbd38c425a784029e28a"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_api_test.dart",
+      "sha256": "21077f8d20cec6c882d0921593f86a9fd9224345eb1080dc873f7368fc8c9587"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_detail_cubit_test.dart",
+      "sha256": "c50d0a63ceec048b25b8e0308f73c89d199babb288a021da4fd82403d257e8d9"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_detail_section_test.dart",
+      "sha256": "d6d2cf445523dec0e4ae527a8ad2722b884029879c95c512048dfef3b598cb8f"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_edit_controller_test.dart",
+      "sha256": "9f63bb07b876b0eb768ec5f31a9c956f141ac0aa3279dad0f9ae5eaad07a3da1"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_edit_page_test.dart",
+      "sha256": "ee05484b342afc2a77717dd0051ccdb72397343cce0fa0f88df285ab76cd4fd8"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_models_test.dart",
+      "sha256": "1313f9c6917efb921cba7946d22a46f7f4ff1d6fd9e35a9175ae631cc68a8823"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_repository_test.dart",
+      "sha256": "750f710a708e8e5b25bed4ea8be5e7b9501f76f68cd671651b2f5abb3eb3850c"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/photo_detail_multibird_integration_test.dart",
+      "sha256": "e2195690cd0c61a7fcb7b4b3408dd9e30287e81727463c8775b3052911be53c7"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/support.dart",
+      "sha256": "03c183d7d1fa86f1e9fd0cfe1ae436621f46024c1877aa00aca729e72a6db1ab"
+    }
+  ],
+  "next": "MB5 independent subject offline synchronization and rollback; real integration uses the existing agreed N2/N4 contract."
+}

@@ -58,7 +58,7 @@ class _FilterSheetState extends State<FilterSheet> {
                     alignment: Alignment.center,
                     children: [
                       Text(
-                        '筛选照片',
+                        widget.initial.multiBirdOnly ? '筛选多鸟照片' : '筛选照片',
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.brandDark, fontWeight: FontWeight.w900),
                       ),
                       Align(
@@ -183,6 +183,7 @@ class _FilterSheetState extends State<FilterSheet> {
   void _apply() {
     widget.onApply(
       PhotoQuery(
+        multiBirdOnly: widget.initial.multiBirdOnly,
         sort: _sort,
         search: _search.text.trim().isEmpty ? null : _search.text.trim(),
         species: _species.text.trim().isEmpty ? null : _species.text.trim(),

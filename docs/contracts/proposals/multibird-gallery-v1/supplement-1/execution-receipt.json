@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充1",
+  "implementation_profile": "multibird-gallery-v1@app-20261210.1",
+  "local_valid": true,
+  "app_contract_selected": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "app_runtime_wired": false,
+  "home_category_button_implemented": false,
+  "backend_http_verified": false,
+  "device_deployment_verified": false,
+  "old_v1_mb0_mb1_intact": true,
+  "runtime_baseline_checked": true,
+  "runtime_unchanged": true,
+  "cases": 155,
+  "positive_cases": 85,
+  "negative_cases": 70,
+  "transitions": 9,
+  "errors": [],
+  "remaining": [
+    "补充2：首页分类、分页、缓存与复制联动",
+    "补充3：演示/真实数据联调和验收"
+  ],
+  "checked_at": "2026-12-10T02:51:21.817997Z",
+  "completed_at": "2026-12-10T02:51:22.073401+00:00",
+  "scope": "Rules, additive contract, fixtures, validation tools and one backend handoff; production UI/HTTP deferred to supplement 2",
+  "runtime_files_unchanged": 400,
+  "validation": {
+    "contract_cases": 155,
+    "positive_cases": 85,
+    "negative_cases": 70,
+    "transitions": 9,
+    "positive_transitions": 5,
+    "negative_transitions": 4,
+    "contract_tests_passed": 315,
+    "supplement_1_tests_passed": 174,
+    "tests_failed": 0,
+    "tests_skipped": 0,
+    "flutter_analyze": "No issues found",
+    "git_diff_check": "passed",
+    "relative_markdown_links_checked": 28
+  },
+  "evidence": [
+    {
+      "path": "build/mgc1-validation.json",
+      "sha256": "04a6ad056eeadb2c03755c0f6918f2d3fcdeeace491eed6d6a83dd232742a89c"
+    },
+    {
+      "path": "build/mgc1-contract-tests.jsonl",
+      "sha256": "f0611cd00a1e1cd1795fce8fb3938818b1d84e78fc09418d10b52f98272fa25b"
+    },
+    {
+      "path": "build/mgc1-analyze.txt",
+      "sha256": "3d68130f2e969b4af053ff4ca2e8c72fb68f99231310625b159112127f3853b8"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/artifact-manifest.json",
+      "sha256": "fee470bc3f82dd0d5ad6bd08c699c0dab046c3b2a62c47967d9b838acd4ba780"
+    }
+  ],
+  "head_unchanged": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "original_stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+  "commit_created": false,
+  "pushed": false,
+  "backend_handoff": "docs/implementation/多鸟分类-补充1-后端筛选与计数交付说明-2026-12-10.md"
+}

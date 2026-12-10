@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "batch": "MB2",
+  "checked_at": "2026-12-09T13:22:25.013333+00:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_scope_complete": true,
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "device_deployment_verified": false,
+  "tests": {
+    "full_suite": {
+      "passed": 2823,
+      "skipped": 10,
+      "failed": 0
+    },
+    "mb2_passed": 95,
+    "mb2_by_file": {
+      "multi_bird_api_test.dart": 8,
+      "multi_bird_models_test.dart": 49,
+      "multi_bird_repository_test.dart": 38
+    }
+  },
+  "checks": {
+    "flutter_analyze_full": "no_issues",
+    "dart_analyze_scoped": "no_issues",
+    "existing_v1_mb0_mb1_local_contracts": "passed",
+    "relative_document_links": {
+      "passed": 25
+    }
+  },
+  "backend_required_file": "docs/implementation/MB2-盒子端必须交付的接口与数据-2026-12-09.md",
+  "source_head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "worktree": "MB1 materials and MB2 implementation remain uncommitted; original stash retained.",
+  "artifacts": [
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_api.dart",
+      "sha256": "9fb000a4ecfe543871cdfbfd9ae8d9173a21d07c33108c33beb9508f180470fe"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_repository_impl.dart",
+      "sha256": "80e2d055275487fb303f7a9bf29e41f296a793376ab8beafcc30b755075574ac"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_models.dart",
+      "sha256": "9563b6b988908e9019564356e4cf03bcb94e0789d307e942b97cb21f544330a4"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_repository.dart",
+      "sha256": "3d3d0e73e26ea6270ea0a8c55b2da65a84010eececa629234512f7b72042660b"
+    },
+    {
+      "path": "lib/bird_companion/app/app_dependencies.dart",
+      "sha256": "53dbedeef71cf81c949f6d0e3292ce408fe5d57f64ee85118eda632fc8fce668"
+    },
+    {
+      "path": "lib/bird_companion/core/network/api_endpoints.dart",
+      "sha256": "cc746a2fa7e06f21e246d98f58100aaea4ca6bfab0b9475c6580a04d20c7f1c3"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_api_test.dart",
+      "sha256": "3f1cc22a394b6bde0ef5fc72fa96e135fc62e8f80d8c2c1e381a69f092d0356c"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_models_test.dart",
+      "sha256": "1313f9c6917efb921cba7946d22a46f7f4ff1d6fd9e35a9175ae631cc68a8823"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_repository_test.dart",
+      "sha256": "750f710a708e8e5b25bed4ea8be5e7b9501f76f68cd671651b2f5abb3eb3850c"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/support.dart",
+      "sha256": "03c183d7d1fa86f1e9fd0cfe1ae436621f46024c1877aa00aca729e72a6db1ab"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb2/implementation-profile.json",
+      "sha256": "51a76e317831be47869d53586838913ca68e95945880f520ce4f60f2b3c63a97"
+    },
+    {
+      "path": "docs/implementation/MB2-盒子端必须交付的接口与数据-2026-12-09.md",
+      "sha256": "d6efa4e0eb7a883e99aa4d45bae1dcaf31183780d55c73d53d6e84a1ef146bd8"
+    },
+    {
+      "path": "docs/implementation/MB2-App数据接入实施回执-2026-12-09.md",
+      "sha256": "d1325ccbdb7d1627c8783709897c28d344b7b279fd3b55f264347da82fbb1a4f"
+    }
+  ],
+  "next": "MB3 read-only UI may proceed using this App-confirmed profile. Backend adapts existing china_v8 and delivers R0/N1 for real integration.",
+  "documentation_corrections": [
+    {
+      "date": "2026-12-10",
+      "path": "docs/implementation/MB2-App数据接入实施回执-2026-12-09.md",
+      "previous_sha256": "093b8c7a0f0626c326860c52c412c199f109c07b2a9013ffbfc11c9cec5d47bc",
+      "sha256": "d1325ccbdb7d1627c8783709897c28d344b7b279fd3b55f264347da82fbb1a4f",
+      "reason": "Wrap the repository read example in an async function with explicit imports and parameters to fix Markdown injected Dart syntax errors during IDE commit checks.",
+      "runtime_or_wire_contract_changed": false,
+      "historical_test_results_unchanged": true
+    }
+  ]
+}

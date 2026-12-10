@@ -9,9 +9,11 @@ abstract final class ApiEndpoints {
   // birdbox-v1@1.0.0 endpoint inventory remains exactly frozen.
   static const apiV1Prefix = '/api/v1';
   static const recognitionCapabilities = '$apiV1Prefix/recognition-capabilities';
+  // App-confirmed multibird-v1 extension. Kept outside immutable birdbox-v1.
+  static String multiBirdRecognition(String fileId) => '$apiV1Prefix/files/${Uri.encodeComponent(fileId)}/bird-recognition';
   static const importAnalysisStatusTemplate = '$apiV1Prefix/projects/{project_id}/import-analysis';
   static String importAnalysisStatus(String projectId) => '$apiV1Prefix/projects/${Uri.encodeComponent(projectId)}/import-analysis';
-  static String recognitionEvents(String jobId) => '$apiV1Prefix/jobs/$jobId/recognition-events';
+  static String recognitionEvents(String jobId) => '$apiV1Prefix/jobs/${Uri.encodeComponent(jobId)}/recognition-events';
   static String startSmartFollow(String jobId) => '$apiV1Prefix/jobs/$jobId/smart-follow-sessions';
   static String smartFollowSession(String sessionId) => '$apiV1Prefix/smart-follow-sessions/$sessionId';
   static String smartFollowCopyJobs(String sessionId) => '${smartFollowSession(sessionId)}/copy-jobs';
@@ -85,4 +87,7 @@ abstract final class ApiEndpoints {
   // 2026-12-03 反馈契约的能力探测；用 apiV1Prefix 组合，不进入冻结的
   // birdbox-v1@1.0.0 端点清单。
   static const feedbackCapabilities = '$apiV1Prefix/feedback-capabilities';
+  static String multiBirdDecision(String fileId, String subjectId) => '${multiBirdRecognition(fileId)}/subjects/${Uri.encodeComponent(subjectId)}/decision';
+  static String multiBirdHistory(String fileId) => '${multiBirdRecognition(fileId)}/history';
+  static String multiBirdSummaries(String projectId) => '$apiV1Prefix/projects/${Uri.encodeComponent(projectId)}/bird-recognition-summaries/query';
 }

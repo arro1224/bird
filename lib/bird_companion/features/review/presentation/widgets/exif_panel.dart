@@ -6,7 +6,7 @@ class ExifPanel extends StatelessWidget {
   @override
   Widget build(BuildContext c) => ExpansionTile(
     title: const Text('拍摄参数'),
-    children: exif.entries.map((e) => ListTile(title: Text(_label(e.key)), trailing: Text('${e.value}'))).toList(),
+    children: exif.entries.map((e) => ListTile(title: Text(_label(e.key)), subtitle: Text('${e.value}', softWrap: true))).toList(),
   );
 }
 

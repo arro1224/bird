@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "batch": "MB1",
+  "status": "app_draft_pending_backend",
+  "rules": [
+    {
+      "id": "legacy_box",
+      "input": "R0 404 或 multibird 缺失/null",
+      "action": "保留旧照片详情/审阅；不显示无鸟；不调用N1–N4"
+    },
+    {
+      "id": "future_version",
+      "input": "multibird.contract_version 不是 multibird-v1",
+      "action": "仅该扩展不支持，保留原有能力；不猜测未来字段"
+    },
+    {
+      "id": "auth_or_transport",
+      "input": "R0/N1 401/403/超时/5xx",
+      "action": "认证恢复或可重试错误；保留已有内容；不等价于不支持或无鸟"
+    },
+    {
+      "id": "inconsistent_capability",
+      "input": "R0 声明支持，但 N1 返回404",
+      "action": "区分FILE_NOT_FOUND/MULTIBIRD_UNSUPPORTED，保留旧内容并提示能力/资源变化；不显示无鸟"
+    },
+    {
+      "id": "legacy_single_result",
+      "input": "旧照片存在Top-K或旧subjects数组，但没有新快照",
+      "action": "保留旧结果；Top-K不推导多鸟，旧数组不自动补稳定ID"
+    },
+    {
+      "id": "new_single_subject",
+      "input": "新快照candidate_count=1且未截断",
+      "action": "隐藏多鸟切换条，保留逐鸟身份；原照片操作不变"
+    },
+    {
+      "id": "legacy_species_write",
+      "input": "旧照片级user_species写入 + 新多鸟结果",
+      "action": "由capability明确primary_projection或read_only。primary_projection需要同事务同步主鸟人工层/历史/版本；read_only模式服务端须阻止旧写入且提供明确错误，不把旧写入变成成功的静默覆盖"
+    },
+    {
+      "id": "offline_downgrade",
+      "input": "新逐鸟日志遇到旧客户端",
+      "action": "独立命名空间；旧客户端忽略，不能回退updateReview；照片锁仍共享"
+    },
+    {
+      "id": "query_copy",
+      "input": "一照片含N目标",
+      "action": "照片/主鸟筛选、待审照片数和资产复制口径保持；任意鸟筛选与全目标导出后续单独能力"
+    },
+    {
+      "id": "receipt_after_reanalysis",
+      "input": "原请求已提交但响应丢失，之后识别重跑",
+      "action": "同键同体先取回原回执；回执是提交时快照，不覆盖已知更新revision，随后重读N1"
+    }
+  ]
+}

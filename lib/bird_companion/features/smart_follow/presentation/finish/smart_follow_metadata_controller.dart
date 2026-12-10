@@ -125,18 +125,7 @@ class SmartFollowMetadataController extends ChangeNotifier {
     });
   }
 
-  bool _samePreview(SmartFollowMetadataPreview a, SmartFollowMetadataPreview b) =>
-      a.previewId == b.previewId &&
-      a.ready == b.ready &&
-      a.previewToken == b.previewToken &&
-      a.targetMediaId == b.targetMediaId &&
-      a.targetDisplayName == b.targetDisplayName &&
-      a.expiresAt == b.expiresAt &&
-      a.writeMode == b.writeMode &&
-      a.requiresPartialConfirmation == b.requiresPartialConfirmation &&
-      a.partialConfirmationKnown == b.partialConfirmationKnown &&
-      SmartFollowMetadataPreview.countKeys.every((key) => a.count(key) == b.count(key)) &&
-      listEquals(a.blockedReasons, b.blockedReasons);
+  bool _samePreview(SmartFollowMetadataPreview a, SmartFollowMetadataPreview b) => a.hasSameConfirmation(b);
 
   Future<void> _facts() async {
     _check();

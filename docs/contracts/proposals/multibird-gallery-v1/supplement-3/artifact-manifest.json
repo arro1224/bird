@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充3",
+  "artifacts": [
+    {
+      "path": "docs/implementation/多鸟分类-补充3-本地演示与验收交付回执-2026-12-10.md",
+      "sha256": "431b0cba47d8002d91a836e534491ce0d37613c1370af6c49f4783abcedd5b35"
+    },
+    {
+      "path": "docs/implementation/多鸟分类-补充3-真实盒子复测交付清单-2026-12-10.md",
+      "sha256": "f978336a51186eb51fc8ab07b2e260614779b8ef91f62739a35651cf949cba10"
+    },
+    {
+      "path": "tool/acceptance/multibird_gallery_lab_server.dart",
+      "sha256": "2aee171596e5a7a7e3aaf51aa5ca9888a601ee8d9a5aa3fe75ab7267ab50a59e"
+    },
+    {
+      "path": "tool/acceptance/verify_multibird_gallery_http.dart",
+      "sha256": "cec40cdc8354282539400879b1ad32f2dbfbdbecbcecad59efb2c874f2f38b39"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc3_http_acceptance_test.dart",
+      "sha256": "59bfc39967185e5df75693097dbb02b8f5f936e0d9c3d9bbe3de60d0d5fcef5a"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc3_preview_test.dart",
+      "sha256": "6ccff749e281d135d8e1230c4155b955c2bc456c6edd6da1de617024879022a6"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-3/README.md",
+      "sha256": "7b99ede178727a2f4286c83036640d4147b01b82f39894d0f63c531b9a289c42"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-3/execution-receipt.json",
+      "sha256": "6db76dc6fe7b590953bfd76e0e40fbf6699f73e56e963ea14608cf7539f544a7"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/01_多鸟首页_合成HTTP.png",
+      "sha256": "0fcaf827a98a8e7c94ead50dc89cc5853d5d1354f1dfa75d9b842260d494c1dc"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/02_多鸟离线_缓存范围.png",
+      "sha256": "855987050a71c537cdcabefc867b60d050ace2db386862c20950e10a53d8708f"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/http-evidence.json",
+      "sha256": "37278daf81bf9d23dd05b9c309b5c48c94bb13d2731e524d1591210e0d9755f2"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/readonly-probe.json",
+      "sha256": "34ea69b4eb513e341b16285b7fd04dd7558446bfcad053c64e575c41677dc129"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/验收预览.html",
+      "sha256": "7ab8c56df8bcc50ce66160f546d688ea412560313ff8a2070adea82db31357b8"
+    }
+  ]
+}

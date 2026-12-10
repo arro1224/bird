@@ -17,6 +17,7 @@ class PhotoQuery {
     this.recommendedOnly = false,
     this.groupId,
     this.sceneId,
+    this.multiBirdOnly = false,
   });
 
   final String? cursor;
@@ -34,6 +35,7 @@ class PhotoQuery {
   final bool recommendedOnly;
   final String? groupId;
   final String? sceneId;
+  final bool multiBirdOnly;
 
   factory PhotoQuery.fromJson(Map<String, dynamic> json) => PhotoQuery(
     pageSize: (json['page_size'] as num?)?.toInt() ?? 60,
@@ -50,9 +52,11 @@ class PhotoQuery {
     recommendedOnly: json['recommended_only'] == true,
     groupId: json['group_id']?.toString(),
     sceneId: json['scene_id']?.toString(),
+    multiBirdOnly: json['bird_count_min'] == 2,
   );
 
   Map<String, dynamic> toJson() => {
+    if (multiBirdOnly) 'bird_count_min': 2,
     'page_size': pageSize,
     'sort': sort,
     if (species?.isNotEmpty == true) 'species': species,
@@ -72,6 +76,7 @@ class PhotoQuery {
   /// rc3 复制协议使用的完整筛选快照。分页、排序和游标不影响集合，
   /// 因此不进入该对象；没有任何限制条件时返回 null。
   Map<String, dynamic>? toCopyFilterV1() {
+    if (multiBirdOnly) throw StateError('多鸟筛选必须先固定照片选择，不能使用旧复制筛选');
     String? text(String? value) {
       final normalized = value?.trim();
       return normalized == null || normalized.isEmpty ? null : normalized;
@@ -124,6 +129,7 @@ class PhotoQuery {
   };
 
   List<String> get activeLabels => [
+    if (multiBirdOnly) '多鸟',
     if (species?.isNotEmpty == true) '鸟种：$species',
     if (search?.isNotEmpty == true) '搜索：$search',
     if (minScore != null) '照片质量 ≥ $minScore 星',
@@ -145,6 +151,7 @@ class PhotoQuery {
   PhotoQuery forQuickCategory(String? category) => PhotoQuery(
     sort: sort,
     pageSize: pageSize,
+    multiBirdOnly: category == 'multibird',
     recognitionState: const {'recognized', 'needs_review'}.contains(category) ? category : null,
     analysisState: category == 'filtered' ? 'skipped' : null,
     keepState: const {'pending', 'keep', 'discard', 'featured'}.contains(category) ? category : null,
@@ -168,6 +175,7 @@ class PhotoQuery {
     String? sceneId,
     bool clearCursor = false,
     bool clearKeepState = false,
+    bool? multiBirdOnly,
   }) => PhotoQuery(
     cursor: clearCursor ? null : cursor ?? this.cursor,
     pageSize: pageSize ?? this.pageSize,
@@ -184,6 +192,7 @@ class PhotoQuery {
     recommendedOnly: recommendedOnly ?? this.recommendedOnly,
     groupId: groupId ?? this.groupId,
     sceneId: sceneId ?? this.sceneId,
+    multiBirdOnly: multiBirdOnly ?? this.multiBirdOnly,
   );
 }
 

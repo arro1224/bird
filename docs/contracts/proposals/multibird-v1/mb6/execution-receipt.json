@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "batch": "MB6",
+  "checked_at": "2026-12-10T00:43:25.284950+08:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_scope_complete": true,
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "device_deployment_verified": false,
+  "installed_apk_verified": false,
+  "scope": [
+    "N3 strict read DTOs and capability gating",
+    "album multi-target count and primary species",
+    "truncated count disclosure",
+    "version-scoped stale cache",
+    "bounded list-first version recovery",
+    "safe paginated photo detail navigation",
+    "photo selection/filter/copy semantics retained"
+  ],
+  "interface": "POST /api/v1/projects/{projectId}/bird-recognition-summaries/query",
+  "existing_contract_extended": false,
+  "newly_wired_existing_route": "N3",
+  "max_photos_per_query": 60,
+  "request_project_version_source": "existing photo list data.version, never max photo version",
+  "summary_write_queue_used": false,
+  "photo_count_scope_changed": false,
+  "safety": {
+    "session_device_generation_base_epoch_checked": true,
+    "project_snapshot_and_photo_versions_checked": true,
+    "exact_response_id_set_checked": true,
+    "late_page_responses_discarded": true,
+    "conflict_automatic_attempt_limit": 3,
+    "cache_namespace": "album:multibird:v1:",
+    "auth_errors_use_cache": false,
+    "transient_R0_failure_can_use_verified_cache": true
+  },
+  "tests": {
+    "full_suite": {
+      "passed": 3092,
+      "skipped": 10,
+      "failed": 0
+    },
+    "new_MB6_cases": 96,
+    "multibird_by_file": {
+      "multi_bird_actions_repository_test.dart": 28,
+      "multi_bird_action_models_test.dart": 17,
+      "multi_bird_api_test.dart": 12,
+      "multi_bird_detail_cubit_test.dart": 16,
+      "multi_bird_edit_controller_test.dart": 12,
+      "multi_bird_detail_section_test.dart": 18,
+      "multi_bird_gallery_cubit_test.dart": 18,
+      "multi_bird_edit_page_test.dart": 13,
+      "multi_bird_models_test.dart": 49,
+      "multi_bird_gallery_widgets_test.dart": 14,
+      "multi_bird_gallery_integration_test.dart": 3,
+      "multi_bird_offline_repository_test.dart": 42,
+      "multi_bird_repository_test.dart": 38,
+      "multi_bird_summary_models_test.dart": 21,
+      "multi_bird_summary_repository_test.dart": 38,
+      "multi_bird_offline_widgets_test.dart": 12,
+      "multi_bird_sync_service_test.dart": 8,
+      "photo_detail_multibird_integration_test.dart": 4
+    },
+    "preview_render_cases": 5,
+    "analyze": "No issues found!",
+    "contract_local_valid": true,
+    "frozen_historical_evidence_intact": true,
+    "git_diff_check": true
+  },
+  "test_logs": [
+    "build/mb6-full-tests-final.jsonl",
+    "build/mb6-analyze-final.log",
+    "build/mb6-contracts.json",
+    "build/mb6-preview-verified-tests.log"
+  ],
+  "preview_harness": "build/mb6_showcase_test.dart (local ignored helper)",
+  "backend_handoff": "docs/implementation/MB6-盒子端N3摘要联调交付说明-2026-12-10.md",
+  "git": {
+    "head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+    "original_stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+    "commit_created": false,
+    "push_performed": false
+  },
+  "artifacts": [
+    {
+      "path": "lib/bird_companion/core/network/api_endpoints.dart",
+      "sha256": "8be0d954c39a0b6c6d45502cb8d918b2f559ab32216acc78dc2998b022db5b99"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_models.dart",
+      "sha256": "bb59abb7c23d22d4690223ce1b110691783343b8b29ff5788edbba221d51a213"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/domain/multi_bird_summaries.dart",
+      "sha256": "95118389e0cb09910cb90814b2a98824e2f9a478f356df7e93193aef346526c7"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_api.dart",
+      "sha256": "beb363a491e0edf73da11c6901daefe1808cf6dd84837d62a50c64c57088375c"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_repository_impl.dart",
+      "sha256": "4007c11fa495c950eebf66a8263228d817d96773d3fd919d6ce19e4389f3f56e"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/gallery_cubit.dart",
+      "sha256": "7fafd5f4b342a8e4455818ff1ba40e308ab56efdea86b8acfe9c1b91ee845dc5"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/gallery_page.dart",
+      "sha256": "d81460b10a601c1478ecb411714e59f46db7b5e5b3c1d64564aca438a1c955c9"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/widgets/photo_tile.dart",
+      "sha256": "6b92999365bfcf7dcdf23c76abc53a273a042e222695b6458be626f38ba3f54a"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/widgets/multi_bird_tile_summary.dart",
+      "sha256": "89f7df5653e023288c776aa403aa078384c870740db43aa8e253ef22020422da"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/widgets/gallery_bird_summary_notice.dart",
+      "sha256": "0d96bfe3eb2626e313f9fcc032ed6c1979cf373a162c9a6ff86f95365d11c6af"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb6_support.dart",
+      "sha256": "4013a2b78f4850352ef4abb830f67a4bfb5741b5deb3cf9681576449614a7813"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb6_gallery_support.dart",
+      "sha256": "0ca8ab022462d45e9637213b48a9d10f69c4812ded4e0138b51a13ba0b85f55e"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_api_test.dart",
+      "sha256": "bc0d83b2e4a8e590180069bd7b985a703a2007e4150dc6a04a5314345a522a15"
+    },
+    {
+      "path": "test/bird_companion/nov18_navigation_test_support.dart",
+      "sha256": "5902da5b01760a5f5d44c13d142711e6a5facb95ae444bd36a11544f00b706ce"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "2b6e8cd6a781dda1a29e44ef2a4b307d5cc3e9804c7e78a91e8e9c2f243efc19"
+    },
+    {
+      "path": "docs/implementation/MB6-相册摘要与入口联动实施回执-2026-12-10.md",
+      "sha256": "f8b9074e52387e50b4bcf955ff4a8c20c2432126cb89a10270ca7dbaea704c27"
+    },
+    {
+      "path": "docs/implementation/MB6-盒子端N3摘要联调交付说明-2026-12-10.md",
+      "sha256": "67c91cf41ac1ab5e5c2089c0c8f26c9e982cde979d1868203952b48230f71f01"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_summary_models_test.dart",
+      "sha256": "2f96388316861e991e3d61239ba1aec1375b11d08d8cf35680f66831edde98e1"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_summary_repository_test.dart",
+      "sha256": "6b43459ea7bd903da1e0892a0c9cb42e8af4bda8b961266a4de921ed22bc7122"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_gallery_cubit_test.dart",
+      "sha256": "50026d02f63d0c515e0d45b8adba9bde3a5030a10d9502e0fecd5b5021424d1b"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_gallery_widgets_test.dart",
+      "sha256": "e9aefe46458ffda65df837acce3f50df9b1bd615d62048935760436c04fe6a22"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_gallery_integration_test.dart",
+      "sha256": "0b8237d382ff3def184330ff6017b81b321be294d38ca24613e4bce287646a66"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/index.html",
+      "sha256": "d603c5b15ffd9521a2d4a1c62d5d73a825152bfed8eebbd91f868408d118da80"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/多选_仍按照片.png",
+      "sha256": "8159163b6c632fbfbccc1d17f7bbdb63f3c139c4c671752136a830e98e0af4b7"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/截断计数_明示范围.png",
+      "sha256": "1a88ad95bbedda7c674933d3a474087bb27e2c1dc5fc9aa23f0796e7f1c8247f"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/摘要不可用_可刷新.png",
+      "sha256": "ec01a454907e0bab1155ce09ac337e9119a08d19af1441017b9ec4440c9a8feb"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/相册_多目标入口.png",
+      "sha256": "885598170a9f0d2f1a4f32d0f1616b33eef122c5e0e9cb983c7efcd2b52e2f15"
+    },
+    {
+      "path": "outputs/MB6_相册摘要与入口预览_20261210/缓存_摘要提示.png",
+      "sha256": "29bbb2cc745eebbe189aa35ea4495a8231973500eda923f4a7aa20d6c8aa6c3c"
+    }
+  ]
+}

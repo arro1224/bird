@@ -18,6 +18,11 @@ import 'package:aves/bird_companion/features/connection/presentation/direct_ap_h
 import 'package:aves/bird_companion/features/connection/data/ble/ble_diagnostic_snapshot_service.dart';
 import 'package:aves/bird_companion/features/connection/data/platform/birdbox_ble_diagnostic_file_platform.dart';
 import 'package:aves/bird_companion/features/recognition/recognition_repository.dart';
+import 'package:aves/bird_companion/features/multibird/data/multi_bird_api.dart';
+import 'package:aves/bird_companion/features/multibird/data/multi_bird_sync_service.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_actions.dart';
+import 'package:aves/bird_companion/features/multibird/data/multi_bird_repository_impl.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_repository.dart';
 import 'package:aves/bird_companion/features/smart_follow/data/smart_follow_api.dart';
 import 'package:aves/bird_companion/features/smart_follow/data/smart_follow_repository.dart';
 import 'package:aves/bird_companion/features/smart_follow/presentation/entry/smart_follow_creation_service.dart';
@@ -90,6 +95,9 @@ import 'package:aves/bird_companion/features/storage/data/storage_api.dart';
 import 'package:aves/bird_companion/features/storage/data/storage_repository_impl.dart';
 import 'package:aves/bird_companion/features/storage/domain/storage_repository.dart';
 import 'package:flutter/widgets.dart';
+import 'package:aves/bird_companion/features/gallery/data/multibird_gallery_api.dart';
+import 'package:aves/bird_companion/features/gallery/data/multibird_gallery_repository.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_summaries.dart';
 
 /// 为拍鸟伴侣功能提供全局、可替换的依赖入口。
 ///
@@ -108,7 +116,7 @@ class BirdCompanionDependencies {
     required this.provisioningRepository,
     required this.deviceRepository,
     required this.batchRepository,
-    required this.photoRepository,
+    required PhotoRepository photoRepository,
     required this.reviewRepository,
     required this.reviewCheckpointStore,
     required this.copyRepository,
@@ -132,7 +140,7 @@ class BirdCompanionDependencies {
     required this.phoneDiagnostics,
     required this.phoneWifi,
     required this.isEmbeddedDemo,
-  }) {
+  }) : _legacyPhotoRepository = photoRepository {
     // R3：WebSocket 只当唤醒信号，仓储收到后重读会话（不拿 payload 数字改状态）。
     // 断线期间漏掉的通知由页面/前台的显式 refresh 补齐，不依赖这条订阅。
     smartFollowRepository.bindEvents(eventClient.events);
@@ -146,6 +154,26 @@ class BirdCompanionDependencies {
 
   final ApiClient apiClient;
   late final recognitionRepository = RecognitionRepository(apiClient, cache, dataChangeBus, () => deviceSessionCubit.state.device?.id);
+  late final MultiBirdRepository multiBirdRepository = MultiBirdRepositoryImpl(
+    MultiBirdApi(apiClient),
+    cache,
+    deviceId: () => deviceSessionCubit.state.device?.id,
+    isConnected: () => deviceSessionCubit.state.isConnected,
+    projectWrites: pendingOperationStore,
+    changeBus: dataChangeBus,
+    changes: dataChangeBus.changes,
+    refreshes: refreshCoordinator.changes.map((_) {}),
+  );
+  late final multiBirdSyncService = MultiBirdSyncService(
+    multiBirdRepository as MultiBirdOfflineActions,
+    sessions: deviceSessionCubit.stream.map((_) {}),
+    transports: connectivityMonitor.onTransportChanged,
+    refreshes: refreshCoordinator.changes.map((_) {}),
+    legacyChanges: pendingOperationStore.changes.map((_) {}),
+    onApplied: () async {
+      await birdSyncService.synchronize();
+    },
+  );
 
   /// SmartFollow 边识别边复制（F3）。页面经它读写会话，禁止直接拿 ApiClient
   /// 调 smart-follow 端点，否则快照合并与幂等规则会被绕过。
@@ -176,7 +204,15 @@ class BirdCompanionDependencies {
   final ProvisioningRepository provisioningRepository;
   final DeviceRepository deviceRepository;
   final BatchRepository batchRepository;
-  final PhotoRepository photoRepository;
+  final PhotoRepository _legacyPhotoRepository;
+  late final PhotoRepository photoRepository = MultibirdGalleryRepository(
+    legacy: _legacyPhotoRepository,
+    summaries: multiBirdRepository as MultiBirdSummaries,
+    api: MultibirdGalleryApi(apiClient),
+    cache: cache,
+    deviceId: () => deviceSessionCubit.state.device?.id,
+    connected: () => deviceSessionCubit.state.isConnected,
+  );
   final ReviewRepository reviewRepository;
   final ReviewCheckpointStore reviewCheckpointStore;
   final CopyRepository copyRepository;
@@ -465,6 +501,7 @@ class BirdCompanionDependencies {
       phoneWifi: phoneWifiOverride ?? const MethodChannelPhoneWifiPlatform(),
       isEmbeddedDemo: isEmbeddedDemo,
     );
+    dependencies.multiBirdSyncService.start();
     dependencies.birdSyncService.start();
     unawaited(dependencies.appBuildIdentity.read().then((build) => phoneDiagnostics.record({'event': 'phone_build_identified', ...build})));
     Future<void> recordNetworkType() async {
@@ -486,6 +523,7 @@ class BirdCompanionDependencies {
       final deviceId = state.device?.id.trim();
       final deviceChanged = deviceId != dependencies._traceDeviceId;
       dependencies._traceDeviceId = deviceId;
+      if (deviceChanged) dependencies.multiBirdRepository.resetForSessionChange();
       if (deviceChanged && provisioningRepository is DirectApNetworkPreparation) {
         unawaited(
           (provisioningRepository as DirectApNetworkPreparation).selectDirectApDevice(deviceId).catchError((Object error) {
@@ -727,7 +765,7 @@ class BirdCompanionDependencies {
     unawaited(refreshCoordinator.dispose());
     unawaited(dataChangeBus.dispose());
     unawaited(pendingOperationStore.dispose());
-    unawaited(Future.wait([phoneDiagnostics.dispose(), bleScanDiagnosticStore.dispose(), bleConnectionDiagnosticStore.dispose()]).whenComplete(cache.close));
+    unawaited(Future.wait([multiBirdSyncService.dispose(), multiBirdRepository.dispose(), phoneDiagnostics.dispose(), bleScanDiagnosticStore.dispose(), bleConnectionDiagnosticStore.dispose()]).whenComplete(cache.close));
   }
 }
 

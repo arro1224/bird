@@ -20,6 +20,10 @@ import 'package:aves/bird_companion/features/review/data/review_checkpoint_store
 import 'package:aves/bird_companion/features/settings/data/settings_store.dart';
 import 'package:aves/bird_companion/features/gallery/domain/review_count_reducer.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_models.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_repository.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_summaries.dart';
+import 'package:aves/bird_companion/core/network/api_exception.dart';
 
 PhotoQuery resolveInitialPhotoQuery({
   required PhotoQuery fallback,
@@ -28,13 +32,15 @@ PhotoQuery resolveInitialPhotoQuery({
   String? preferredSort,
 }) {
   var restored = !restoreSavedView || savedView == null ? fallback : PhotoQuery.fromJson(Map<String, dynamic>.from(savedView));
-  if (restoreSavedView && savedView != null && savedView['view_schema_version'] != 2 && restored.keepState == 'pending') {
+  if (restoreSavedView && savedView != null && !const {2, 3}.contains(savedView['view_schema_version']) && restored.keepState == 'pending') {
     restored = PhotoQuery.fromJson({...restored.toJson(), 'keep_state': null, 'analysis_state': null, 'recognition_state': 'needs_review'});
   }
   return preferredSort == null ? restored : restored.copyWith(sort: preferredSort, clearCursor: true);
 }
 
 enum GalleryCountsStatus { unread, loading, fresh, stale }
+
+enum GalleryBirdSummaryStatus { hidden, loading, fresh, cache, unavailable, needsVersion, failed }
 
 class GalleryState {
   const GalleryState({
@@ -64,6 +70,12 @@ class GalleryState {
     this.resultComplete = true,
     this.cacheScope = PhotoCacheScope.none,
     this.countsFromLocalCache = false,
+    this.projectVersion,
+    this.birdSummaries = const {},
+    this.birdSummaryStatus = GalleryBirdSummaryStatus.hidden,
+    this.multiBirdCount,
+    this.unknownBirdCount,
+    this.multiBirdMessage,
   });
   final bool loading, hasMore;
   final bool fromCache;
@@ -89,6 +101,11 @@ class GalleryState {
   final bool resultComplete;
   final PhotoCacheScope cacheScope;
   final bool countsFromLocalCache;
+  final int? projectVersion;
+  final Map<String, MultiBirdSummary> birdSummaries;
+  final GalleryBirdSummaryStatus birdSummaryStatus;
+  final int? multiBirdCount, unknownBirdCount;
+  final String? multiBirdMessage;
   GalleryState copyWith({
     bool? loading,
     List<PhotoSummary>? items,
@@ -118,6 +135,14 @@ class GalleryState {
     bool? resultComplete,
     PhotoCacheScope? cacheScope,
     bool? countsFromLocalCache,
+    int? projectVersion,
+    bool clearProjectVersion = false,
+    Map<String, MultiBirdSummary>? birdSummaries,
+    GalleryBirdSummaryStatus? birdSummaryStatus,
+    int? multiBirdCount,
+    int? unknownBirdCount,
+    String? multiBirdMessage,
+    bool replaceMultiBird = false,
   }) => GalleryState(
     loading: loading ?? this.loading,
     items: items ?? this.items,
@@ -145,6 +170,12 @@ class GalleryState {
     resultComplete: resultComplete ?? this.resultComplete,
     cacheScope: cacheScope ?? this.cacheScope,
     countsFromLocalCache: countsFromLocalCache ?? this.countsFromLocalCache,
+    projectVersion: clearProjectVersion ? null : projectVersion ?? this.projectVersion,
+    birdSummaries: birdSummaries ?? this.birdSummaries,
+    birdSummaryStatus: birdSummaryStatus ?? this.birdSummaryStatus,
+    multiBirdCount: replaceMultiBird ? multiBirdCount : multiBirdCount ?? this.multiBirdCount,
+    unknownBirdCount: replaceMultiBird ? unknownBirdCount : unknownBirdCount ?? this.unknownBirdCount,
+    multiBirdMessage: replaceMultiBird ? multiBirdMessage : multiBirdMessage ?? this.multiBirdMessage,
   );
 
   String? get firstConflictFileId => conflictFileIds.isEmpty ? null : conflictFileIds.first;
@@ -174,6 +205,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     this._checkpointStore,
     this._settingsStore,
     this._batchSummaries,
+    this._multiBirdSummaries,
   ]) : super(
          GalleryState(
            gridColumns: _settingsGridColumns(_settingsStore),
@@ -196,6 +228,8 @@ class GalleryCubit extends Cubit<GalleryState> {
   final ReviewCheckpointStore? _checkpointStore;
   final SettingsStore? _settingsStore;
   final BatchSummaryReader? _batchSummaries;
+  final MultiBirdSummaries? _multiBirdSummaries;
+  int _birdSummaryEpoch = 0, _birdVersionRetries = 0;
   Future<void>? _summaryRefresh;
   bool _summaryRefreshQueued = false;
   int _summaryEpoch = 0;
@@ -246,7 +280,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     _versionReadAttempts++;
     _backgroundPaused = _versionReadAttempts >= 3;
     _record('gallery_snapshot_deferred', version: error.receivedVersion, outcome: _backgroundPaused ? 'manual_retry' : 'retry');
-    emit(state.copyWith(loading: false, filtering: false, hasMore: false, resultComplete: false, error: _backgroundPaused ? error : null));
+    emit(state.copyWith(loading: false, filtering: false, hasMore: false, resultComplete: false, items: state.query.multiBirdOnly ? const [] : null, replaceMultiBird: state.query.multiBirdOnly, error: _backgroundPaused ? error : null));
   }
 
   void _checkSnapshot(PhotoPage page, {bool append = false}) {
@@ -418,6 +452,10 @@ class GalleryCubit extends Cubit<GalleryState> {
         conflictOperationCount: operations.conflict,
         conflictFileIds: operations.conflictFileIds,
         clearError: true,
+        birdSummaries: const {},
+        birdSummaryStatus: GalleryBirdSummaryStatus.hidden,
+        clearProjectVersion: true,
+        replaceMultiBird: true,
       ),
       cached,
     );
@@ -445,6 +483,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     if (!automatic) {
       _backgroundPaused = false;
       _versionReadAttempts = 0;
+      _birdVersionRetries = 0;
     }
     unawaited(refreshSummary(force: query == null));
     final q = (query ?? state.query).copyWith(clearCursor: true);
@@ -474,7 +513,7 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   Future<void> _executeRefresh(PhotoQuery q, String? device, GalleryTiming? timing, {bool preferFresh = false}) async {
     final generation = ++_requestGeneration;
-    final filtering = PhotoQueryPlan(q).requiresLocalScan;
+    final filtering = q.multiBirdOnly || PhotoQueryPlan(q).requiresLocalScan;
     final trace = timing ?? GalleryTiming.start();
     trace?.event('query_start', {
       'local_scan': filtering,
@@ -536,6 +575,12 @@ class GalleryCubit extends Cubit<GalleryState> {
             loading: false,
             filtering: false,
             items: p.items,
+            replaceMultiBird: true,
+            multiBirdCount: p.multiBirdCount,
+            unknownBirdCount: p.unknownBirdCount,
+            multiBirdMessage: p.multiBirdMessage,
+            projectVersion: p.projectVersion,
+            clearProjectVersion: p.projectVersion == null,
             query: q.next(p.nextCursor),
             hasMore: p.hasMore && p.nextCursor != null,
             fromCache: p.fromCache,
@@ -551,10 +596,11 @@ class GalleryCubit extends Cubit<GalleryState> {
           p,
         ),
       );
+      unawaited(_refreshBirdSummaries());
       if (hadCachedCounts && p.cachedCounts == null) unawaited(refreshSummary(force: true));
       await _cache?.write(albumViewCacheKey(deviceNamespace: device, projectId: batchId), {
         ...q.toJson(),
-        'view_schema_version': 2,
+        'view_schema_version': q.multiBirdOnly ? 3 : 2,
         // 任务页复制入口会复用这份视图；带上时间，避免几天前的筛选被当成这次的范围。
         'view_saved_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -580,7 +626,8 @@ class GalleryCubit extends Cubit<GalleryState> {
       trace?.event('query_failed', {'error_type': e.runtimeType.toString()});
       if (!_isCurrent(generation, device)) return;
       _backgroundPaused = true;
-      emit(state.copyWith(loading: false, filtering: false, error: e, resultComplete: false));
+      final authFailure = e is ApiException && (e.statusCode == 401 || e.statusCode == 403);
+      emit(state.copyWith(loading: false, filtering: false, error: e, resultComplete: false, items: q.multiBirdOnly && authFailure ? const [] : null, replaceMultiBird: q.multiBirdOnly));
     } finally {
       if (identical(_activeCancellation, cancellationToken)) {
         _activeCancellation = null;
@@ -701,11 +748,13 @@ class GalleryCubit extends Cubit<GalleryState> {
         fromCache: preview == null ? null : progress.fromCache,
         scannedCount: progress.scannedCount,
         matchedCount: progress.matchedCount,
+        projectVersion: state.query.multiBirdOnly ? progress.projectVersion : null,
       ),
     );
   }
 
   void _cancelActiveQuery({bool invalidateGeneration = false}) {
+    _birdSummaryEpoch++;
     _activeCancellation?.cancel();
     _activeCancellation = null;
     _runningRefresh = null;
@@ -757,6 +806,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     }
     if (change is RecognitionFactsChanged && (change.projectId != batchId || change.deviceId != _currentDevice)) return;
     if (change is AnalysisCompleted && (change.projectId != batchId || change.deviceId != _currentDevice)) return;
+    if (change is MultiBirdDecisionApplied && (change.projectId != batchId || change.deviceId != _currentDevice)) return;
     if (change is ReviewDecisionChanged && ((_currentDevice != null && change.deviceId != _currentDevice) || (change.projectId != null && change.projectId != batchId))) {
       return;
     }
@@ -764,6 +814,9 @@ class GalleryCubit extends Cubit<GalleryState> {
       _applyPhotoPreferences();
       return;
     }
+    if (change is BatchReviewDecisionChanged && (change.projectId != batchId || _currentDevice != null && change.deviceId != _currentDevice)) return;
+    _birdSummaryEpoch++;
+    emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.hidden, replaceMultiBird: true));
     if (change is! ReviewDecisionChanged && change is! BatchReviewDecisionChanged) {
       emit(state.copyWith(countsStatus: state.pendingCount == null ? GalleryCountsStatus.unread : GalleryCountsStatus.stale));
     }
@@ -874,6 +927,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     }
     if (state.loading || !state.hasMore) return;
     final generation = ++_requestGeneration;
+    _birdSummaryEpoch++;
     final device = _boundDevice;
     final token = PhotoQueryCancellationToken(isCurrent: () => _isCurrent(generation, device));
     _activeCancellation = token;
@@ -895,6 +949,10 @@ class GalleryCubit extends Cubit<GalleryState> {
             loading: false,
             query: state.query.next(p.nextCursor),
             items: merged,
+            replaceMultiBird: true,
+            multiBirdCount: p.multiBirdCount,
+            unknownBirdCount: p.unknownBirdCount,
+            multiBirdMessage: p.multiBirdMessage,
             hasMore: hasMore,
             fromCache: p.fromCache,
             cachedAt: p.cachedAt,
@@ -910,6 +968,7 @@ class GalleryCubit extends Cubit<GalleryState> {
           p,
         ),
       );
+      unawaited(_refreshBirdSummaries());
     } on PhotoSnapshotChanged catch (error) {
       if (_isCurrent(generation, device)) _deferSnapshot(error);
     } on PhotoQueryCancelled {
@@ -922,6 +981,87 @@ class GalleryCubit extends Cubit<GalleryState> {
         _activeCancellation = null;
         _scheduleBackgroundRefresh();
       }
+    }
+  }
+
+  Future<void> _refreshBirdSummaries() async {
+    final source = _multiBirdSummaries;
+    if (source == null || _closing || isClosed) return;
+    final epoch = ++_birdSummaryEpoch;
+    final device = _boundDevice;
+    final projectVersion = state.projectVersion;
+    bool current() => !_closing && !isClosed && epoch == _birdSummaryEpoch && device == _currentDevice && projectVersion == state.projectVersion;
+    if (state.items.isEmpty) return;
+    try {
+      final supported = await source.summarySupport();
+      if (!current()) return;
+      if (supported != true) {
+        emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: supported == false ? GalleryBirdSummaryStatus.hidden : GalleryBirdSummaryStatus.unavailable));
+        return;
+      }
+    } catch (_) {
+      if (current()) emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.failed));
+      return;
+    }
+    if (projectVersion == null) {
+      emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.needsVersion));
+      return;
+    }
+    final photos = {
+      for (final p in state.items)
+        if (p.version != null) p.id: p.version!,
+    };
+    if (photos.isEmpty) {
+      emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.needsVersion));
+      return;
+    }
+    final retained = Map<String, MultiBirdSummary>.from(state.birdSummaries)..removeWhere((id, s) => !photos.containsKey(id) || s.photoVersion != photos[id]);
+    final missing = photos.entries.where((e) => !retained.containsKey(e.key)).toList();
+    var fromCache = state.birdSummaryStatus == GalleryBirdSummaryStatus.cache;
+    var unavailable = photos.length != state.items.length;
+    emit(state.copyWith(birdSummaries: Map.unmodifiable(retained), birdSummaryStatus: GalleryBirdSummaryStatus.loading));
+    try {
+      for (var offset = 0; offset < missing.length; offset += 60) {
+        final slice = missing.skip(offset).take(60);
+        final result = await source.summaries(batchId, expectedProjectVersion: projectVersion, photoVersions: Map.fromEntries(slice));
+        if (!current()) return;
+        if (result.source == MultiBirdReadSource.unsupported) {
+          emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.hidden));
+          return;
+        }
+        fromCache |= result.source == MultiBirdReadSource.cache;
+        unavailable |= result.source == MultiBirdReadSource.offlineUnavailable || result.items.length < slice.length;
+        // Re-check at the presentation boundary, including optional test and
+        // alternate repositories, before assigning data to a visible card.
+        for (final item in result.items.values) {
+          if (!slice.any((e) => e.key == item.fileId) || item.photoVersion != null && item.photoVersion != photos[item.fileId]) throw const MultiBirdSummarySnapshotChanged(null);
+          retained[item.fileId] = item;
+        }
+      }
+      if (!current()) return;
+      _birdVersionRetries = 0;
+      emit(
+        state.copyWith(
+          birdSummaries: Map.unmodifiable(retained),
+          birdSummaryStatus: fromCache
+              ? GalleryBirdSummaryStatus.cache
+              : unavailable
+              ? GalleryBirdSummaryStatus.unavailable
+              : GalleryBirdSummaryStatus.fresh,
+        ),
+      );
+    } on MultiBirdSummarySnapshotChanged catch (error) {
+      if (!current()) return;
+      _birdVersionRetries++;
+      _observeVersion(error.projectVersion);
+      emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.failed, hasMore: false, resultComplete: false));
+      if (_birdVersionRetries < 3) {
+        _reconnectQueued = true;
+        _scheduleBackgroundRefresh();
+      }
+    } catch (_) {
+      if (!current()) return;
+      emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.failed));
     }
   }
 

@@ -1,0 +1,55 @@
+{
+  "batch": "MB1",
+  "checked_at": "2026-12-08T10:13:39.531451+00:00",
+  "local_scope_complete": true,
+  "joint_contract_frozen": false,
+  "backend_http_verified": false,
+  "deployment_verified": false,
+  "version": "0.2.0-app-draft.1",
+  "counts": {
+    "operations": 5,
+    "schemas": 24,
+    "cases": 107,
+    "positive_cases": 61,
+    "negative_cases": 46,
+    "transitions": 10,
+    "receipt_replays": 9,
+    "states": 10
+  },
+  "tests": {
+    "passed": 152,
+    "failed": 0,
+    "skipped": 0,
+    "by_file": {
+      "multibird_contract_validation_test.dart": 136,
+      "contract_validation_test.dart": 5,
+      "mb0_multibird_readiness_test.dart": 11
+    }
+  },
+  "checks": {
+    "local_contract_verifier": "passed",
+    "dart_analyze": "no_issues",
+    "frozen_v1_regression": "passed",
+    "joint_input_gate": {
+      "exit_code": 2,
+      "result": "expected_pending"
+    },
+    "independent_schema_check": {
+      "validator": "installed jsonschema 3.2.0 Draft7Validator",
+      "scope": "independent check of the Draft-7-compatible keywords used by this 2020-12 schema bundle; not a full OpenAPI validator",
+      "definitions_checked": 24,
+      "positive_examples_checked": 61,
+      "schema_negative_examples_rejected": 15,
+      "passed": true
+    },
+    "locked_artifacts_sha256": "passed",
+    "locked_text_line_endings": "LF",
+    "relative_document_links": {
+      "passed": 41
+    }
+  },
+  "artifact_manifest_sha256": "7e7fa1c90c0bdb79df4733b54e717066755aa584dd29a9d8414c04c53d1d2c2d",
+  "app_runtime_diff_paths": [],
+  "source_head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "next": "Backend review and joint freeze, then MB2 real data integration."
+}

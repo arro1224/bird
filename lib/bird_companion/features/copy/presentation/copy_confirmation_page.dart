@@ -113,6 +113,7 @@ class _CopyConfirmationPageState extends State<CopyConfirmationPage> {
                   ),
                 ),
           dataChanges: dependencies.dataChangeBus,
+          ownerDeviceId: _deviceId,
           sessionChanges: dependencies.deviceSessionCubit.stream.map((_) {}),
           refreshSignals: dependencies.refreshCoordinator.changes.map((_) {}),
           diagnostic: (event) => dependencies.connectionAttempts.record({...event, 'device_id': _deviceId}),

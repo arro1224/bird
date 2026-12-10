@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "batch": "MB8",
+  "checked_at": "2026-12-10T02:18:43.109003+08:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_scope_complete": true,
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "device_deployment_verified": false,
+  "installed_apk_verified": false,
+  "physical_device_performance_frozen": false,
+  "real_target_disk_export_verified": false,
+  "scope": [
+    "immutable unique source selection",
+    "copy source and target path integrity",
+    "photo upper bound for selected assets",
+    "owned source fact invalidation",
+    "complete metadata reconfirmation",
+    "existing primary projection and explicit copied-metadata update semantics"
+  ],
+  "new_server_routes": [],
+  "standard_metadata_schema": "birdbox-review-effective-v2",
+  "optional_all_target_sidecar_status": "app-draft example only; not advertised as deployed",
+  "tests": {
+    "shared_full_suite": {
+      "passed": 3166,
+      "skipped": 10,
+      "failed": 0
+    },
+    "new_cases_in_batch": 31,
+    "new_by_file": {
+      "mb8_copy_integrity_test.dart": 8,
+      "mb8_metadata_confirmation_test.dart": 15,
+      "mb8_selection_http_test.dart": 8
+    },
+    "new_cases_total": 74,
+    "artifact_probe_cases": 1,
+    "analyze": "No issues found!",
+    "local_contracts": true,
+    "frozen_historical_evidence_intact": true,
+    "git_diff_check": true
+  },
+  "test_logs": [
+    "build/mb78-full-tests-final.jsonl",
+    "build/mb78-analyze-final.log",
+    "build/mb78-contracts.json",
+    "build/mb78-artifact-probe.log",
+    "build/mb7-layout-tests-final.log"
+  ],
+  "backend_handoff": "docs/implementation/MB7-MB8-后端联调与导出交付说明-2026-12-10.md",
+  "remaining_batch": "MB9 real-box end-to-end and release validation",
+  "git": {
+    "head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+    "original_stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+    "commit_created": false,
+    "push_performed": false
+  },
+  "artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "b26e693ddd41a7c295c33c2b87e6c4fa0f67f5c5d49a92e9e1f03fa3889b8d3f"
+    },
+    {
+      "path": "docs/implementation/MB7-MB8-后端联调与导出交付说明-2026-12-10.md",
+      "sha256": "5b49b31795eb297694f606030f8b610311e725a029c10e0f60ff6b9841995102"
+    },
+    {
+      "path": "docs/implementation/MB8-复制持续复制与元数据实施回执-2026-12-10.md",
+      "sha256": "801c0902e8ce528ae2cd49a36fded4ddc460e914cc3b4ea81d7abe6c1bcb7666"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/data/copy_api.dart",
+      "sha256": "5cca15589d4465e9eaa66d3327b0a7466c429d70897a76b227649295d32bd4a1"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/domain/copy_plan_integrity.dart",
+      "sha256": "df55085e751176450a700bfb0cfec5db0f990a7bcb1860a665042a5340ae86c7"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/presentation/copy_config_cubit.dart",
+      "sha256": "607b78f6f8bfc66a83596ef0909fa043e0fbfa5e5d1b5720d2643a95db1d540f"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/presentation/copy_confirmation_page.dart",
+      "sha256": "be657d93a4985647b4b2ce0c5bc0c90335ed31bddc8cf4d511400b6de5017d29"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/presentation/copy_metadata_page.dart",
+      "sha256": "c0b1ace6a0efd2b9cea0cda8b53b0b665bda271103bce99f760a15a735827396"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/presentation/pages/copy_job_detail_page.dart",
+      "sha256": "19b228bf01ae2d75657eb39e798ba462b08cd62fbe11feee372afbd33f7a9aec"
+    },
+    {
+      "path": "lib/bird_companion/features/smart_follow/domain/smart_follow_metadata.dart",
+      "sha256": "dab30c4571f8168556e636dcbd3cb2dc270bf82ab896be8d57638a7fec527c30"
+    },
+    {
+      "path": "lib/bird_companion/features/smart_follow/presentation/finish/smart_follow_metadata_controller.dart",
+      "sha256": "701ca1ec8d80b0a99910ceb1efcb5711832fd08b13a7dab72b3aec89b2cda506"
+    },
+    {
+      "path": "outputs/MB8_复制与元数据兼容样例_20261210/IMG0001.xmp.example",
+      "sha256": "e28ae8a9846b6777fe67516ecc4e088386f6a2e8c73155d94268bb8b7f713120"
+    },
+    {
+      "path": "outputs/MB8_复制与元数据兼容样例_20261210/README.md",
+      "sha256": "ef92db95252f35edd5de70be1c735e3177f59314f19df263d31d61d3de365dfd"
+    },
+    {
+      "path": "outputs/MB8_复制与元数据兼容样例_20261210/all-targets.sidecar.example.json",
+      "sha256": "64d18dc081fd9f47d6a80c74fe4de43f69047285e6c429ac995ca3f5e8199ca5"
+    },
+    {
+      "path": "outputs/MB8_复制与元数据兼容样例_20261210/primary-projection.example.json",
+      "sha256": "559261ae4345f2ba88c088f27fe74ebbc010e32046153b28d69ecc154e9d2152"
+    },
+    {
+      "path": "test/bird_companion/features/copy/mb8_copy_integrity_test.dart",
+      "sha256": "b81cec4e10ca99d13e4481765d937716cc45adc5f47c1f7d3dc5ad3046b6d54a"
+    },
+    {
+      "path": "test/bird_companion/features/copy/mb8_metadata_confirmation_test.dart",
+      "sha256": "f3526e271583aaf22455822dc7d75e31137a36d5ebcb6a53f18ef59b2050803d"
+    },
+    {
+      "path": "test/bird_companion/features/copy/mb8_selection_http_test.dart",
+      "sha256": "6cf191af43de45630ebc2e434995e7f9ad71f0bf5448bc3d47f9cb331974dbc7"
+    }
+  ]
+}

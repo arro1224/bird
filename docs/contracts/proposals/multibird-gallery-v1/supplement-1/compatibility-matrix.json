@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "rules": [
+    {
+      "id": "legacy_without_n3",
+      "behavior": "入口可见，解释当前盒子暂不支持；不显示假零或假空结果"
+    },
+    {
+      "id": "n3_without_new_gallery",
+      "behavior": "逐页全项目扫描 + 每批最多60张N3，固定项目版本，未完成显示进度；只筛可见页不成立"
+    },
+    {
+      "id": "server_filter",
+      "behavior": "能力协商和显式头启用服务端全项目筛选；每页绑定项目版本、完整筛选及排序"
+    },
+    {
+      "id": "offline",
+      "behavior": "只显示匹配设备/项目/照片版本的缓存范围，不冒充当前项目总数"
+    },
+    {
+      "id": "auth_failure",
+      "behavior": "401/403先恢复认证，不按离线缓存继续查询受限数据"
+    },
+    {
+      "id": "future_or_missing_extension",
+      "behavior": "新扩展独立协商；已有N3可继续扫描，旧文件接口与R0.multibird严格对象保持原状"
+    },
+    {
+      "id": "counts_unavailable",
+      "behavior": "统计子能力关闭时返回null，索引未就绪用503；不得使用0表示缺失"
+    },
+    {
+      "id": "copy",
+      "behavior": "全筛选复制须完成一致枚举，显式选择可用已核对的子集；原复制API只接收固定唯一资产集合"
+    },
+    {
+      "id": "reanalysis",
+      "behavior": "项目版本变化拒绝旧游标、重新查询与统计；新revision不按编号迁移草稿"
+    },
+    {
+      "id": "species_and_tags",
+      "behavior": "同种两只算多鸟；手动多鸟标签不产生分类；鸟种搜索沿用原主鸟投影，非任意对象搜索"
+    }
+  ]
+}

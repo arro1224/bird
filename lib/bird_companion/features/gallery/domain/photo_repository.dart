@@ -17,6 +17,9 @@ class PhotoQueryProgress {
     this.fromCache = false,
     this.previewItems,
     this.projectVersion,
+    this.multiBirdCount,
+    this.unknownBirdCount,
+    this.multiBirdMessage,
   });
 
   final int scannedCount;
@@ -24,6 +27,9 @@ class PhotoQueryProgress {
   final bool complete;
   final bool fromCache;
   final int? projectVersion;
+
+  final int? multiBirdCount, unknownBirdCount;
+  final String? multiBirdMessage;
 
   /// The first visible batch of matches, before the remaining pages finish.
   final List<PhotoSummary>? previewItems;
@@ -81,6 +87,9 @@ class PhotoPage {
     this.matchedCount,
     this.cachedCounts,
     this.projectVersion,
+    this.multiBirdCount,
+    this.unknownBirdCount,
+    this.multiBirdMessage,
   });
   final List<PhotoSummary> items;
   final bool hasMore;
@@ -93,6 +102,8 @@ class PhotoPage {
   final int? matchedCount;
   final PhotoCachedCounts? cachedCounts;
   final int? projectVersion;
+  final int? multiBirdCount, unknownBirdCount;
+  final String? multiBirdMessage;
 }
 
 /// Counts of known cached photos, never authoritative whole-project totals.

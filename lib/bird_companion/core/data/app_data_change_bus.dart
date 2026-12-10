@@ -88,6 +88,13 @@ class RecognitionFactsChanged extends AppDataChange {
   final Set<String> fileIds;
 }
 
+class MultiBirdDecisionApplied extends AppDataChange {
+  const MultiBirdDecisionApplied({required this.deviceId, required this.projectId, required this.fileId, required this.photoVersion, required this.operationId})
+    : super(const {AppDataResource.photos, AppDataResource.batches, AppDataResource.sync}, reason: 'multibird_decision_applied');
+  final String deviceId, projectId, fileId, operationId;
+  final int photoVersion;
+}
+
 class AnalysisCompleted extends AppDataChange {
   const AnalysisCompleted({
     required this.deviceId,

@@ -367,13 +367,13 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                 _trace(dependencies, {'event': 'copy_scope_resolved', 'scope_source': 'ask_recognized', 'scope': 'recognized_assets', 'device_id': sourceDeviceId, 'project_id': batchId});
                 args = CopyConfirmationArgs(batchId, scope: 'recognized_assets', enableSmartFollow: true, sourceDeviceId: sourceDeviceId);
               } else {
-                final savedFilter = savedQuery.toCopyFilterV1();
+                final savedFilter = savedQuery.multiBirdOnly ? null : savedQuery.toCopyFilterV1();
                 _trace(dependencies, {
                   'event': 'copy_scope_resolved',
                   'scope_source': 'album_view',
-                  'scope': savedQuery.keepState == 'keep' ? 'selected_assets' : 'filtered_assets',
+                  'scope': savedQuery.multiBirdOnly || savedQuery.keepState == 'keep' ? 'selected_assets' : 'filtered_assets',
                   'filter_field_count': savedFilter?.length ?? 0,
-                  'selection_present': savedQuery.keepState == 'keep',
+                  'selection_present': savedQuery.multiBirdOnly || savedQuery.keepState == 'keep',
                   'device_id': sourceDeviceId,
                   'project_id': batchId,
                 });
@@ -384,11 +384,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                   copies: dependencies.copyRepository,
                   deviceId: sourceDeviceId,
                   enableSmartFollow: true,
-                  isCurrent: () =>
-                      mounted &&
-                      dependencies.deviceSessionCubit.state.isConnected &&
-                      dependencies.deviceSessionCubit.state.device?.id == sourceDeviceId &&
-                      controller.activeBatchId == batchId,
+                  isCurrent: () => mounted && dependencies.deviceSessionCubit.state.isConnected && dependencies.deviceSessionCubit.state.device?.id == sourceDeviceId && controller.activeBatchId == batchId,
                 );
               }
               if (!mounted) return;
@@ -683,7 +679,12 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                         batchId: sourceProjectId,
                         recognitionJobId: taskId,
                         onModeChanged: (_) {},
-                        onSnapshot: () => unawaited(Navigator.of(context).pushNamed<void>(BirdRoutes.copyConfirmation, arguments: CopyConfirmationArgs(sourceProjectId, scope: 'recognized_assets', sourceDeviceId: sourceDeviceId))),
+                        onSnapshot: () => unawaited(
+                          Navigator.of(context).pushNamed<void>(
+                            BirdRoutes.copyConfirmation,
+                            arguments: CopyConfirmationArgs(sourceProjectId, scope: 'recognized_assets', sourceDeviceId: sourceDeviceId),
+                          ),
+                        ),
                         onOpenRecognition: () => controller.refreshJobDetail(taskId),
                       ),
                   ],

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充1",
+  "implementation_profile": "multibird-gallery-v1@app-20261210.1",
+  "scope": "Additive rule and contract artifacts only; historical runtime baseline is opt-in verification",
+  "artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/PROTOCOL.md",
+      "sha256": "ebf302bf9f927ad455b8c9c36b7615949b011c0a18196c8581590297208d18c7"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/multibird-gallery-v1.schema.json",
+      "sha256": "0b2da7f63ac9164d0158c1730a73da9b4036f87f1ccfa11b9357e9cde68aabfe"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/multibird-gallery-v1.openapi.json",
+      "sha256": "5131e9d2dbee7f33b5671af5d93eb7b92ed76760e907a5383480083948f21ef2"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/implementation-profile.json",
+      "sha256": "8b7734ee08d66bd665a17283cbcb16d40d15133deba745ac2a30451b4f5eab1b"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/compatibility-matrix.json",
+      "sha256": "eeb2627c2b1154a4ebb9bded4b53924fafbf0f206b8199ce1d42a83b40b480fb"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/runtime-baseline.json",
+      "sha256": "d5275fe57c103e8a15265943426ca97edba65b577bc1ae73242e9f21e11fbd28"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/README.md",
+      "sha256": "57783d1084ff050e830888a9f85b550e7dd26898f299f35447a3b5235cb171ab"
+    },
+    {
+      "path": "docs/implementation/多鸟分类-补充1-后端筛选与计数交付说明-2026-12-10.md",
+      "sha256": "a4fa0e2df4f6ce131c6ea4cbe2763320fcb07d7a6cb9505d7be972d2771233bd"
+    },
+    {
+      "path": "test/contracts/multibird-gallery-v1/fixtures.json",
+      "sha256": "d4708ea7c2cf12048efdb71fcb371e67e8274b2048c642b10d9e248828233b99"
+    },
+    {
+      "path": "test/contracts/multibird-gallery-v1/fixture-manifest.json",
+      "sha256": "373e09de741640f103337295b225266bcc034c1e2494f238d4701b785f1ac67f"
+    },
+    {
+      "path": "test/contracts/multibird_gallery_contract_validation_test.dart",
+      "sha256": "03448835606634495a4f99ce450d7db34f31b3254f117a07be9ae5dfd1384ec0"
+    },
+    {
+      "path": "tool/contracts/generate_multibird_gallery_fixtures.py",
+      "sha256": "19a5a3c4d96a5532508776032ecfd52d9bb72dda055482d13f2420b691af644c"
+    },
+    {
+      "path": "tool/contracts/multibird_gallery_contract_validator.dart",
+      "sha256": "fb53ff8f9421e27cb19e43d1e7608ee35d5399c1d8ead2d87796abecf98869d3"
+    },
+    {
+      "path": "tool/contracts/verify_multibird_gallery_contracts.dart",
+      "sha256": "6d1d99d8caaba26564c64b6d41fdc9259b7401c5b729d0df99689fcd70cb2c4d"
+    }
+  ],
+  "immutable_dependencies": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/PROTOCOL.md",
+      "sha256": "de1a1dbdb18ddbc307b5d8b6f1836f59481b2e1bdcc051f168a432fa0cf63468"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/multibird-v1.schema.json",
+      "sha256": "581e66827a8def255d620c94d0bb809d43b697d76205b2e3cc1c79bd880fa346"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/multibird-v1.openapi.json",
+      "sha256": "13409313752866a72bd125da121ba12de3a1302d58e805ffb8faf8185fa79cce"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/mb1-artifacts.json",
+      "sha256": "7e7fa1c90c0bdb79df4733b54e717066755aa584dd29a9d8414c04c53d1d2c2d"
+    },
+    {
+      "path": "docs/contracts/birdbox-v1-baseline.json",
+      "sha256": "a5ecf1879e2a61991358619cfa2ab6d99db081a49fb72b58c1282ffae5396597"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb0-baseline.json",
+      "sha256": "90274d6497a2a373d6aa6dfabe116a1a0268c359cd8ab1863cdcc6e203580009"
+    },
+    {
+      "path": "test/contracts/multibird-v1/fixtures.json",
+      "sha256": "0750a220ccebdf00ab90e4bd73f87d33fb8fefdbdefeac15622e0a7368a558a9"
+    },
+    {
+      "path": "test/contracts/multibird-v1/fixture-manifest.json",
+      "sha256": "e296eab580aa6259b374542cd2a44d3ddcaa06cb99d5b8669d70904f7a8c7a35"
+    }
+  ]
+}

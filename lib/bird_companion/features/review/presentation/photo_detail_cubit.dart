@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/core/models/tag_input.dart';
+import 'package:aves/bird_companion/core/sync/project_write_guard.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/domain/review_save_receipt.dart';
 import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
@@ -60,25 +62,72 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
     SessionRefreshCoordinator? refreshCoordinator,
     this._dataChanges,
     this.projectId,
-  ]) : super(const PhotoDetailState());
+    this._deviceId,
+  ]) : super(const PhotoDetailState()) {
+    _owner = _deviceId?.call();
+    _refreshSubscription = refreshCoordinator?.changes.listen((_) => _reload());
+    _changeSubscription = _dataChanges?.changes.listen((change) {
+      bool owned(String device, String project) => project == projectId && (_owner == null || device == _owner);
+      final relevant = switch (change) {
+        ProjectFilesChanged() => owned(change.deviceId, change.projectId),
+        RecognitionFactsChanged() => owned(change.deviceId, change.projectId) && change.fileIds.contains(_activeId),
+        AnalysisCompleted() => owned(change.deviceId, change.projectId),
+        _ => change.affects(AppDataResource.cache),
+      };
+      if (relevant) _reload();
+    });
+  }
   final ReviewRepository _repository;
   final AppDataChangeBus? _dataChanges;
   final String? projectId;
+  final String? Function()? _deviceId;
+  String? _owner, _activeId;
+  StreamSubscription<int>? _refreshSubscription;
+  StreamSubscription<AppDataChange>? _changeSubscription;
+  int _loadGeneration = 0;
+  bool _reloadAfterRead = false;
+  bool get _currentOwner => _deviceId == null || _deviceId() == _owner;
   void _emitIfOpen(PhotoDetailState next) {
-    if (!isClosed) emit(next);
+    if (!isClosed && _currentOwner) {
+      emit(next);
+      if (!next.saving && !next.loading && _reloadAfterRead && !_loadInFlight) scheduleMicrotask(_reload);
+    }
+  }
+
+  void _reload() {
+    if (isClosed || !_currentOwner || _activeId == null) return;
+    if (_loadInFlight || state.saving) {
+      _reloadAfterRead = true;
+      return;
+    }
+    _reloadAfterRead = false;
+    unawaited(load(_activeId!, preserveDetail: true));
   }
 
   bool _loadInFlight = false;
-  Future<void> load(String id) async {
-    if (isClosed || _loadInFlight || state.saving) return;
+  void invalidateUndoForExternalChange() {
+    if (!isClosed && state.undoEntry != null) _emitIfOpen(state.copyWith(clearUndo: true));
+  }
+
+  Future<void> load(String id, {bool preserveDetail = false}) async {
+    if (isClosed || !_currentOwner || _loadInFlight && id == _activeId || state.saving) return;
+    final generation = ++_loadGeneration;
+    _activeId = id;
     _loadInFlight = true;
-    _emitIfOpen(PhotoDetailState(loading: true, undoEntry: state.undoEntry));
+    _emitIfOpen(PhotoDetailState(detail: preserveDetail && state.detail?.photo.summary.id == id ? state.detail : null, loading: true, undoEntry: state.undoEntry));
     try {
-      _emitIfOpen(PhotoDetailState(detail: await _repository.detail(id), undoEntry: state.undoEntry));
+      final detail = await _repository.detail(id);
+      if (generation != _loadGeneration || isClosed || !_currentOwner) return;
+      final before = state.detail?.photo.summary;
+      final changed = before?.id == id && before?.version != detail.photo.summary.version;
+      _emitIfOpen(PhotoDetailState(detail: detail, undoEntry: changed ? null : state.undoEntry));
     } catch (error) {
-      _emitIfOpen(PhotoDetailState(error: error, undoEntry: state.undoEntry));
+      if (generation == _loadGeneration) _emitIfOpen(PhotoDetailState(error: error, undoEntry: state.undoEntry));
     } finally {
-      _loadInFlight = false;
+      if (generation == _loadGeneration) {
+        _loadInFlight = false;
+        if (_reloadAfterRead) _reload();
+      }
     }
   }
 
@@ -163,7 +212,11 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
       _emitIfOpen(
         state.copyWith(
           saving: false,
-          message: error is ProtocolCompatibilityException ? '照片缺少有效版本，请刷新后重试' : '保存失败，请稍后重试',
+          message: error is ProjectWriteBlocked
+              ? '当前项目有待处理的逐鸟修改，请先完成同步或撤销'
+              : error is ProtocolCompatibilityException
+              ? '照片缺少有效版本，请刷新后重试'
+              : '保存失败，请稍后重试',
           messageIsError: true,
           error: error,
         ),
@@ -341,6 +394,14 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
     } catch (_) {
       return state.detail;
     }
+  }
+
+  @override
+  Future<void> close() async {
+    _loadGeneration++;
+    await _refreshSubscription?.cancel();
+    await _changeSubscription?.cancel();
+    await super.close();
   }
 
   ReviewDetail _withDecision(ReviewDetail detail, UserDecision decision) {

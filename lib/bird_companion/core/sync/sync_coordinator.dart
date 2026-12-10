@@ -1,4 +1,5 @@
 import 'package:aves/bird_companion/core/storage/pending_operation_store.dart';
+import 'project_write_guard.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 
@@ -45,7 +46,7 @@ class SyncCoordinator {
   List<PendingOperation> get operations => _store.readAll();
   Future<void> save(PendingOperation operation) => _store.save(operation);
   bool hasPredecessor(PendingOperation operation) => _store.hasPredecessor(operation);
-  Future<T> serializeProject<T>(PendingOperation operation, Future<T> Function() action) => _store.serializeProject(operation.deviceId ?? '', operation.projectId, action);
+  Future<T> serializeProject<T>(PendingOperation operation, Future<T> Function() action) => _store.serializeProjectGuarded(operation.deviceId ?? '', operation.projectId, action);
 
   PendingOperation? operation(String id) => _store.read(id);
 
@@ -86,6 +87,8 @@ class SyncCoordinator {
         await _store.remove(operation.id);
         syncedCount++;
       } on SyncDeferred {
+        blocked.add(scope);
+      } on ProjectWriteBlocked {
         blocked.add(scope);
       } on BatchTagSyncFailure catch (error) {
         final retryCount = operation.retryCount + 1;

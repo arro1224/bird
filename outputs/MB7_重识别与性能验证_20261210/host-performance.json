@@ -1,0 +1,80 @@
+{
+  "measurement_type": "synthetic Windows Flutter test host; not production device, FPS, GPU or real-box measurements",
+  "created_at": "2026-12-09T18:07:10.711144Z",
+  "fixtures_negotiated_maximum": 256,
+  "production_model_maximum_confirmed": false,
+  "rows": [
+    {
+      "targets": 1,
+      "sample_count": 40,
+      "snapshot_json_utf8_bytes": 1142,
+      "parse_p50_us": 250,
+      "parse_p95_us": 644
+    },
+    {
+      "targets": 4,
+      "sample_count": 40,
+      "snapshot_json_utf8_bytes": 2969,
+      "parse_p50_us": 375,
+      "parse_p95_us": 654
+    },
+    {
+      "targets": 20,
+      "sample_count": 40,
+      "snapshot_json_utf8_bytes": 12736,
+      "parse_p50_us": 936,
+      "parse_p95_us": 1922
+    },
+    {
+      "targets": 256,
+      "sample_count": 40,
+      "snapshot_json_utf8_bytes": 157247,
+      "parse_p50_us": 4662,
+      "parse_p95_us": 5936
+    }
+  ],
+  "decode_size_calculations_only": [
+    {
+      "original": [
+        8000.0,
+        6000.0
+      ],
+      "decode": [
+        2048.0,
+        1536.0
+      ]
+    },
+    {
+      "original": [
+        100000.0,
+        1000.0
+      ],
+      "decode": [
+        2048.0,
+        20.0
+      ]
+    },
+    {
+      "original": [
+        1000.0,
+        100000.0
+      ],
+      "decode": [
+        20.0,
+        2048.0
+      ]
+    }
+  ],
+  "app_read_budget": {
+    "concurrent": 4,
+    "memory_snapshots": 48,
+    "memory_summaries": 512,
+    "cache_entries": 512,
+    "encoded_cache_bytes": 16777216,
+    "image_edge": 2048,
+    "image_pixels": 4194304,
+    "selector_page": 24,
+    "painted_frames": 96
+  },
+  "physical_device_thresholds_frozen": false
+}

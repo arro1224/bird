@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充1",
+  "profile": "multibird-gallery-v1@app-20261210.1",
+  "wire_contract_version": "multibird-gallery-v1",
+  "classification_rule": "completed-detection-min2-v1",
+  "app_contract_selection": "confirmed_under_user_authorized_app_design",
+  "backend_joint_signoff_required_to_develop_app": false,
+  "app_runtime_changed": false,
+  "home_category_button_implemented": false,
+  "backend_http_verified": false,
+  "device_deployment_verified": false,
+  "root_capability_field": "data.multibird_gallery",
+  "opt_in_header": {
+    "X-BirdBox-Multibird-Gallery": "multibird-gallery-v1"
+  },
+  "existing_list_operation": "GET /api/v1/projects/{projectId}/files",
+  "request_filter": "bird_count_min=2",
+  "old_multibird_contract_unchanged": "multibird-v1@app-20261209.1",
+  "copy_strategy": "immutable selected_assets snapshot; do not extend gallery-filter-v1 silently",
+  "next_batch": "多鸟分类补充2：首页全链路"
+}

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "data_origin": "synthetic_loopback_http_not_real_box",
+  "http_read_checks_passed": true,
+  "real_hardware_verified": false,
+  "model_accuracy_verified": false,
+  "target_disk_verified": false,
+  "copy_jobs_created": 0,
+  "project_version": 50,
+  "filtered_photo_count": 4,
+  "project_multibird_photo_count": 4,
+  "photo_ids_sha256": "0a48747a38da268bf33ce6fdd48c0f7e691b95a86afe982e60249db61cd39cc4",
+  "checks": [
+    "capability_and_independent_extension",
+    "complete_filtered_enumeration",
+    "N3_membership_and_versions",
+    "snapshot_pagination_and_photo_counts"
+  ],
+  "errors": []
+}

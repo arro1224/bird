@@ -10,6 +10,7 @@
 library;
 
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 
 /// 会话当前是否可更新信息，以及可更新的规模。
 class SmartFollowMetadataAvailability {
@@ -120,6 +121,21 @@ class SmartFollowMetadataPreview {
 
   /// 没有可更新项时不允许创建任务。
   bool get hasUpdatableItems => updatableAssetCount > 0;
+
+  /// Reconfirm every user-visible choice; equal file counts alone do not prove
+  /// the destination, write policy or partial-update scope stayed unchanged.
+  bool hasSameConfirmation(SmartFollowMetadataPreview other) =>
+      previewId == other.previewId &&
+      previewToken == other.previewToken &&
+      ready == other.ready &&
+      expiresAt == other.expiresAt &&
+      targetMediaId == other.targetMediaId &&
+      targetDisplayName == other.targetDisplayName &&
+      writeMode == other.writeMode &&
+      requiresPartialConfirmation == other.requiresPartialConfirmation &&
+      partialConfirmationKnown == other.partialConfirmationKnown &&
+      countKeys.every((key) => count(key) == other.count(key)) &&
+      listEquals(blockedReasons, other.blockedReasons);
 
   String get writeModeLabel => switch (writeMode) {
     'embed' || 'embedded' || 'embed_only' => '内嵌到支持的副本',

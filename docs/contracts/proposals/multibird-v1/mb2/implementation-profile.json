@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "batch": "MB2",
+  "profile": "multibird-v1@app-20261209.1",
+  "wire_contract_version": "multibird-v1",
+  "based_on_app_draft": "0.2.0-app-draft.1",
+  "contract_selection": "confirmed_by_user_for_app_implementation",
+  "authorization": "用户要求接口由App侧直接确认并实施MB2，仅将必须由盒子完成的内容另行交付。",
+  "backend_joint_signoff_required_to_develop_app": false,
+  "backend_http_verified": false,
+  "device_deployment_verified": false,
+  "implemented_in_app": [
+    "R0 capability read",
+    "N1 typed snapshot read",
+    "device/project/file/session isolation",
+    "persistent snapshot cache",
+    "old-box fallback",
+    "typed event invalidation"
+  ],
+  "next_ui_batch": "MB3",
+  "backend_required_now": [
+    "adapt existing china_v8 per-bird output",
+    "stable persisted subject identity and recognition revision",
+    "upright image coordinate mapping",
+    "SQLite snapshot persistence and existing photo/project version integration",
+    "R0 capability advertisement",
+    "N1 authenticated atomic snapshot endpoint",
+    "real-output and HTTP evidence"
+  ],
+  "algorithm_status": "china_v8 per-bird capability exists according to supplied report; formal App pipeline remains china_v6 according to that report; no board access performed",
+  "source_documents": [
+    {
+      "file": "BirdBox_china_v8_部署与测试报告.md",
+      "sha256": "38c48f62a10e5b0138ea977c34f1b35fe631da4d61ef484b23997eb5295a3f4a",
+      "verification": "document_report_only"
+    },
+    {
+      "file": "MB0-多鸟识别后端交接回执-2026-12-09(1).md",
+      "sha256": "4a2a14caf77be9268941b1d848dcd13523118cda07b36846f08e6b1a900e7862",
+      "verification": "document_report_only"
+    }
+  ],
+  "pending_historical_gates": "MB0/MB1 joint/hardware checks retain their historical pending status; they do not block this user-authorized App implementation."
+}

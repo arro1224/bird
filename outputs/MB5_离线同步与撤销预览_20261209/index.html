@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MB5 离线同步与撤销 · 界面预览</title>
+<style>:root{font-family:"Microsoft YaHei",sans-serif;background:#f7f4eb;color:#17351f;color-scheme:light}body{max-width:1160px;margin:auto;padding:30px 20px}h1{font-size:26px}p,small{line-height:1.8;color:#60705e}a{color:#245c2b;text-decoration:none}nav{display:flex;gap:10px;flex-wrap:wrap;margin:24px 0}nav a{padding:8px 14px;border:1px solid #bccab5;border-radius:18px;background:#fffdf6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:24px;align-items:start}article{background:#e9ecdf;padding:14px;border-radius:20px;scroll-margin:20px}h2{font-size:17px;margin:4px 0 12px}img{display:block;width:100%;height:auto;border-radius:12px}small{display:block;margin-top:10px}footer{margin-top:28px;border-top:1px solid #c9d1c3;padding-top:18px;line-height:1.8}</style>
+<h1>MB5 离线同步与撤销</h1>
+<p>2026-12-09 · 实际 Flutter 组件渲染，使用合成测试数据和原设计示意图片。截图明确区分本机草稿与盒子已确认结果，不是设备 HTTP、数据库事务、APK 或实机验收。点击图片查看原尺寸。</p>
+<nav><a href="#draft">本机草稿</a><a href="#editor">撤销待同步</a><a href="#queue">同步列表</a><a href="#synced">已同步</a><a href="#confirm">补偿确认</a><a href="#undone">撤销结果</a></nav>
+<main class="grid">
+<article id="draft"><h2>离线草稿 · 照片详情</h2><a href="离线草稿_照片详情.png"><img src="离线草稿_照片详情.png" alt="照片仍显示原AI结果，单独提示本机待同步鸟种"></a><small>本机人工草稿单独标记，主鸟和原始 AI 结果没有被伪装修改。</small></article>
+<article id="editor"><h2>待同步编辑页</h2><a href="离线草稿_编辑页.png"><img src="离线草稿_编辑页.png" alt="未发送记录可以撤销，连接原盒子后同步"></a><small>已排队内容固定；可经确认撤销，重新连接会自动同步。</small></article>
+<article id="queue"><h2>逐鸟待同步列表</h2><a href="待同步列表.png"><img src="待同步列表.png" alt="列表区分仅本机、结果未知和冲突状态"></a><small>只展示当前盒子的记录，未知结果不能被直接当作未发送草稿删除。</small></article>
+<article id="synced"><h2>恢复连接 · 已同步</h2><a href="恢复连接_已同步.png"><img src="恢复连接_已同步.png" alt="人工结论已确认，提供撤销上次逐鸟修改入口"></a><small>保存回执后更新结果；保留原 AI，不给人工结论附模型概率。</small></article>
+<article id="confirm"><h2>撤销已同步修改 · 确认</h2><a href="撤销已同步修改_确认.png"><img src="撤销已同步修改_确认.png" alt="确认恢复当前鸟先前结论，后续更新会阻止撤销"></a><small>撤销前核对当前目标，用新 N2 请求补偿；不删除原历史。</small></article>
+<article id="undone"><h2>补偿完成 · 恢复 AI</h2><a href="撤销后_恢复AI.png"><img src="撤销后_恢复AI.png" alt="人工覆盖清空，原始AI结果恢复，照片级字段保持原作用域"></a><small>示例原先没有人工覆盖，因此补偿恢复 AI；原先有人工值时恢复其名称与 ID。</small></article>
+</main>
+<footer><a href="../../docs/implementation/MB5-逐鸟离线同步与回滚实施回执-2026-12-09.md">MB5 实施回执</a> · <a href="../../docs/implementation/MB4-盒子端N2与N4联调交付说明-2026-12-09.md">沿用后端 N2 / N4 联调说明</a> · 下一批 MB6：相册多鸟摘要和入口。</footer></html>

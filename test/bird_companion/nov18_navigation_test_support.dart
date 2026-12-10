@@ -26,6 +26,7 @@ import 'package:aves/bird_companion/features/jobs/domain/job_repository.dart';
 import 'package:aves/bird_companion/features/recognition/recognition_repository.dart';
 import 'package:aves/bird_companion/features/review/data/review_checkpoint_store.dart';
 import 'package:aves/bird_companion/features/settings/data/settings_store.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_repository.dart';
 import 'package:aves/bird_companion/features/smart_follow/data/smart_follow_repository.dart';
 import 'package:aves/bird_companion/features/smart_follow/presentation/entry/smart_follow_creation_service.dart';
 import 'package:aves/bird_companion/features/storage/domain/card_scan_result.dart';
@@ -77,6 +78,8 @@ class B4Dependencies extends Fake implements BirdCompanionDependencies {
   @override
   final photoRepository = B4Photos();
   @override
+  final MultiBirdRepository multiBirdRepository = B4LegacyMultiBirdRepository();
+  @override
   final storageRepository = B4Storage();
   @override
   final reviewCheckpointStore = ReviewCheckpointStore.memory();
@@ -113,6 +116,8 @@ class B4Dependencies extends Fake implements BirdCompanionDependencies {
     await refreshCoordinator.dispose();
   }
 }
+
+class B4LegacyMultiBirdRepository extends Fake implements MultiBirdRepository {}
 
 class B4Session extends Cubit<DeviceSessionState> implements DeviceSessionCubit {
   B4Session() : super(DeviceSessionState(phase: DeviceSessionPhase.connected, device: connection('box-a')));

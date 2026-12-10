@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "batch": "MB3",
+  "checked_at": "2026-12-09T22:04:05.760363+08:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_read_only_scope_complete": true,
+  "states": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6",
+    "C2",
+    "C3"
+  ],
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "device_deployment_verified": false,
+  "installed_apk_verified": false,
+  "tests": {
+    "full_suite": {
+      "passed": 2861,
+      "skipped": 10,
+      "failed": 0
+    },
+    "latest_ui_and_preview": {
+      "passed": 63,
+      "failed": 0,
+      "by_file": {
+        "multi_bird_detail_cubit_test.dart": 16,
+        "multi_bird_detail_section_test.dart": 18,
+        "photo_detail_multibird_integration_test.dart": 3,
+        "photo_detail_navigation_test.dart": 18,
+        "build/mb3_showcase_test.dart": 8
+      }
+    },
+    "full_suite_log": "build/mb3-full-tests-final.jsonl",
+    "latest_ui_log": "build/mb3-ui-verified.jsonl",
+    "latest_ui_note": "Final selector typography and preview shell adjustments are covered by the follow-up UI suite."
+  },
+  "checks": {
+    "dart_analyze_full": "no_issues",
+    "dart_analyze_final_scope": "no_issues",
+    "existing_v1_mb0_mb1_local_contracts": "passed",
+    "git_diff_check": "passed",
+    "relative_document_and_preview_links": {
+      "passed": 38
+    }
+  },
+  "interfaces_reused": [
+    "R0",
+    "N1",
+    "existing photo detail, EXIF, keep, tags, featured and photo history"
+  ],
+  "new_backend_interfaces_in_mb3": [],
+  "deferred": {
+    "MB4": [
+      "C1 subject edit",
+      "restore AI",
+      "N2 online writes",
+      "N4 subject history"
+    ],
+    "MB6": [
+      "gallery multibird badges",
+      "N3 summaries"
+    ]
+  },
+  "preview": {
+    "path": "outputs/MB3_只读界面预览_20261209/index.html",
+    "data_source": "contract fixtures and source design illustrative photos",
+    "rendering": "actual Flutter read-only components; page shell uses test controls",
+    "hardware_evidence": false,
+    "visually_reviewed_states": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "C2",
+      "C3"
+    ],
+    "image_coordinate_limit": "Aspect-ratio guard cannot detect a same-ratio crop; backend must guarantee upright uncropped preview identity."
+  },
+  "backend_required_file": "docs/implementation/MB2-盒子端必须交付的接口与数据-2026-12-09.md",
+  "source_head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "worktree": "MB1, MB2 and MB3 remain uncommitted; no push performed.",
+  "preserved_stash": {
+    "ref": "stash@{0}",
+    "sha": "dba5d0039ae5f9802b18671bfe112d84e971fb87"
+  },
+  "artifacts": [
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_cubit.dart",
+      "sha256": "0d0fa8a886c34b5b10f6d40a29fd8c2c387bed2e1b01ba2f885fa188af5189ba"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_section.dart",
+      "sha256": "20a3faaa5a379f063a3ed952906d335e9925c5130c355147bde6b84cc7e313d8"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_geometry.dart",
+      "sha256": "a8d5490041c4137699225931d2bee35c22ee448807ad656e00c0fff6474c9300"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_photo_canvas.dart",
+      "sha256": "82e8abed1e74e115c3b17e830743c31043fae16f2b1afa82d4c43f537303b74e"
+    },
+    {
+      "path": "lib/bird_companion/core/media/progressive_photo_image.dart",
+      "sha256": "c60fe4317574c273daf18a62dc781ed2ac236d6f8e704cfa1b30e5e6966203bf"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/photo_detail_page.dart",
+      "sha256": "39f42c2b8e16e972b3899e615b364002ae86d773f0eb6501ab75e1b7f4f74174"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/photo_detail_cubit.dart",
+      "sha256": "3d6b4f6ed7abe7ba889fdafad7953a70da5f85b6aae7e5638d998b2a4ee84abc"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/review_media_context.dart",
+      "sha256": "8b337e6794ea1cd24f4596d5078f9a2bf1ac34e8cd801c1103f93dde31c53eb8"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/widgets/exif_panel.dart",
+      "sha256": "736ef95c8984bb71593f1f943abb914bf503525a0cb131e06916b45bc6234f1e"
+    },
+    {
+      "path": "test/bird_companion/features/review/photo_detail_navigation_test.dart",
+      "sha256": "77c0f9ad785ce3aa35b3cead031716806e9ce48a6f35a805ac97a292fe604255"
+    },
+    {
+      "path": "docs/implementation/MB3-多鸟识别只读界面实施回执-2026-12-09.md",
+      "sha256": "846cca7a4ffc01de8381dda7c145c1124cfc0710587fdf66cc4127e56f7ed142"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "2cba8376b14562ac756660b4f6751cf06026b59bd72f5059cba9d59026f93306"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_detail_cubit_test.dart",
+      "sha256": "c50d0a63ceec048b25b8e0308f73c89d199babb288a021da4fd82403d257e8d9"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/multi_bird_detail_section_test.dart",
+      "sha256": "d6d2cf445523dec0e4ae527a8ad2722b884029879c95c512048dfef3b598cb8f"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/photo_detail_multibird_integration_test.dart",
+      "sha256": "c7843083015b5aa65be498d75550041e9191f4e82caf9a4e022bf1b3869c75ac"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A1.png",
+      "sha256": "4889531149899b1d2d6f74ab0295d536a0ef293e94a2a24b9fb88d303ebb6289"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A2.png",
+      "sha256": "9ad748e3306b8cb6de47b795939c68854f8da9327498589245706ef2ec75090e"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A3.png",
+      "sha256": "d17282bb4659efdea58bf177b698406cb3b1e995789bebeed8993ad9a9cf4860"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A4.png",
+      "sha256": "ab6f31760f4e161364d15759fa8a3a0d7ec5c262acb48194f25a8a72c272f6f6"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A5.png",
+      "sha256": "715c8b34c690dfc7fffdc49bdb189d5008df49b44e2e9b32b00fae43d0739ecf"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/A6.png",
+      "sha256": "608f9dbd249d1fac2d7d96344bb97f6c46558bb29c797516d82eee5231c8db11"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/C2.png",
+      "sha256": "458b0f026c1db8cdd9f36472a3135d07842c507be70b0722788bcd76086f836d"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/C3.png",
+      "sha256": "992d67c68940d91236b45eab08245e3899d4ce4453bc3ab47aef3680e41ed495"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/index.html",
+      "sha256": "93aaa3c3aaa039d285236e3016b59ad416295c3808e1cd16e1dc14ef5dda3a47"
+    },
+    {
+      "path": "outputs/MB3_只读界面预览_20261209/contact-sheet.jpg",
+      "sha256": "bded626e696a4827ea95f2791bd9f6fd5f9cca414ce4688efeeedc24b7259678"
+    }
+  ],
+  "next": "MB4 subject-level online editing may proceed against the App-confirmed N2/N4 contract. Real write integration still requires actual box endpoints."
+}

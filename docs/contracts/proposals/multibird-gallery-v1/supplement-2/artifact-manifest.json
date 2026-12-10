@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充2",
+  "profile": "multibird-gallery-v1@app-20261210.2",
+  "artifacts": [
+    {
+      "path": "lib/bird_companion/app/app_dependencies.dart",
+      "sha256": "72929932679b942e7e8e0f8d107b386ef1cfe34d31a4fd5f3fd82528f66e703f",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/data/copy_api.dart",
+      "sha256": "0606834fef9cb3e76797d4b1ab44c4605175b6615b2ffdae6a5dc905736213af",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/data/copy_repository_impl.dart",
+      "sha256": "da167018acc39bbad4584cab58435900014794369988136e283e38997bc9888a",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/domain/gallery_copy_scope.dart",
+      "sha256": "699e3ab623cdfedc3a0adaa453e67004638d48f7755d7fa9ea44f80acafc3ad2",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/domain/photo_query.dart",
+      "sha256": "35571845d5f66962c1ae7a0f0ca6b955b0ada9e7125f0d9d78b13c63b95c604c",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/domain/photo_repository.dart",
+      "sha256": "0df69efebc42911964b7fb36f64a1578baa7e256b85dceaa01ba85263e8ce45c",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/gallery_cubit.dart",
+      "sha256": "8f01c27777491c89e0e7efd0eebc24063fd93df4fd4c86e6c6c6ed672d7195b5",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/gallery_page.dart",
+      "sha256": "bae87dd31cfc6975c60e2ecf7322c8fde15ef87c719235eb70af4d847234c2d3",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/presentation/widgets/filter_sheet.dart",
+      "sha256": "e114ef83ddf89dbd0d855165512afa8cf75cdc421a10f445cd88ac682161b1c7",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/tasks/presentation/task_experience_root.dart",
+      "sha256": "ee30b2c289855567fa75916b0d9e45a69c59dbc7bbf9d357345557c9e733d9ae",
+      "kind": "runtime_modified"
+    },
+    {
+      "path": "lib/bird_companion/features/copy/domain/photo_copy_selection_repository.dart",
+      "sha256": "b9e4e2dc5efe15d74606fcd7e8dd304d3f0857912b1a7a3ae91ae28b343a9cf9",
+      "kind": "runtime_added"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/data/multibird_gallery_api.dart",
+      "sha256": "49eb0bdb4d7ef24ac7b7d281c80ddbeae9fc84180ad90a94ccd1202b91cb5b86",
+      "kind": "runtime_added"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/data/multibird_gallery_repository.dart",
+      "sha256": "f67bc93635e41d7fdae9d5830728a7a26cd8060016df7d4c1162a5d56a1c0caa",
+      "kind": "runtime_added"
+    },
+    {
+      "path": "lib/bird_companion/features/gallery/domain/multibird_gallery_models.dart",
+      "sha256": "e4a60d7bae7edb7499870923a02ee121b9bc5a1bc0dc4594115bee4d4e515f4f",
+      "kind": "runtime_added"
+    },
+    {
+      "path": "test/bird_companion/features/copy/mgc2_photo_selection_test.dart",
+      "sha256": "272e8579f96fffbe51ad945e7ae0dc4ee6082a0e1525614e1f832ebe1c15ae1b",
+      "kind": "tests"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc2_api_test.dart",
+      "sha256": "9504bdc14b3a4dd0cbe62b71f744d75ce025adb1202ea03061304cfbea816394",
+      "kind": "tests"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc2_gallery_widgets_test.dart",
+      "sha256": "9b460bf4b6228078818209dcb06d4b37083951748238361d58c82b666bb4cae3",
+      "kind": "tests"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc2_repository_test.dart",
+      "sha256": "6856e0a41be54bddd7ac8eeacca0ad3a8ddcda142b0d738467091915f011388e",
+      "kind": "tests"
+    },
+    {
+      "path": "test/bird_companion/features/gallery/mgc2_support.dart",
+      "sha256": "fd1c25fc55a19f8e2cd35414e65a83522ab98be2a44ae5db902b6c1a32a9b73b",
+      "kind": "tests"
+    },
+    {
+      "path": "docs/implementation/多鸟分类-补充2-首页全链路实施回执-2026-12-10.md",
+      "sha256": "43d505e3e0215f58af88135fe020940d0736fef6e1ad99435dda29824da7a09c",
+      "kind": "specification"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-2/README.md",
+      "sha256": "8585116e6e164c85deaf8e40c6f1163f35a718130454d3dc4ebef50fff650125",
+      "kind": "specification"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-2/implementation-profile.json",
+      "sha256": "6abeaf43c57eedd0b6c6ec4d60bb6195318cbee86cf518d8b02cd91e5b591716",
+      "kind": "specification"
+    }
+  ],
+  "immutable_contracts": [
+    {
+      "path": "docs/contracts/proposals/multibird-gallery-v1/supplement-1/artifact-manifest.json",
+      "sha256": "fee470bc3f82dd0d5ad6bd08c699c0dab046c3b2a62c47967d9b838acd4ba780"
+    }
+  ]
+}

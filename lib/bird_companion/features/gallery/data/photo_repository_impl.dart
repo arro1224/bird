@@ -17,6 +17,7 @@ import 'package:aves/bird_companion/features/gallery/domain/photo_repository.dar
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/core/network/connectivity_monitor.dart';
 import 'package:aves/bird_companion/core/storage/pending_operation_store.dart';
+import 'package:aves/bird_companion/core/sync/project_write_guard.dart';
 import 'package:aves/bird_companion/core/storage/local_cache.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/sync/sync_coordinator.dart';
@@ -391,7 +392,7 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
   Future<T> _serializeBatch<T>(_PhotoScope scope, Future<T> Function() action) async {
     final deviceId = _activeDeviceId;
     if (deviceId == null) throw StateError('没有可用于隔离修改的设备身份');
-    return _pending.serializeProject(deviceId, scope.$2, action);
+    return _pending.serializeProjectGuarded(deviceId, scope.$2, action);
   }
 
   Future<bool> _businessAvailable() async => _isDeviceConnected?.call() ?? await _connectivity.hasNetwork;

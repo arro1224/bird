@@ -1,0 +1,33 @@
+{
+  "data_origin": "synthetic MB1 fixtures, never real copied assets",
+  "logical_photo_count": 1,
+  "candidate_count": 4,
+  "asset_id": "example-photo-1",
+  "physical_files": [
+    "DCIM/IMG0001.ARW",
+    "DCIM/IMG0001.JPG"
+  ],
+  "selected_unique_asset_count": 1,
+  "planned_physical_file_count_raw_and_jpeg": 2,
+  "copy_metadata_content_schema": "birdbox-review-effective-v2",
+  "before": {
+    "subject_id": "subject-stable-egret-a7",
+    "display_species": "白鹭",
+    "source": "ai",
+    "model_confidence": 0.932
+  },
+  "after_non_primary_edit": {
+    "subject_id": "subject-stable-egret-a7",
+    "display_species": "白鹭",
+    "source": "ai",
+    "model_confidence": 0.932
+  },
+  "after_primary_edit": {
+    "subject_id": "subject-stable-egret-a7",
+    "display_species": "夜鹭",
+    "source": "human",
+    "model_confidence": null
+  },
+  "existing_copy_auto_updated": false,
+  "update_requires": "existing metadata-update preview and explicit confirmation"
+}

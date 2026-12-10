@@ -5,6 +5,8 @@ import 'package:aves/bird_companion/features/copy/domain/copy_repository.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_repository.dart';
 import 'package:aves/bird_companion/features/gallery/domain/retained_copy_selection.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/photo_copy_selection_repository.dart';
 
 /// 相册视图最多被任务页复用这么久；更早的筛选不算「这次要复制的范围」。
 const copyScopeViewMaxAge = Duration(minutes: 30);
@@ -45,6 +47,30 @@ Future<CopyConfirmationArgs> galleryCopyArgsForQuery({
   String? deviceId,
   bool enableSmartFollow = false,
 }) async {
+  if (query.multiBirdOnly) {
+    if (copies is! PhotoCopySelectionRepository) throw StateError('当前复制服务暂不支持核对多鸟照片范围');
+    final selected = <PhotoSummary>[], ids = <String>{}, cursors = <String>{};
+    int? version;
+    String? cursor;
+    do {
+      if (!isCurrent()) throw StateError('盒子或筛选已变化，请重试');
+      final q = query.copyWith(pageSize: 60, cursor: cursor, clearCursor: cursor == null);
+      final page = cursor == null && photos is PhotoFreshQueryRepository ? await (photos as PhotoFreshQueryRepository).freshPage(batchId, q) : await photos.page(batchId, q);
+      if (!isCurrent() || page.fromCache || !page.resultComplete || page.projectVersion == null || version != null && version != page.projectVersion) throw StateError('多鸟筛选尚未完成一致枚举，请连接盒子并刷新');
+      version ??= page.projectVersion;
+      for (final photo in page.items) {
+        if (photo.version == null || !ids.add(photo.id)) throw StateError('照片版本缺失或分页重复，请重试');
+        selected.add(photo);
+      }
+      if (!page.hasMore) break;
+      cursor = page.nextCursor;
+      if (cursor == null || !cursors.add(cursor) || page.items.isEmpty) throw StateError('多鸟筛选分页未完成，请重试');
+    } while (selected.length <= 50000);
+    if (selected.isEmpty || selected.length > 50000) throw StateError('当前范围为空或过大，请调整多鸟筛选');
+    final selection = await (copies as PhotoCopySelectionRepository).createPhotoSelection(batchId, selected, projectVersion: version!, isCurrent: isCurrent);
+    if (!isCurrent()) throw StateError('盒子或筛选已变化，请重试');
+    return CopyConfirmationArgs(batchId, scope: 'selected_assets', selectionId: selection.selectionId, selectionPhotoCount: selection.assetCount, sourceDeviceId: deviceId);
+  }
   if (query.keepState != 'keep') {
     final filter = query.toCopyFilterV1();
     return CopyConfirmationArgs(

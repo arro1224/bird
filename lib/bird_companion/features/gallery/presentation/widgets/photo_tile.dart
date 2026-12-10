@@ -9,6 +9,8 @@ import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/analysis_placeholder.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_models.dart';
+import 'multi_bird_tile_summary.dart';
 
 class PhotoTile extends StatelessWidget {
   const PhotoTile({
@@ -25,6 +27,8 @@ class PhotoTile extends StatelessWidget {
     this.mediaAssetCoordinator,
     this.allowNetworkFallback = true,
     this.onFirstThumbnail,
+    this.birdSummary,
+    this.birdSummaryFromCache = false,
   });
 
   final PhotoSummary photo;
@@ -39,6 +43,8 @@ class PhotoTile extends StatelessWidget {
   final MediaAssetCoordinator? mediaAssetCoordinator;
   final bool allowNetworkFallback;
   final VoidCallback? onFirstThumbnail;
+  final MultiBirdSummary? birdSummary;
+  final bool birdSummaryFromCache;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +63,11 @@ class PhotoTile extends StatelessWidget {
       KeepState.featured => AppColors.featured,
     };
     final needsReview = photo.needsRecognitionReview;
+    final summary = birdSummary?.fileId == photo.id && (birdSummary?.availability == MultiBirdSummaryAvailability.notFound || photo.version != null && birdSummary?.photoVersion == photo.version) ? birdSummary : null;
+    final hasSpecies = summary?.availability == MultiBirdSummaryAvailability.ready && summary!.candidateCount! > 0;
+    final summaryTextHeight = MediaQuery.textScalerOf(context).scale(10);
+    final scoreBottom = hasSpecies ? 16 + summaryTextHeight : 7.0;
+    final statusBottom = summary == null ? 7.0 : scoreBottom + MediaQuery.textScalerOf(context).scale(compact ? 16 : 18) + 5;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -150,7 +161,7 @@ class PhotoTile extends StatelessWidget {
                   if (showRatingOverlay)
                     Positioned(
                       left: 8,
-                      bottom: 7,
+                      bottom: scoreBottom,
                       child: Text(
                         score?.toStringAsFixed(1) ?? '—',
                         style: TextStyle(
@@ -178,6 +189,14 @@ class PhotoTile extends StatelessWidget {
                               shadows: const [Shadow(color: Colors.black38, blurRadius: 4)],
                             ),
                     ),
+                  if (summary != null)
+                    Positioned.fill(
+                      child: MultiBirdTileSummary(
+                        summary: summary,
+                        fromCache: birdSummaryFromCache,
+                        topInset: showRatingOverlay && (operationFailed || !compact && photo.analysisState == AnalysisState.failed) ? 32 : 6,
+                      ),
+                    ),
                   if (showRatingOverlay && operationFailed)
                     const Positioned(
                       left: 7,
@@ -194,22 +213,22 @@ class PhotoTile extends StatelessWidget {
                       child: _StatusBadge(label: '识别未完成', color: AppColors.danger),
                     )
                   else if (showRatingOverlay && !compact && photo.clarityState == ClarityState.blurred)
-                    const Positioned(
+                    Positioned(
                       right: 7,
-                      bottom: 7,
-                      child: _StatusBadge(label: '模糊', color: AppColors.inkMuted),
+                      bottom: statusBottom,
+                      child: const _StatusBadge(label: '模糊', color: AppColors.inkMuted),
                     )
                   else if (showRatingOverlay && !compact && needsReview)
-                    const Positioned(
+                    Positioned(
                       right: 7,
-                      bottom: 7,
-                      child: _StatusBadge(label: '需要确认', color: AppColors.amber),
+                      bottom: statusBottom,
+                      child: const _StatusBadge(label: '需要确认', color: AppColors.amber),
                     )
                   else if (showRatingOverlay && !compact && photo.isRecommended)
-                    const Positioned(
+                    Positioned(
                       right: 7,
-                      bottom: 7,
-                      child: _StatusBadge(label: '系统推荐', color: AppColors.brandDark),
+                      bottom: statusBottom,
+                      child: const _StatusBadge(label: '系统推荐', color: AppColors.brandDark),
                     ),
                 ],
               ),

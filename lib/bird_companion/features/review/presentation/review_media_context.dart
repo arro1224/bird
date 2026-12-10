@@ -21,8 +21,10 @@ class ReviewMediaContext {
 ReviewMediaContext resolveReviewMediaContext(
   BirdCompanionDependencies dependencies,
 ) {
+  String? deviceId;
   try {
     final session = dependencies.deviceSessionCubit.state;
+    deviceId = session.device?.id;
     return ReviewMediaContext(
       loader: dependencies.mediaAssetService,
       coordinator: dependencies.mediaAssetCoordinator,
@@ -30,6 +32,6 @@ ReviewMediaContext resolveReviewMediaContext(
       allowNetworkFallback: session.isConnected,
     );
   } on NoSuchMethodError {
-    return const ReviewMediaContext();
+    return ReviewMediaContext(deviceNamespace: deviceId);
   }
 }

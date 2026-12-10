@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "batch": "MB1",
+  "status": "pending_backend_review",
+  "joint_frozen": false,
+  "backend_handoff_file": null,
+  "reviewed_artifact_manifest_sha256": null,
+  "review_record": {
+    "path": null,
+    "sha256": null
+  },
+  "approvals": {
+    "protocol": {
+      "contact": null,
+      "accepted": false
+    },
+    "flutter_core": {
+      "contact": null,
+      "accepted": false
+    },
+    "box_api": {
+      "contact": null,
+      "accepted": false
+    },
+    "qa_release": {
+      "contact": null,
+      "accepted": false
+    }
+  },
+  "accepted_decisions": [],
+  "review_topics": {
+    "identity_revision": false,
+    "coordinates": false,
+    "score_mapping": false,
+    "transaction_idempotency": false,
+    "legacy_projection": false,
+    "history_cursor": false,
+    "limits_truncation": false,
+    "capabilities_errors": false
+  },
+  "note": "复制后填写。必须绑定当前 mb1-artifacts.json 指纹；填写完整性不等于真实部署通过。"
+}

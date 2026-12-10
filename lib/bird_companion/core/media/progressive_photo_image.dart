@@ -29,6 +29,7 @@ class ProgressivePhotoImage extends StatelessWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.legacyCacheVariant,
+    this.onFirstFrame,
   }) : assert(
          (loader == null) == (coordinator == null),
          'loader and coordinator must either both be provided or both be null.',
@@ -48,6 +49,7 @@ class ProgressivePhotoImage extends StatelessWidget {
   final int? cacheWidth;
   final int? cacheHeight;
   final String? legacyCacheVariant;
+  final VoidCallback? onFirstFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +71,20 @@ class ProgressivePhotoImage extends StatelessWidget {
           variant: legacyCacheVariant ?? kind.wireValue,
         ),
         fit: fit,
+        imageBuilder: onFirstFrame == null
+            ? null
+            : (_, provider) => Image(
+                image: provider,
+                fit: fit,
+                frameBuilder: (context, child, frame, synchronous) {
+                  if (synchronous || frame != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (context.mounted) onFirstFrame?.call();
+                    });
+                  }
+                  return child;
+                },
+              ),
         memCacheWidth: cacheWidth,
         memCacheHeight: cacheHeight,
         placeholder: (_, _) => _placeholder(context),
@@ -107,6 +123,7 @@ class ProgressivePhotoImage extends StatelessWidget {
       coordinator: assetCoordinator,
       allowNetworkFallback: allowNetworkFallback,
       fit: fit,
+      onFirstFrame: onFirstFrame,
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
       placeholderBuilder: (_) => _placeholder(context),

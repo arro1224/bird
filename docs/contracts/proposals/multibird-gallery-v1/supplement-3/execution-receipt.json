@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "batch": "多鸟分类补充3",
+  "completed_at": "2026-12-10T08:09:54.733734+00:00",
+  "status": "local_acceptance_complete_real_environment_deferred_by_user",
+  "user_direction": "尚未准备，先完成本地演示和验收交付",
+  "local_http_verified": true,
+  "production_page_snapshot_verified": true,
+  "readonly_probe_self_check_passed": true,
+  "real_backend_verified": false,
+  "real_hardware_verified": false,
+  "real_android_device_verified": false,
+  "real_model_accuracy_verified": false,
+  "real_target_disk_verified": false,
+  "release_ready": false,
+  "android_devices_observed": 0,
+  "validation": {
+    "related_tests_passed": 409,
+    "new_tests_passed": 8,
+    "http_scenarios": 7,
+    "page_export_scenarios": 1,
+    "failed": 0,
+    "skipped": 0,
+    "flutter_analyze": "No issues found",
+    "production_files_unchanged": 404,
+    "prior_artifacts_unchanged": true,
+    "markdown_links_checked": 11
+  },
+  "synthetic_dataset": {
+    "source_photos": 123,
+    "multibird_photos": 4,
+    "unknown_photos": 2,
+    "selected_unique_assets": 3,
+    "real_photos": 0,
+    "real_copy_jobs_created": 0
+  },
+  "evidence": [
+    {
+      "path": "build/mgc3-final-tests.jsonl",
+      "sha256": "ab9315f3ca64037ebdf786474ba81514d658643fa23d16051e1e257bdcd36778"
+    },
+    {
+      "path": "build/mgc3-analyze.txt",
+      "sha256": "888db685d6359cbdc5ab94f5ec4b24cae8776ff5273056e881f4bf2f674405dd"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/http-evidence.json",
+      "sha256": "37278daf81bf9d23dd05b9c309b5c48c94bb13d2731e524d1591210e0d9755f2"
+    },
+    {
+      "path": "outputs/多鸟分类_补充3_验收_20261210/readonly-probe.json",
+      "sha256": "34ea69b4eb513e341b16285b7fd04dd7558446bfcad053c64e575c41677dc129"
+    }
+  ],
+  "pending": [
+    "真实部署版本、盒子地址与项目",
+    "真实模型与照片集合对账",
+    "Android 网络/事件/设备切换实测",
+    "真实 manifest、目标盘文件与元数据对账",
+    "原MB9发布证据"
+  ],
+  "head_preserved": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+  "commit_created": false,
+  "pushed": false
+}

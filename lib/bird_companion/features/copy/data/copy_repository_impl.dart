@@ -3,12 +3,18 @@ import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_repository.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_repository.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/photo_copy_selection_repository.dart';
 
 /// 真实后端实现：任务闭环方法直接转发 `CopyApi`（容错模型），
 /// 设备/创建流程沿用 `CopyRepository`（发送端严格解析）。
-class CopyRepositoryImpl implements CopyRepository, CopyJobRepository, ActiveCopyJobQuery {
+class CopyRepositoryImpl implements CopyRepository, CopyJobRepository, ActiveCopyJobQuery, PhotoCopySelectionRepository {
   CopyRepositoryImpl(this._api);
   final CopyApi _api;
+
+  @override
+  Future<CopySelectionSnapshot> createPhotoSelection(String projectId, List<PhotoSummary> photos, {required int projectVersion, required bool Function() isCurrent}) =>
+      _api.createPhotoSelection(projectId, photos, projectVersion: projectVersion, isCurrent: isCurrent);
 
   @override
   Future<CopyCapabilities> capabilities() => _api.capabilities();

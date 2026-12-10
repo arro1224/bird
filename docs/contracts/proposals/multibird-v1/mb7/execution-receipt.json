@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "batch": "MB7",
+  "checked_at": "2026-12-10T02:18:43.095915+08:00",
+  "implementation_profile": "multibird-v1@app-20261209.1",
+  "app_scope_complete": true,
+  "app_contract_confirmed_by_user": true,
+  "backend_joint_approval_required_to_develop_app": false,
+  "real_backend_http_verified": false,
+  "device_deployment_verified": false,
+  "installed_apk_verified": false,
+  "physical_device_performance_frozen": false,
+  "real_target_disk_export_verified": false,
+  "scope": [
+    "session-scoped durable recognition replay",
+    "reanalysis and foreground photo recovery",
+    "duplicate/stale socket protection",
+    "bounded N1/N3/N4 reads and cache",
+    "shared image decode budget and paginated targets"
+  ],
+  "new_server_routes": [],
+  "standard_metadata_schema": "birdbox-review-effective-v2",
+  "optional_all_target_sidecar_status": "app-draft example only; not advertised as deployed",
+  "tests": {
+    "shared_full_suite": {
+      "passed": 3166,
+      "skipped": 10,
+      "failed": 0
+    },
+    "new_cases_in_batch": 43,
+    "new_by_file": {
+      "mb7_event_bridge_test.dart": 5,
+      "mb7_read_budget_test.dart": 13,
+      "mb7_reanalysis_widgets_test.dart": 3,
+      "mb7_event_recovery_test.dart": 16,
+      "mb7_detail_recovery_test.dart": 6
+    },
+    "new_cases_total": 74,
+    "artifact_probe_cases": 1,
+    "analyze": "No issues found!",
+    "local_contracts": true,
+    "frozen_historical_evidence_intact": true,
+    "git_diff_check": true
+  },
+  "test_logs": [
+    "build/mb78-full-tests-final.jsonl",
+    "build/mb78-analyze-final.log",
+    "build/mb78-contracts.json",
+    "build/mb78-artifact-probe.log",
+    "build/mb7-layout-tests-final.log"
+  ],
+  "backend_handoff": "docs/implementation/MB7-MB8-后端联调与导出交付说明-2026-12-10.md",
+  "remaining_batch": "MB9 real-box end-to-end and release validation",
+  "git": {
+    "head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+    "original_stash_preserved": "dba5d0039ae5f9802b18671bfe112d84e971fb87",
+    "commit_created": false,
+    "push_performed": false
+  },
+  "artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/README.md",
+      "sha256": "b26e693ddd41a7c295c33c2b87e6c4fa0f67f5c5d49a92e9e1f03fa3889b8d3f"
+    },
+    {
+      "path": "docs/implementation/MB7-MB8-后端联调与导出交付说明-2026-12-10.md",
+      "sha256": "5b49b31795eb297694f606030f8b610311e725a029c10e0f60ff6b9841995102"
+    },
+    {
+      "path": "docs/implementation/MB7-重识别事件与性能实施回执-2026-12-10.md",
+      "sha256": "2659e9473a1ab3c5b455f6f6a69f1c1c9b7a382de3a11e933ca6d5711bc2b01f"
+    },
+    {
+      "path": "lib/bird_companion/core/data/project_files_event_bridge.dart",
+      "sha256": "5376ccd3dbb2dad1d4ef4bf0431d81b6a9a4270850d1f398aea61caec58749d1"
+    },
+    {
+      "path": "lib/bird_companion/core/network/api_endpoints.dart",
+      "sha256": "314c09fa6446298089c5537b64e137c12d2a0c2cf4111520a2aa1bafe1c0e50e"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_read_budget.dart",
+      "sha256": "a4eae5991a0ff8a445ff425f5dcc9a4c05839eadec4f275df2d6ee5b2b864d4b"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/data/multi_bird_repository_impl.dart",
+      "sha256": "87fe76fff944d8a0c8274cb83cc0568a2978f8aaf0dcccab2da9a8b82743030f"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_decode_budget.dart",
+      "sha256": "813d1fce3237a04888ef6e121748f4e20425b701bb75a6e1a6c89514b391d621"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_cubit.dart",
+      "sha256": "95bb40db3540ce0d0e542e33004042a566f97bc0dd4e237e9cbc604b206f1fe7"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_detail_section.dart",
+      "sha256": "746a4ef6f609c1f7dbdb9219777ea749659817bdb7d78c6e6dc34296c961c601"
+    },
+    {
+      "path": "lib/bird_companion/features/multibird/presentation/multi_bird_photo_canvas.dart",
+      "sha256": "7cf6aa44148661e6c291c06c5850533cc09b834846f1a11e2b0c99093bb637ec"
+    },
+    {
+      "path": "lib/bird_companion/features/recognition/recognition_repository.dart",
+      "sha256": "fa70396cc09bb2c02592c17f50f3e421b8c2a5c76b856b62e1b24ad89945aa54"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/photo_detail_cubit.dart",
+      "sha256": "6871a1699783dab1e123286b1f71764787383037a2dc62f610943a293afcf21d"
+    },
+    {
+      "path": "lib/bird_companion/features/review/presentation/photo_detail_page.dart",
+      "sha256": "da95068aef9971629ec48f57e49f6e1874599c9af3a100e2455025baf5438f22"
+    },
+    {
+      "path": "outputs/MB7_重识别与性能验证_20261210/host-performance.json",
+      "sha256": "c84d2ef9663c1f029f9e8b3ebc736531c7fadc8f99fdd545c5b193c6ca11594c"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb7_event_bridge_test.dart",
+      "sha256": "eecbfc00126f344d07b5c8fc246b28febaaad123a0e41fb0bfe11ef27d00850b"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb7_read_budget_test.dart",
+      "sha256": "5537df76b430389cf9a5bae054d71361aa5fa50be9254279ed8d97706fb5f477"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb7_reanalysis_widgets_test.dart",
+      "sha256": "84c2b1119237f4714d029a39c54702b1c7a24771a8efd56c8747c2bd1a703461"
+    },
+    {
+      "path": "test/bird_companion/features/multibird/mb7_support.dart",
+      "sha256": "bb1087675c32400c0c834c61f0a26ac9e69c350f510df4091e38d022a513b881"
+    },
+    {
+      "path": "test/bird_companion/features/recognition/mb7_event_recovery_test.dart",
+      "sha256": "db4affb8361e27b4e9aa9721ecc676bbc1b2b41a02246cf59ddcd71329d921b1"
+    },
+    {
+      "path": "test/bird_companion/features/review/mb7_detail_recovery_test.dart",
+      "sha256": "e5ca6ce5abb07495c5c14a3b9a62e7be34419876d264e063b728852aef6d7f23"
+    }
+  ],
+  "app_budget": {
+    "concurrent": 4,
+    "memory_snapshots": 48,
+    "memory_summaries": 512,
+    "cache_entries": 512,
+    "encoded_cache_bytes": 16777216,
+    "image_edge": 2048,
+    "image_pixels": 4194304,
+    "selector_page": 24,
+    "painted_frames": 96
+  },
+  "performance_measurement_type": "synthetic Windows Flutter test host; not production device, FPS, GPU or real-box measurements"
+}

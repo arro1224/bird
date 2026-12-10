@@ -1,0 +1,1141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "multibird-gallery-v1 supplement 1",
+  "contract_version": "multibird-gallery-v1",
+  "$defs": {
+    "CapabilitiesExtension": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "multibird-gallery-v1"
+        },
+        "classification_rule": {
+          "const": "completed-detection-min2-v1"
+        },
+        "list_filter": {
+          "type": "boolean"
+        },
+        "project_counts": {
+          "type": "boolean"
+        },
+        "snapshot_pagination": {
+          "const": true
+        },
+        "maximum_page_size": {
+          "const": 60
+        }
+      },
+      "required": [
+        "contract_version",
+        "classification_rule",
+        "list_filter",
+        "project_counts",
+        "snapshot_pagination",
+        "maximum_page_size"
+      ],
+      "additionalProperties": false
+    },
+    "CapabilitiesResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "multibird_gallery": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": true
+    },
+    "Headers": {
+      "type": "object",
+      "properties": {
+        "X-Api-Version": {
+          "const": "v1"
+        },
+        "X-BirdBox-Multibird-Gallery": {
+          "const": "multibird-gallery-v1"
+        }
+      },
+      "required": [
+        "X-Api-Version",
+        "X-BirdBox-Multibird-Gallery"
+      ],
+      "additionalProperties": true
+    },
+    "ListQuery": {
+      "type": "object",
+      "properties": {
+        "bird_count_min": {
+          "type": "integer",
+          "const": 2
+        },
+        "species": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+          "maxLength": 512
+        },
+        "search": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+          "maxLength": 512
+        },
+        "min_score": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "maxLength": 256
+          }
+        },
+        "keep_state": {
+          "enum": [
+            "pending",
+            "keep",
+            "discard",
+            "featured"
+          ]
+        },
+        "analysis_state": {
+          "enum": [
+            "queued",
+            "processing",
+            "completed",
+            "low_confidence",
+            "skipped",
+            "failed"
+          ]
+        },
+        "clarity_state": {
+          "enum": [
+            "clear",
+            "average",
+            "blurred"
+          ]
+        },
+        "recognition_state": {
+          "enum": [
+            "recognized",
+            "needs_review",
+            "unknown"
+          ]
+        },
+        "recommended_only": {
+          "type": "boolean"
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "sort": {
+          "enum": [
+            "captured_at_desc",
+            "captured_at_asc",
+            "score_desc",
+            "score_asc",
+            "confidence_desc",
+            "confidence_asc",
+            "recommended_desc",
+            "filename_asc",
+            "filename_desc"
+          ]
+        },
+        "expected_project_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ListRequest": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "headers": {
+          "$ref": "#/$defs/Headers"
+        },
+        "query": {
+          "$ref": "#/$defs/ListQuery"
+        }
+      },
+      "required": [
+        "project_id",
+        "headers",
+        "query"
+      ],
+      "additionalProperties": false,
+      "$comment": "Test representation of path/header/query; GET has no JSON request body."
+    },
+    "NormalizedFilter": {
+      "type": "object",
+      "properties": {
+        "bird_count_min": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "const": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "species": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min_score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "min_confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "maxLength": 256
+          }
+        },
+        "keep_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "pending",
+                "keep",
+                "discard",
+                "featured"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "analysis_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "queued",
+                "processing",
+                "completed",
+                "low_confidence",
+                "skipped",
+                "failed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "clarity_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "clear",
+                "average",
+                "blurred"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recognition_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "recognized",
+                "needs_review",
+                "unknown"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recommended_only": {
+          "type": "boolean"
+        },
+        "group_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scene_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "bird_count_min",
+        "species",
+        "search",
+        "min_score",
+        "min_confidence",
+        "tags",
+        "keep_state",
+        "analysis_state",
+        "clarity_state",
+        "recognition_state",
+        "recommended_only",
+        "group_id",
+        "scene_id"
+      ],
+      "additionalProperties": false
+    },
+    "PhotoRecord": {
+      "type": "object",
+      "properties": {
+        "file_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "thumb_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preview_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "analysis_state": {
+          "enum": [
+            "queued",
+            "processing",
+            "completed",
+            "low_confidence",
+            "skipped",
+            "failed"
+          ]
+        },
+        "is_recommended": {
+          "type": "boolean"
+        },
+        "user_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "captured_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keep_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "pending",
+                "keep",
+                "discard",
+                "featured"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recognition": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rating": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file_id",
+        "filename",
+        "format",
+        "version",
+        "thumb_ref",
+        "preview_ref",
+        "analysis_state",
+        "is_recommended",
+        "user_tags"
+      ],
+      "additionalProperties": true,
+      "$comment": "Existing photo payload stays owned by its original protocol; version/file identity required by this opt-in extension. Existing additional photo fields remain allowed."
+    },
+    "ProjectCounts": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "const": "project_snapshot"
+        },
+        "project_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "no_bird_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "single_bird_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "multibird_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "unknown_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "scope",
+        "project_photo_count",
+        "no_bird_photo_count",
+        "single_bird_photo_count",
+        "multibird_photo_count",
+        "unknown_photo_count"
+      ],
+      "additionalProperties": false
+    },
+    "GalleryMetadata": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "const": "multibird-gallery-v1"
+        },
+        "classification_rule": {
+          "const": "completed-detection-min2-v1"
+        },
+        "device_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "applied_filter": {
+          "$ref": "#/$defs/NormalizedFilter"
+        },
+        "sort": {
+          "enum": [
+            "captured_at_desc",
+            "captured_at_asc",
+            "score_desc",
+            "score_asc",
+            "confidence_desc",
+            "confidence_asc",
+            "recommended_desc",
+            "filename_asc",
+            "filename_desc"
+          ]
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "project_counts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "matched_photo_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "classification_rule",
+        "device_id",
+        "project_id",
+        "project_version",
+        "applied_filter",
+        "sort",
+        "page_size",
+        "project_counts",
+        "matched_photo_count"
+      ],
+      "additionalProperties": false
+    },
+    "GalleryPageResponse": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 60,
+              "items": {
+                "$ref": "#/$defs/PhotoRecord"
+              }
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "has_more": {
+              "type": "boolean"
+            },
+            "next_cursor": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "multibird_gallery": {
+              "$ref": "#/$defs/GalleryMetadata"
+            }
+          },
+          "required": [
+            "items",
+            "version",
+            "has_more",
+            "next_cursor",
+            "multibird_gallery"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "MembershipCase": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "$ref": "../../multibird-v1/mb1/multibird-v1.schema.json#/$defs/Summary"
+        },
+        "expected_category": {
+          "enum": [
+            "multi",
+            "single",
+            "no_bird",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "summary",
+        "expected_category"
+      ],
+      "additionalProperties": false
+    },
+    "SourceRow": {
+      "type": "object",
+      "properties": {
+        "photo": {
+          "$ref": "#/$defs/PhotoRecord"
+        },
+        "summary": {
+          "$ref": "../../multibird-v1/mb1/multibird-v1.schema.json#/$defs/Summary"
+        }
+      },
+      "required": [
+        "photo",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "Dataset": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceRow"
+          }
+        }
+      },
+      "required": [
+        "device_id",
+        "project_id",
+        "project_version",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "AvailabilityCase": {
+      "type": "object",
+      "properties": {
+        "capabilities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CapabilitiesResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "verified_cache": {
+          "type": "boolean"
+        },
+        "error_status": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_mode": {
+          "enum": [
+            "server",
+            "scan",
+            "cache",
+            "unsupported",
+            "unavailable",
+            "reauth"
+          ]
+        }
+      },
+      "required": [
+        "capabilities",
+        "connected",
+        "verified_cache",
+        "error_status",
+        "expected_mode"
+      ],
+      "additionalProperties": false
+    },
+    "CountPresentation": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "server",
+            "scan",
+            "cache",
+            "unsupported",
+            "unavailable"
+          ]
+        },
+        "coverage": {
+          "enum": [
+            "complete_project_snapshot",
+            "partial_scan",
+            "partial_cache",
+            "none"
+          ]
+        },
+        "project_version": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project_multibird_photo_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filtered_photo_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_matching_photo_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "show_project_count": {
+          "type": "boolean"
+        },
+        "confirmed_empty": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source",
+        "coverage",
+        "project_version",
+        "project_multibird_photo_count",
+        "filtered_photo_count",
+        "observed_matching_photo_count",
+        "show_project_count",
+        "confirmed_empty"
+      ],
+      "additionalProperties": false
+    },
+    "CopySelectionProof": {
+      "type": "object",
+      "properties": {
+        "device_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "project_version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "manifest_revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "selection_mode": {
+          "enum": [
+            "all_filtered_photos",
+            "explicit_photos"
+          ]
+        },
+        "coverage": {
+          "enum": [
+            "complete_project_snapshot",
+            "partial"
+          ]
+        },
+        "applied_filter": {
+          "$ref": "#/$defs/NormalizedFilter"
+        },
+        "copy_scope": {
+          "const": "selected_assets"
+        },
+        "legacy_filter": {
+          "type": "null"
+        },
+        "source_photos": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "file_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+              },
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+              },
+              "photo_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "file_id",
+              "asset_id",
+              "photo_version"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "asset_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          }
+        },
+        "selected_photo_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expected_unique_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "device_id",
+        "project_id",
+        "project_version",
+        "manifest_revision",
+        "selection_mode",
+        "coverage",
+        "applied_filter",
+        "copy_scope",
+        "legacy_filter",
+        "source_photos",
+        "asset_ids",
+        "selected_photo_count",
+        "expected_unique_count"
+      ],
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "error_code": {
+          "enum": [
+            "INVALID_REQUEST",
+            "INVALID_CURSOR",
+            "CURSOR_QUERY_MISMATCH",
+            "CONTRACT_HEADER_REQUIRED",
+            "AUTH_REQUIRED",
+            "SESSION_EXPIRED",
+            "FORBIDDEN",
+            "PROJECT_NOT_FOUND",
+            "MULTIBIRD_GALLERY_UNSUPPORTED",
+            "PROJECT_SNAPSHOT_CHANGED",
+            "GALLERY_CURSOR_EXPIRED",
+            "GALLERY_FILTER_UNSUPPORTED",
+            "RATE_LIMITED",
+            "INTERNAL_ERROR",
+            "GALLERY_INDEX_NOT_READY",
+            "DEVICE_BUSY"
+          ]
+        },
+        "error_message": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "details": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "error_code",
+        "error_message"
+      ],
+      "additionalProperties": false
+    },
+    "Transition": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "reanalysis",
+            "subject_decision",
+            "photo_metadata"
+          ]
+        },
+        "file_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+        },
+        "target_scope": {
+          "enum": [
+            "none",
+            "primary",
+            "non_primary"
+          ]
+        },
+        "query": {
+          "$ref": "#/$defs/ListQuery"
+        },
+        "before": {
+          "$ref": "#/$defs/Dataset"
+        },
+        "after": {
+          "$ref": "#/$defs/Dataset"
+        },
+        "expected_before_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          }
+        },
+        "expected_after_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          }
+        },
+        "expected_before_counts": {
+          "$ref": "#/$defs/ProjectCounts"
+        },
+        "expected_after_counts": {
+          "$ref": "#/$defs/ProjectCounts"
+        },
+        "old_cursor_policy": {
+          "const": "reject_old_cursor_then_restart"
+        },
+        "migrate_subject_draft_by_ordinal": {
+          "const": false
+        }
+      },
+      "required": [
+        "kind",
+        "file_id",
+        "target_scope",
+        "query",
+        "before",
+        "after",
+        "expected_before_ids",
+        "expected_after_ids",
+        "expected_before_counts",
+        "expected_after_counts",
+        "old_cursor_policy",
+        "migrate_subject_draft_by_ordinal"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

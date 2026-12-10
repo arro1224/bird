@@ -1,0 +1,705 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "项目4多鸟识别增量接口（MB1 App侧草案）",
+    "version": "0.2.0-app-draft.1",
+    "description": "App-side draft. Backend sign-off and deployment are pending. Keeps birdbox-v1@1.0.0 immutable."
+  },
+  "x-contract-status": "app_draft_pending_backend",
+  "x-joint-frozen": false,
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/recognition-capabilities": {
+      "get": {
+        "operationId": "getRecognitionCapabilities",
+        "summary": "R0 existing capability extension",
+        "x-interface-id": "R0",
+        "x-read-only": true,
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "v1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative data at the returned version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/CapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{fileId}/bird-recognition": {
+      "get": {
+        "operationId": "getMultiBirdSnapshot",
+        "summary": "N1 proposed incremental operation",
+        "x-interface-id": "N1",
+        "x-read-only": true,
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "v1"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative data at the returned version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/SnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{fileId}/bird-recognition/subjects/{subjectId}/decision": {
+      "post": {
+        "operationId": "saveSubjectDecision",
+        "summary": "N2 proposed incremental operation",
+        "x-interface-id": "N2",
+        "x-read-only": false,
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "v1"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "X-Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative data at the returned version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/DecisionReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HTTP 422; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "multibird-v1.schema.json#/$defs/SubjectDecisionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/bird-recognition-summaries/query": {
+      "post": {
+        "operationId": "queryMultiBirdSummaries",
+        "summary": "N3 proposed incremental operation",
+        "x-interface-id": "N3",
+        "x-read-only": true,
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "v1"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative data at the returned version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/SummaryPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "multibird-v1.schema.json#/$defs/SummaryQuery"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/{fileId}/bird-recognition/history": {
+      "get": {
+        "operationId": "getSubjectHistory",
+        "summary": "N4 proposed incremental operation",
+        "x-interface-id": "N4",
+        "x-read-only": true,
+        "parameters": [
+          {
+            "name": "X-Api-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "v1"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+            }
+          },
+          {
+            "name": "after_event_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "default": 0
+            }
+          },
+          {
+            "name": "through_event_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative data at the returned version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/HistoryPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "HTTP 410; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; top-level error_code/error_message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "multibird-v1.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

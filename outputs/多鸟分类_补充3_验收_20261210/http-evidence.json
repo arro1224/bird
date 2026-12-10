@@ -1,0 +1,365 @@
+{
+  "real_backend_verified": false,
+  "runs": [
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "server",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "n3",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/current",
+          "status": 200,
+          "project_version": 50
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "server",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "server",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 409,
+          "project_version": 51
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 51
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "server",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 51
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 51
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "legacy",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 401,
+          "project_version": 50
+        }
+      ]
+    },
+    {
+      "origin": "synthetic_loopback_http_not_real_box",
+      "mode": "server",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/test-project/files",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/recognition-capabilities",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/projects/test-project/bird-recognition-summaries/query",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/current",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/batches/test-project/copy-assets",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/current",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/batches/test-project/copy-assets",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/batches/test-project/copy-selection-sessions",
+          "status": 201,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/copy-selection-sessions/lab-selection/chunks",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/copy-selection-sessions/lab-selection/seal",
+          "status": 200,
+          "project_version": 50
+        },
+        {
+          "method": "GET",
+          "path": "/api/v1/projects/current",
+          "status": 200,
+          "project_version": 50
+        }
+      ]
+    }
+  ]
+}

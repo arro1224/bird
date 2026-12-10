@@ -307,9 +307,7 @@ class _DetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     final detail = state.detail!;
     final progress = _progressFor(detail, state.report);
-    final retryInCard = detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0
-        ? detail.allowedActions.contains(CopyAllowedAction.retryFailed)
-        : false;
+    final retryInCard = detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0 ? detail.allowedActions.contains(CopyAllowedAction.retryFailed) : false;
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
@@ -340,7 +338,7 @@ class _DetailView extends StatelessWidget {
                 if (key == null) return const SizedBox.shrink();
                 return CopyMetadataEntry(
                   key: ValueKey(('copy-metadata', detail.copyJobId, key)),
-                  createController: () => CopyMetadataController(client: deps.apiClient, storage: deps.cache, copyJobId: detail.copyJobId, deviceKey: key, currentKey: contextKey),
+                  createController: () => CopyMetadataController(client: deps.apiClient, storage: deps.cache, copyJobId: detail.copyJobId, deviceKey: key, currentKey: contextKey, expectedTargetMediaId: detail.targetDevice?.mediaId),
                 );
               },
             ),
@@ -725,8 +723,7 @@ class _OutcomeGrid extends StatelessWidget {
         for (var start = 0; start < cells.length; start += columns)
           Row(
             children: [
-              for (var index = start; index < start + columns && index < cells.length; index++)
-                Expanded(child: _outcomeCell(cells[index])),
+              for (var index = start; index < start + columns && index < cells.length; index++) Expanded(child: _outcomeCell(cells[index])),
             ],
           ),
       ],
@@ -1070,8 +1067,7 @@ class _ReportCard extends StatelessWidget {
           _metric('同名跳过', '${report.skippedFiles ?? '—'}'),
           _metric('不适用', '${report.notApplicableFiles ?? '—'}'),
           if (report.totalBytes != null) _metric('计划总字节', _bytes(report.totalBytes!)),
-          if (report.copiedBytes != null || taskState.wire == 'cancelled')
-            _metric('实际已复制字节', report.copiedBytes == null ? '暂不可用' : formatBytes(report.copiedBytes!)),
+          if (report.copiedBytes != null || taskState.wire == 'cancelled') _metric('实际已复制字节', report.copiedBytes == null ? '暂不可用' : formatBytes(report.copiedBytes!)),
           _metric(timing.elapsedTitle, timing.elapsedLabel),
           _metric(timing.speedTitle, timing.speedLabel),
           Text('统计来源：${timing.source}', style: const TextStyle(fontSize: 11, color: AppColors.inkMuted)),

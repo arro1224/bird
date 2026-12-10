@@ -9,10 +9,15 @@ import 'package:aves/bird_companion/features/smart_follow/presentation/finish/sm
 
 /// Ordinary CopyJob context. Never invents a SmartFollow session or copies files.
 class CopyMetadataController extends ChangeNotifier {
-  CopyMetadataController({required this.client, required this.storage, required this.copyJobId, required this.deviceKey, required this.currentKey});
+  CopyMetadataController({required this.client, required this.storage, required this.copyJobId, required this.deviceKey, required this.currentKey, this.expectedTargetMediaId})
+    : _generation = client.sessionGeneration,
+      _base = client.baseUri;
+  final int _generation;
+  final Uri? _base;
   final ApiClient client;
   final DiagnosticStorage storage;
   final String copyJobId, deviceKey;
+  final String? expectedTargetMediaId;
   final String? Function() currentKey;
   static const headers = {'X-BirdBox-Copy-Revision': '1.0-rc3', 'X-BirdBox-Protocol': 'birdbox-copy-v1'};
   static const exportOptions = {'policy': 'safe_embed_first', 'content_schema': 'birdbox-review-effective-v2'};
@@ -24,13 +29,17 @@ class CopyMetadataController extends ChangeNotifier {
   SmartFollowMetadataUpdate? update;
   String? error;
   bool enabled = false, busy = false, disposed = false, partialConsent = false;
-  bool get current => !disposed && currentKey() == deviceKey;
+  bool get current => !disposed && currentKey() == deviceKey && client.sessionGeneration == _generation && client.baseUri == _base;
   bool get pending => storage.read<Map>(_slot) != null;
   bool get canConfirm =>
       current &&
       !busy &&
       enabled &&
       !pending &&
+      preview?.ready == true &&
+      preview?.expiresAt != null &&
+      preview?.targetMediaId?.isNotEmpty == true &&
+      (expectedTargetMediaId == null || preview?.targetMediaId == expectedTargetMediaId) &&
       preview?.hasUpdatableItems == true &&
       !preview!.isExpired &&
       preview!.knownCounts.containsAll(SmartFollowMetadataPreview.countKeys) &&
@@ -113,7 +122,9 @@ class CopyMetadataController extends ChangeNotifier {
       final original = preview!;
       final latest = SmartFollowMetadataPreview.fromJson(await client.get(ApiEndpoints.metadataPreview(original.previewId), headers: headers));
       _check();
-      if (latest.previewToken != original.previewToken || latest.isExpired || latest.updatableFileCount != original.updatableFileCount || latest.targetMediaId != original.targetMediaId || latest.blockedCount != original.blockedCount) {
+      if (!original.hasSameConfirmation(latest) || latest.isExpired || !latest.ready) {
+        preview = null;
+        partialConsent = false;
         throw StateError('预览已变化');
       }
       final body = {'preview_token': original.previewToken, 'accept_partial': partialConsent, 'explicit_export_opt_in': true, 'export_options': exportOptions};

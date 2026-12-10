@@ -8,6 +8,8 @@ import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/widgets/page_back_button.dart';
 import 'package:aves/bird_companion/features/settings/domain/diagnostic_result.dart';
 import 'package:flutter/material.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_actions.dart';
+import 'package:aves/bird_companion/features/multibird/presentation/multi_bird_pending_panel.dart';
 
 class DiagnosticsPage extends StatefulWidget {
   const DiagnosticsPage({super.key});
@@ -19,6 +21,14 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   List<DiagnosticResult> _results = const [];
   var _checkingApi = false;
   var _dependenciesReady = false;
+  MultiBirdOfflineActions? _birdActions(BirdCompanionDependencies dependencies) {
+    try {
+      final repo = dependencies.multiBirdRepository;
+      return repo is MultiBirdOfflineActions ? repo as MultiBirdOfflineActions : null;
+    } on NoSuchMethodError {
+      return null;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -33,14 +43,20 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
     final dependencies = BirdCompanionScope.of(context);
     final session = dependencies.deviceSessionCubit.state;
     final pending = _pendingForActiveDevice(dependencies);
+    int? birds;
+    try {
+      birds = _birdActions(dependencies)?.pendingDecisions().length ?? 0;
+    } catch (_) {
+      birds = null;
+    }
     setState(() {
       _checkingApi = true;
       _results = [
         DiagnosticResult(label: '设备同步', passed: session.isConnected, detail: session.isConnected ? '当前设备已连接' : '尚未连接设备'),
         DiagnosticResult(
           label: '尚未传回盒子的修改',
-          passed: pending.isEmpty,
-          detail: '${pending.length} 项',
+          passed: pending.isEmpty && birds == 0,
+          detail: birds == null ? '逐鸟记录需要检查，原资料保留' : '${pending.length + birds} 项（逐鸟 $birds 项）',
         ),
       ];
     });
@@ -140,6 +156,19 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
                   const SizedBox(height: 8),
                   Text('查看尚未传回盒子的修改，连接后可重新同步或处理冲突', style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   const SizedBox(height: 24),
+                  if (_birdActions(BirdCompanionScope.of(context)) != null)
+                    MultiBirdPendingPanel(
+                      actions: _birdActions(BirdCompanionScope.of(context))!,
+                      onOpen: (intent) async {
+                        final dependencies = BirdCompanionScope.of(context);
+                        if (dependencies.deviceSessionCubit.state.device?.id != intent.baseline.deviceId) return;
+                        await Navigator.of(context).pushNamed(
+                          BirdRoutes.photoDetail,
+                          arguments: PhotoDetailArgs.fromReview(ReviewContext(batchId: intent.baseline.projectId), fileId: intent.baseline.fileId),
+                        );
+                        if (mounted) await _run();
+                      },
+                    ),
                   for (final result in _results)
                     Card(
                       margin: const EdgeInsets.only(bottom: 12),

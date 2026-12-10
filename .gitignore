@@ -89,6 +89,10 @@ outputs/ble11/
 outputs/ble20-phones/
 outputs/ble22/
 
+# Expanded handoff bundles are generated copies. Commit the sibling ZIP/SHA,
+# not a second partial Flutter package containing reference-only source files.
+/outputs/项目4_多鸟识别_后端与板端交接包_*/
+
 
 # 内部文档只在本地/线下流转，不入库
 /doc/

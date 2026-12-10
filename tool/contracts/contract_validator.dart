@@ -626,6 +626,15 @@ final class JsonSchemaSubsetValidator {
       }
     }
 
+    final condition = schema['if'];
+    if (condition is Map) {
+      final matches = _validateNode(instance, Map<String, dynamic>.from(condition), schemaFile, path).isEmpty;
+      final branch = schema[matches ? 'then' : 'else'];
+      if (branch is Map) {
+        errors.addAll(_validateNode(instance, Map<String, dynamic>.from(branch), schemaFile, path));
+      }
+    }
+
     if (schema.containsKey('const') && instance != schema['const']) {
       errors.add('$path: value does not equal const ${schema['const']}');
       return errors;
@@ -689,6 +698,10 @@ final class JsonSchemaSubsetValidator {
       if (minItems is num && instance.length < minItems.toInt()) {
         errors.add('$path: minItems is ${minItems.toInt()}');
       }
+      final maxItems = schema['maxItems'];
+      if (maxItems is num && instance.length > maxItems.toInt()) {
+        errors.add('$path: maxItems is ${maxItems.toInt()}');
+      }
       if (schema['uniqueItems'] == true) {
         final encoded = instance.map(jsonEncode).toList();
         if (encoded.toSet().length != encoded.length) {
@@ -715,6 +728,10 @@ final class JsonSchemaSubsetValidator {
       if (minLength is num && instance.length < minLength.toInt()) {
         errors.add('$path: minLength is ${minLength.toInt()}');
       }
+      final maxLength = schema['maxLength'];
+      if (maxLength is num && instance.length > maxLength.toInt()) {
+        errors.add('$path: maxLength is ${maxLength.toInt()}');
+      }
       final pattern = schema['pattern'];
       if (pattern is String && !RegExp(pattern).hasMatch(instance)) {
         errors.add('$path: pattern mismatch');
@@ -731,6 +748,10 @@ final class JsonSchemaSubsetValidator {
     }
 
     if (instance is num) {
+      if (!instance.isFinite) {
+        errors.add('$path: number must be finite');
+        return errors;
+      }
       final minimum = schema['minimum'];
       final maximum = schema['maximum'];
       if (minimum is num && instance < minimum) {
@@ -738,6 +759,14 @@ final class JsonSchemaSubsetValidator {
       }
       if (maximum is num && instance > maximum) {
         errors.add('$path: value exceeds maximum $maximum');
+      }
+      final exclusiveMinimum = schema['exclusiveMinimum'];
+      if (exclusiveMinimum is num && instance <= exclusiveMinimum) {
+        errors.add('$path: value must exceed $exclusiveMinimum');
+      }
+      final exclusiveMaximum = schema['exclusiveMaximum'];
+      if (exclusiveMaximum is num && instance >= exclusiveMaximum) {
+        errors.add('$path: value must be below $exclusiveMaximum');
       }
     }
     return errors;

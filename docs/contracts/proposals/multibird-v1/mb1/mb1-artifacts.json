@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "batch": "MB1",
+  "contract_version": "0.2.0-app-draft.1",
+  "recorded_on": "2026-12-08",
+  "status": "app_draft_pending_backend",
+  "joint_frozen": false,
+  "app_head": "1511da0af6c1b41c803d750b4ae2c2cb90ec3bb8",
+  "app_business_runtime_changed": false,
+  "artifacts": [
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/multibird-v1.schema.json",
+      "sha256": "581e66827a8def255d620c94d0bb809d43b697d76205b2e3cc1c79bd880fa346"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/multibird-v1.openapi.json",
+      "sha256": "13409313752866a72bd125da121ba12de3a1302d58e805ffb8faf8185fa79cce"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/PROTOCOL.md",
+      "sha256": "de1a1dbdb18ddbc307b5d8b6f1836f59481b2e1bdcc051f168a432fa0cf63468"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/compatibility-matrix.json",
+      "sha256": "a01b51a732b7e122dbae941a7d00eda186280efbf51dd5bf110c64bfd2e5a789"
+    },
+    {
+      "path": "docs/contracts/proposals/multibird-v1/mb1/mb1-signoff.template.json",
+      "sha256": "da79ca322b70d906c00d3c386827d53b2c12e3edbf10ca7c248e7feb3651fa9f"
+    },
+    {
+      "path": "test/contracts/multibird-v1/fixtures.json",
+      "sha256": "0750a220ccebdf00ab90e4bd73f87d33fb8fefdbdefeac15622e0a7368a558a9"
+    },
+    {
+      "path": "test/contracts/multibird-v1/fixture-manifest.json",
+      "sha256": "e296eab580aa6259b374542cd2a44d3ddcaa06cb99d5b8669d70904f7a8c7a35"
+    },
+    {
+      "path": "tool/contracts/multibird_contract_validator.dart",
+      "sha256": "c8a46306ebc48424048782e6c1d89f49318aabfe82a577ef7359db15eca2bb2d"
+    },
+    {
+      "path": "tool/contracts/verify_multibird_contracts.dart",
+      "sha256": "81d67ba242f8c3fd5fa5ea3edce0e6a4bb0f15f49abb2172025670e99c8a2873"
+    },
+    {
+      "path": "tool/contracts/contract_validator.dart",
+      "sha256": "8746b1913bc8bd4fa1f884b3f0f220a435bbdbbf6df77627e44dc4a3a4e0c613"
+    },
+    {
+      "path": "test/contracts/multibird_contract_validation_test.dart",
+      "sha256": "3df556319c627febf184b7dae10c27dbd10617fd97572189f93217067ac8183f"
+    },
+    {
+      "path": ".gitattributes",
+      "sha256": "ac433b6b0a49da465956085cfa7478786a817b4964e24665ed720c314110fc46"
+    }
+  ],
+  "note": "Local review fingerprint inventory, not bilateral freeze or deployment evidence. Refresh explicitly after reviewed draft changes."
+}

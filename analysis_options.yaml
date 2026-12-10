@@ -3,6 +3,8 @@ include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
     - build/**
+    # Generated previews and handoff reference copies are not application code.
+    - outputs/**
     - lib/generated_plugin_registrant.dart
 
 #  strong-mode:

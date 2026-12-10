@@ -249,6 +249,24 @@ void main() {
     expect(find.byKey(const ValueKey('photo-next-button')), findsNothing);
   });
 
+  testWidgets('保存失败时自动下一张不能跳过当前照片', (tester) async {
+    final repository = _ReviewRepository()..failSave = true;
+    await tester.pumpWidget(
+      _app(
+        repository,
+        const PhotoDetailPage(fileId: 'p1', sequence: ['p1', 'p2']),
+        autoAdvance: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('保留'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('保留'));
+    await tester.pumpAndSettle();
+    expect(repository.loadedIds, everyElement('p1'));
+    expect(find.text('保存失败，请稍后重试'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final width in const [360.0, 390.0, 426.0]) {
     for (final textScale in const [1.0, 1.3, 1.5]) {
       testWidgets('${width.toInt()}dp 与 ${textScale}x 字体下箭头保持边缘布局且不遮挡中央识别框', (tester) async {
@@ -340,6 +358,7 @@ class _ReviewRepository implements ReviewRepository {
   List<String> userTags = [];
   ClarityState clarity = ClarityState.unknown;
   RatingResult? rating;
+  bool failSave = false;
 
   @override
   Future<ReviewDetail> detail(String fileId) async {
@@ -369,6 +388,7 @@ class _ReviewRepository implements ReviewRepository {
 
   @override
   Future<ReviewSaveResult> save(UserDecision value, {String? projectId}) async {
+    if (failSave) throw StateError('fixture save failure');
     savedDecisions.add(value);
     return const ReviewSaveResult();
   }
