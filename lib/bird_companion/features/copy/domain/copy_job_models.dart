@@ -728,6 +728,10 @@ class CopyReport {
     this.sourceDevice,
     this.targetDevice,
     this.generatedAt,
+    this.skippedDuplicateCount,
+    this.targetDeviceLabel,
+    this.targetFolderPath,
+    this.estimatedCopyBytes,
   });
 
   final String? copyJobId;
@@ -757,6 +761,10 @@ class CopyReport {
   final CopyJobDeviceSnapshot? sourceDevice;
   final CopyJobDeviceSnapshot? targetDevice;
   final DateTime? generatedAt;
+  final int? skippedDuplicateCount;
+  final String? targetDeviceLabel;
+  final String? targetFolderPath;
+  final int? estimatedCopyBytes;
 
   /// “部分成功不得显示成成功”：有失败文件、CSV 导出失败或嵌入降级
   /// 都按部分完成渲染。
@@ -772,6 +780,10 @@ class CopyReport {
       copiedFiles: _nonNegativeCount(json['copied_files']),
       failedFiles: _nonNegativeCount(json['failed_files']),
       skippedFiles: _nonNegativeCount(json['skipped_files']),
+      skippedDuplicateCount: _nonNegativeCount(json['skipped_duplicate_count']),
+      targetDeviceLabel: _string(json, 'target_device_label'),
+      targetFolderPath: _relativeReportFolder(json['target_folder_path']),
+      estimatedCopyBytes: _nonNegativeCount(json['estimated_copy_bytes']),
       notApplicableFiles: _nonNegativeCount(json['not_applicable_files']),
       rawCount: _nonNegativeCount(json['raw_count']),
       jpegCount: _nonNegativeCount(json['jpeg_count']),
@@ -790,6 +802,86 @@ class CopyReport {
       targetDevice: _jobDeviceSnapshot(json, 'target'),
       generatedAt: ProtocolValidation.optionalDateTime(json, 'generated_at'),
     );
+  }
+}
+
+String? _relativeReportFolder(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  final path = raw.replaceAll(r'\', '/');
+  if (path.contains(':') ||
+      path.split('/').any((part) => part.isEmpty || part == '.' || part == '..')) {
+    return null;
+  }
+  return path;
+}
+
+/// Target summary for dashboard polling. Unavailable capacity stays null.
+class DefaultTargetStorage {
+  const DefaultTargetStorage({
+    required this.mediaId,
+    required this.label,
+    required this.online,
+    this.availableBytes,
+  });
+
+  final String mediaId;
+  final String label;
+  final bool online;
+  final int? availableBytes;
+
+  factory DefaultTargetStorage.fromJson(Map<String, dynamic> json) {
+    final online = json['online'];
+    if (online is! bool) {
+      throw const ProtocolCompatibilityException('online', '必须是布尔值');
+    }
+    return DefaultTargetStorage(
+      mediaId: ProtocolValidation.requiredId(json, 'media_id'),
+      label: ProtocolValidation.requiredId(json, 'label'),
+      online: online,
+      availableBytes: ProtocolValidation.optionalNonNegativeInt(
+        json, 'available_bytes',
+      ),
+    );
+  }
+}
+
+/// The earlier of the two removal holds determines how long the prompt is valid.
+class CopySafeRemoval {
+  const CopySafeRemoval._({required this.keepUntil});
+
+  final DateTime? keepUntil;
+  bool get safeToRemove => keepUntil?.isAfter(DateTime.now()) ?? true;
+
+  factory CopySafeRemoval.fromJson(
+    Map<String, dynamic> json, {
+    required String expectedCopyJobId,
+  }) {
+    const invalid = ProtocolCompatibilityException(
+      'safe_to_remove',
+      '尚未确认相机卡和硬盘均可拔下',
+    );
+    final devices = json['devices'];
+    if (json['copy_job_id'] != expectedCopyJobId ||
+        json['safe_to_remove'] != true ||
+        devices is! Map<String, dynamic>) {
+      throw invalid;
+    }
+    DateTime? firstExpiry;
+    final now = DateTime.now();
+    for (final role in ['source', 'target']) {
+      final device = devices[role];
+      if (device is! Map<String, dynamic> || device['safe_to_remove'] != true) {
+        throw invalid;
+      }
+      ProtocolValidation.requiredId(device, 'media_id');
+      final expiry = ProtocolValidation.optionalDateTime(device, 'keep_until');
+      if (device['state'] == 'already_absent' && expiry == null) continue;
+      if (device['state'] != 'unmounted' || expiry == null || !expiry.isAfter(now)) {
+        throw invalid;
+      }
+      if (firstExpiry == null || expiry.isBefore(firstExpiry)) firstExpiry = expiry;
+    }
+    return CopySafeRemoval._(keepUntil: firstExpiry);
   }
 }
 

@@ -481,6 +481,67 @@ class CopyApi {
     return CopyJobEventPage.fromJson(raw);
   }
 
+  Future<DefaultTargetStorage?> defaultTargetStorage() async {
+    final session = _c.sessionGeneration;
+    final raw = await _c.get(
+      ApiEndpoints.storageDefaultTarget,
+      headers: _protocolHeader,
+    );
+    _checkActionSession(session);
+    if (!raw.containsKey('default_target_storage')) {
+      throw const ProtocolCompatibilityException(
+        'default_target_storage',
+        '缺少目标硬盘状态',
+      );
+    }
+    final device = raw['default_target_storage'];
+    if (device == null) return null;
+    if (device is! Map<String, dynamic>) {
+      throw const ProtocolCompatibilityException(
+        'default_target_storage',
+        '必须是对象或空值',
+      );
+    }
+    return DefaultTargetStorage.fromJson(device);
+  }
+
+  /// A successful response confirms both devices. A conflict may contain
+  /// partial progress, but callers must keep the safe-to-unplug screen closed.
+  Future<CopySafeRemoval> safeRemoveCompletedJob(String copyJobId) async {
+    final session = _c.sessionGeneration;
+    final raw = await _c.post(
+      ApiEndpoints.copyJobSafeRemove.replaceFirst(
+        '{copyJobId}',
+        Uri.encodeComponent(copyJobId),
+      ),
+      headers: _protocolHeader,
+    );
+    _checkActionSession(session);
+    return CopySafeRemoval.fromJson(raw, expectedCopyJobId: copyJobId);
+  }
+
+  Future<void> hideCopyHistory(String copyJobId) async {
+    final session = _c.sessionGeneration;
+    await _c.delete(
+      ApiEndpoints.copyJobDetail.replaceFirst(
+        '{copyJobId}',
+        Uri.encodeComponent(copyJobId),
+      ),
+      headers: _protocolHeader,
+    );
+    _checkActionSession(session);
+  }
+
+  void _checkActionSession(int previousSession) {
+    if (previousSession != _c.sessionGeneration) {
+      throw const ApiException(
+        message: '操作期间切换了盒子，请在当前盒子重新查看状态',
+        code: 'COPY_SESSION_CHANGED',
+        retryable: true,
+      );
+    }
+  }
+
   Future<CopyReport> jobReport(String copyJobId) async {
     return CopyReport.fromJson(
       await _c.get(

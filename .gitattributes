@@ -12,3 +12,11 @@ tool/contracts/contract_validator.dart text eol=lf
 tool/contracts/multibird_contract_validator.dart text eol=lf
 tool/contracts/verify_multibird_contracts.dart text eol=lf
 test/contracts/multibird_contract_validation_test.dart text eol=lf
+
+# Keep the multi-bird gallery artifact fingerprints stable on Windows.
+docs/contracts/proposals/multibird-gallery-v1/README.md text eol=lf
+docs/contracts/proposals/multibird-gallery-v1/supplement-1/PROTOCOL.md text eol=lf
+docs/implementation/多鸟分类-补充1-后端筛选与计数交付说明-2026-12-10.md text eol=lf
+test/contracts/multibird_gallery_contract_validation_test.dart text eol=lf
+tool/contracts/multibird_gallery_contract_validator.dart text eol=lf
+tool/contracts/verify_multibird_gallery_contracts.dart text eol=lf

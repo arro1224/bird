@@ -262,17 +262,25 @@ class ApiClient {
     preserveEnvelope: true,
   );
 
-  Future<Map<String, dynamic>> delete(String path) => _request(() => _dio.delete<Map<String, dynamic>>(path));
+  Future<Map<String, dynamic>> delete(
+    String path, {
+    Map<String, dynamic>? headers,
+  }) => _request(
+    () => _dio.delete<Map<String, dynamic>>(path, options: Options(headers: headers)),
+    acceptNoContent: true,
+  );
 
   Future<Map<String, dynamic>> _request(
     Future<Response<Map<String, dynamic>>> Function() request, {
     bool reportAuthenticationFailure = true,
     bool preserveEnvelope = false,
+    bool acceptNoContent = false,
   }) async {
     final sessionGeneration = _sessionGeneration;
     final requestBase = _baseUri;
     try {
       final response = await request();
+      if (acceptNoContent && response.statusCode == 204) return {};
       final payload = preserveEnvelope ? response.data : unwrapResponse(response.data);
       // The active box may have changed while this request was in flight.
       final resolved = resolveMediaReferences(payload, baseUri: requestBase);

@@ -63,6 +63,7 @@ abstract final class ApiEndpoints {
   // birdbox-copy-v1 copy/backup extension (v1.0-rc3). Compose it separately so the immutable birdbox-v1@1.0.0
   // endpoint inventory remains exactly frozen.
   static const storageDevices = '$apiV1Prefix/storage/devices';
+  static const storageDefaultTarget = '$apiV1Prefix/storage/default-target';
   static const storageSource = '$apiV1Prefix/storage/source';
   static const copyCapabilities = '$apiV1Prefix/copy-capabilities';
   static const copyPreferences = '$apiV1Prefix/copy-preferences';
@@ -79,6 +80,7 @@ abstract final class ApiEndpoints {
   static const copyPreviewDetail = '$apiV1Prefix/copy-previews/{previewId}';
   static const copyJobs = '$apiV1Prefix/copy-jobs';
   static const copyJobDetail = '$apiV1Prefix/copy-jobs/{copyJobId}';
+  static const copyJobSafeRemove = '$copyJobDetail/safe-remove';
   static const copyJobItems = '$apiV1Prefix/copy-jobs/{copyJobId}/items';
   static const copyJobEvents = '$apiV1Prefix/copy-jobs/{copyJobId}/events';
   static const copyJobReport = '$apiV1Prefix/copy-jobs/{copyJobId}/report';

@@ -1064,9 +1064,19 @@ class _ReportCard extends StatelessWidget {
           _metric('实际文件数', '${report.actualFileCount ?? '—'}'),
           _metric('已复制', '${report.copiedFiles ?? '—'}'),
           _metric('失败', '${report.failedFiles ?? '—'}', danger: (report.failedFiles ?? 0) > 0),
-          _metric('同名跳过', '${report.skippedFiles ?? '—'}'),
-          _metric('不适用', '${report.notApplicableFiles ?? '—'}'),
-          if (report.totalBytes != null) _metric('计划总字节', _bytes(report.totalBytes!)),
+          if (report.skippedDuplicateCount != null)
+            _metric('重名跳过', report.skippedDuplicateCount.toString())
+          else
+            _metric('已跳过', (report.skippedFiles ?? '—').toString()),
+          _metric('不适用', (report.notApplicableFiles ?? '—').toString()),
+          if (report.targetDeviceLabel != null)
+            _metric('目标硬盘', report.targetDeviceLabel!),
+          if (report.targetFolderPath != null)
+            _metric('保存文件夹', report.targetFolderPath!),
+          if (report.estimatedCopyBytes != null)
+            _metric('预估复制大小', _bytes(report.estimatedCopyBytes!))
+          else if (report.totalBytes != null)
+            _metric('计划总字节', _bytes(report.totalBytes!)),
           if (report.copiedBytes != null || taskState.wire == 'cancelled') _metric('实际已复制字节', report.copiedBytes == null ? '暂不可用' : formatBytes(report.copiedBytes!)),
           _metric(timing.elapsedTitle, timing.elapsedLabel),
           _metric(timing.speedTitle, timing.speedLabel),
@@ -1108,11 +1118,14 @@ class _ReportCard extends StatelessWidget {
         Expanded(
           child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkMuted)),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: danger ? AppColors.danger : AppColors.forestDeep,
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: danger ? AppColors.danger : AppColors.forestDeep,
+            ),
           ),
         ),
       ],
