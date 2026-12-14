@@ -115,11 +115,13 @@ class SyncCoordinator {
         // request sent. Never overwrite it with the pre-submit snapshot.
         final retained = _store.read(operation.id) ?? operation;
         final hasReceipt = retained.batchReceipt != null || retained.reviewReceipt != null;
-        final conflict = error is PendingOperationConflict || !hasReceipt && error is ApiException && error.statusCode == 409;
+        final deleted = !hasReceipt && retained.isReviewEdit && retained.projectId != null &&
+            (retained.failureReason == PendingOperationStore.deletedRecordMessage || error is ApiException && error.statusCode == 410);
+        final conflict = deleted || error is PendingOperationConflict || !hasReceipt && error is ApiException && error.statusCode == 409;
         final retried = retained.copyWith(
           retryCount: operation.retryCount + 1,
           status: conflict ? PendingOperationStatus.conflict : PendingOperationStatus.failed,
-          failureReason: hasReceipt && !conflict ? '盒子已确认修改，等待更新本机缓存后完成同步。' : _failureReason(error),
+          failureReason: deleted ? PendingOperationStore.deletedRecordMessage : hasReceipt && !conflict ? '盒子已确认修改，等待更新本机缓存后完成同步。' : _failureReason(error),
         );
         await _store.save(retried);
         failed.add(retried);

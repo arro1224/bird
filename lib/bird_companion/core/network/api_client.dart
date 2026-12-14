@@ -262,6 +262,10 @@ class ApiClient {
     preserveEnvelope: true,
   );
 
+  Future<Map<String, dynamic>> putJson(String path, {required Object data, required String idempotencyKey}) => _request(
+    () => _dio.put<Map<String, dynamic>>(path, data: data, options: Options(headers: {'X-Idempotency-Key': idempotencyKey})),
+  );
+
   Future<Map<String, dynamic>> delete(
     String path, {
     Map<String, dynamic>? headers,

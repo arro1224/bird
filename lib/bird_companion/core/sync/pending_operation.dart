@@ -57,6 +57,8 @@ class PendingOperation extends Equatable {
       ? PendingOperationDelivery.resultUnknown
       : PendingOperationDelivery.unsent;
 
+  bool get isReviewEdit => type == PendingOperationType.updateReview || type == PendingOperationType.batchReview;
+
   bool get isProjectVersionBatch => type == PendingOperationType.batchReview && schemaVersion == 2 && versionScope == 'project';
 
   List<String> get remainingFileIds {

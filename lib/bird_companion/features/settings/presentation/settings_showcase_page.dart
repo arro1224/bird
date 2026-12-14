@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
+import 'package:aves/bird_companion/features/history/history_pages.dart';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/app_router.dart';
@@ -121,6 +122,13 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                           icon: Icons.storage_rounded,
                           onTap: () => _open(_SettingsPage.storageTarget),
                         ),
+                        if (BirdCompanionScope.maybeOf(context) != null)
+                          _HomeItem(
+                            key: const Key('showcase-history-storage'),
+                            title: '盒子存储与清理',
+                            icon: Icons.cleaning_services_outlined,
+                            onTap: () => HistoryScope.open(context, storage: true),
+                          ),
                         _HomeItem(
                           key: const Key('showcase-copy-settings'),
                           title: '复制设置',

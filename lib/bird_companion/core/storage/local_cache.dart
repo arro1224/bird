@@ -30,6 +30,55 @@ class LocalCache implements DiagnosticStorage {
   @override
   Future<void> remove(String key) => _box.delete(key);
 
+  Iterable<String> cachedBatchIds(String device) sync* {
+    for (final key in keysWithPrefix('album:batches:$device:')) {
+      final page = read<Object>(key);
+      if (page is! Map) continue;
+      if (page['project_id'] case final String id) yield id;
+      if (page['items'] case final List items) {
+        for (final item in items.whereType<Map>()) {
+          if (item['project_id'] case final String id) yield id;
+        }
+      }
+    }
+  }
+
+  /// Evict only cached reads. Never discard pending edits, copy receipts,
+  /// files outside the app, or infer deletion from a missing page.
+  Future<void> invalidateDeletedRecords(String device, Set<String> projects) async {
+    if (projects.isEmpty) return;
+    for (final key in keysWithPrefix('album:batches:$device:')) {
+      final page = read<Map>(key);
+      if (page == null) continue;
+      if (projects.contains(page['project_id'])) {
+        await remove(key);
+      } else if (page['items'] is List) {
+        final items = (page['items'] as List).where((r) => r is! Map || !projects.contains(r['project_id'])).toList();
+        if (items.length != (page['items'] as List).length) await write(key, {...page, 'items': items});
+      }
+    }
+    for (final id in projects) {
+      for (final prefix in ['photos', 'query-candidates', 'scenes', 'groups']) {
+        for (final key in keysWithPrefix('album:$prefix:$device:$id:')) {
+          final page = read<Object>(key);
+          if (page is Map && page['items'] is List && (prefix == 'photos' || prefix == 'query-candidates')) {
+            for (final row in (page['items'] as List).whereType<Map>()) {
+              final fileId = row['file_id'];
+              if (fileId is String && fileId.isNotEmpty) await remove('album:detail:$device:$fileId');
+            }
+          }
+          await remove(key);
+        }
+      }
+      for (final key in keysWithPrefix('album:multibird-gallery:v1:${Uri.encodeComponent(device)}:${Uri.encodeComponent(id)}:')) {
+        await remove(key);
+      }
+      for (final prefix in ['view', 'project-version', 'batch-summary', 'scenes']) {
+        await remove('album:$prefix:$device:$id');
+      }
+    }
+  }
+
   Future<void> clearImageMetadata() async {
     final keys = _box.keys.where((key) => key.toString().startsWith('image:')).toList();
     await _box.deleteAll(keys);

@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
+import 'package:aves/bird_companion/features/history/history_pages.dart';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/app_router.dart';
@@ -162,6 +163,19 @@ class _ViewState extends State<_View> {
                       ),
                     ),
               ] else ...[
+                if (widget.openMode == BatchOpenMode.gallery)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      key: const Key('manage-history'),
+                      icon: const Icon(Icons.checklist),
+                      label: const Text('管理'),
+                      onPressed: () async {
+                        await HistoryScope.open(context, storage: false, filter: state.filter);
+                        if (context.mounted) await context.read<BatchListCubit>().load(filter: state.filter);
+                      },
+                    ),
+                  ),
                 BatchFilterBar(
                   value: state.filter,
                   onChanged: (value) => context.read<BatchListCubit>().load(filter: value),

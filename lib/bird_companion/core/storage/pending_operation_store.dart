@@ -95,6 +95,24 @@ class PendingOperationStore {
     await _writeAll(all);
   });
 
+  static const deletedRecordMessage = '拍摄记录已在盒子删除，无法上传';
+
+  /// Keep unsent edits inspectable, but stop replaying them on reconnect.
+  Future<void> markDeletedRecords(String device, Set<String> projects) => _mutate(() async {
+    final operations = readAll();
+    var changed = false;
+    for (final (i, op) in operations.indexed) {
+      if (op.deviceId != device || !projects.contains(op.projectId) ||
+          op.batchReceipt != null || op.reviewReceipt != null ||
+          !op.isReviewEdit || op.failureReason == deletedRecordMessage) {
+        continue;
+      }
+      operations[i] = op.copyWith(status: PendingOperationStatus.conflict, failureReason: deletedRecordMessage);
+      changed = true;
+    }
+    if (changed) await _writeAll(operations);
+  });
+
   Future<void> remove(String id) => removeWhere((operation) => operation.id == id);
 
   Future<void> removeWhere(

@@ -6,6 +6,7 @@ import 'package:aves/bird_companion/core/diagnostics/http_request_diagnostics.da
 import 'package:aves/bird_companion/features/connection/domain/request_id_factory.dart';
 
 import 'repair_acceptance_profile.dart';
+import 'mock_history.dart';
 import 'repair_acceptance_workflow.dart';
 
 export 'repair_acceptance_profile.dart';
@@ -404,6 +405,8 @@ class MockBoxServer {
     await _stateWrite;
   }
 
+  late final _maintenance = MockHistory(_clock);
+
   Future<void> _handle(HttpRequest request) async {
     if (logRequests) {
       // Query strings may contain short-lived signatures. Never print them.
@@ -523,6 +526,15 @@ class MockBoxServer {
         if (_acceptanceWorkflow != null) await _persistAcceptanceProgress();
         await _json(request, HttpStatus.ok, _smartFollowSnapshot() ?? const {});
       }
+      return;
+    }
+    const historyPrefix = '/api/v1/history-management/';
+    if (path.startsWith(historyPrefix)) {
+      if (method != 'GET' && await _replayOrRegisterIdempotent(request)) return;
+      final body = method == 'GET' ? <String, dynamic>{} : await _requestJson(request);
+      final (status, result) = _maintenance.handle(method, path.substring(historyPrefix.length), body, [..._createdProjects.values, _currentBatch(), ..._historyBatches()]);
+      if (method == 'GET' && path.startsWith('${historyPrefix}tasks')) await _persistState();
+      await _json(request, status, result, envelope: status < 400);
       return;
     }
     if (method == 'POST' && await _replayOrRegisterIdempotent(request)) {
@@ -2615,6 +2627,8 @@ class MockBoxServer {
       _currentBatch(),
       ..._historyBatches(),
     ];
+    _maintenance.advance();
+    items.removeWhere((p) => _maintenance.hidden(p['project_id'] as String));
     final requestedState = query['state']?.trim().toLowerCase();
     if (requestedState?.isNotEmpty == true) {
       items = items.where((project) => _matchesProjectState(project, requestedState!)).toList(growable: false);
@@ -4112,6 +4126,7 @@ class MockBoxServer {
     if (state['acceptance_profile'] != acceptanceProfile?.id) {
       throw const FormatException('Mock state belongs to a different acceptance profile. Use a separate state file.');
     }
+    if (state['history_maintenance'] is Map) _maintenance.state = Map<String, dynamic>.from(state['history_maintenance'] as Map);
     _projectSequence = (state['project_sequence'] as num?)?.toInt() ?? 0;
     if (state['project_versions'] is Map) {
       for (final entry in (state['project_versions'] as Map).entries) {
@@ -4271,6 +4286,7 @@ class MockBoxServer {
       'schema_version': 1,
       'acceptance_profile': acceptanceProfile?.id,
       if (_acceptanceWorkflow != null) 'acceptance_workflow': _acceptanceWorkflow.toJson(),
+      'history_maintenance': _maintenance.state,
       'project_sequence': _projectSequence,
       'project_versions': _projectVersions,
       'batch_idempotent_parameters': _batchIdempotentParameters,
