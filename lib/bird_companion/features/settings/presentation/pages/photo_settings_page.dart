@@ -25,7 +25,7 @@ class PhotoSettingsPage extends StatelessWidget {
           AppSpacing.xl,
         ),
         children: [
-          const BirdSettingsSectionLabel('照片设置'),
+          const BirdSettingsSectionLabel('打开相册时'),
           BirdSettingsCard(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Column(
@@ -62,7 +62,7 @@ class PhotoSettingsPage extends StatelessWidget {
                   ),
                 ),
                 BirdSettingsRow(
-                  title: '仅显示鸟类照片',
+                  title: '仅显示鸟类照片',subtitle:'其他照片仍会保留。',
                   minHeight: 86,
                   showDivider: false,
                   trailing: Switch(value: controller.birdPhotosOnly, onChanged: controller.setBirdPhotosOnly),

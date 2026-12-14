@@ -41,8 +41,8 @@ void main() {
       ),
     );
 
-    final exportTitle = tester.widget<Text>(find.text('随副本保存审阅信息'));
-    final exportSubtitle = tester.widget<Text>(find.text('向目标盘输出 XMP 与审阅 CSV'));
+    final exportTitle = tester.widget<Text>(find.text('同时保存挑片标记'));
+    final exportSubtitle = tester.widget<Text>(find.text('标记随副本保存，不改相机卡原片。'));
     expect(exportTitle.style?.fontSize, greaterThanOrEqualTo(16));
     expect(exportSubtitle.style?.fontSize, greaterThanOrEqualTo(14));
   });

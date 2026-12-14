@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:aves/bird_companion/app/theme/app_colors.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
+import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
@@ -48,38 +52,111 @@ class HistoryScope {
 }
 
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push<void>(MaterialPageRoute(builder: (_) => page));
-Widget _box(List<Widget> children) => Card(
-  margin: const EdgeInsets.only(bottom: 14),
-  child: Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-  ),
+const _red = Color(0xffa33628);
+const _ochre = Color(0xff805208);
+const _body = TextStyle(fontSize: 16, height: 1.45, color: AppColors.ink);
+Widget _box(List<Widget> children) => BirdSettingsCard(
+  margin: const EdgeInsets.only(bottom: 12),
+  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
 );
 Widget _heading(String s) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 8),
-  child: Text(s, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19)),
+  padding: const EdgeInsets.symmetric(vertical: 6),
+  child: Text(s, style: _body.copyWith(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3)),
 );
 Widget _notice(String text) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 10),
-  child: Text(text, style: const TextStyle(fontSize: 16, height: 1.48)),
+  padding: const EdgeInsets.symmetric(vertical: 7),
+  child: Text(text, style: _body),
 );
-Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallback? reload, Widget? trailing}) => Scaffold(
-  appBar: AppBar(
-    title: Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-    actions: [
-      ?trailing,
-      if (reload != null) IconButton(onPressed: reload, tooltip: '刷新', icon: const Icon(Icons.refresh)),
+Widget _impact(IconData icon, String title, String description, {Color tone = AppColors.forestPrimary}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 7),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1, right: 10),
+        child: Icon(icon, color: tone, size: 22),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: _body.copyWith(color: tone, fontWeight: FontWeight.w800),
+            ),
+            if (description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(description, style: _body),
+              ),
+          ],
+        ),
+      ),
     ],
   ),
-  body: SafeArea(
-    child: ListView(padding: const EdgeInsets.all(16), children: children),
-  ),
-  bottomNavigationBar: action == null
-      ? null
-      : SafeArea(
-          child: Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 12), child: action),
-        ),
 );
+Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallback? reload, Widget? trailing}) => Builder(
+  builder: (context) {
+    final large = MediaQuery.textScalerOf(context).scale(16) > 18 || MediaQuery.sizeOf(context).width < 360;
+    final actions = <Widget>[?trailing, if (reload != null) IconButton(onPressed: reload, tooltip: '刷新', icon: const Icon(Icons.refresh))];
+    return Theme(
+      data: Theme.of(context).copyWith(
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 52),
+            backgroundColor: AppColors.forestPrimary,
+            foregroundColor: Colors.white,
+            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ),
+        expansionTileTheme: const ExpansionTileThemeData(shape: Border(), collapsedShape: Border(), tilePadding: EdgeInsets.zero),
+      ),
+      child: BirdSettingsScaffold(
+        title: title,
+        titleFontSize: large ? 19 : 22,
+        actions: actions,
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 18), children: children),
+        bottomNavigationBar: action == null
+            ? null
+            : DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border(top: BorderSide(color: AppColors.divider)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 8), child: action),
+                ),
+              ),
+      ),
+    );
+  },
+);
+
+Widget _batchCover(BatchSummary batch) {
+  final url = batch.cover?.thumbnailUri?.toString();
+  const empty = ColoredBox(
+    color: AppColors.brandLight,
+    child: Icon(Icons.photo_library_outlined, color: AppColors.forestPrimary),
+  );
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(10),
+    child: SizedBox.square(
+      dimension: 56,
+      child: url == null || url.isEmpty ? empty : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, placeholder: (_, _) => empty, errorWidget: (_, _, _) => empty),
+    ),
+  );
+}
+
 void _message(BuildContext c, String text) => ScaffoldMessenger.of(c)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text)));
@@ -227,7 +304,8 @@ class _SelectState extends State<_Select> {
       return _screen(
         deleting ? '管理拍摄记录' : '选择大图预览',
         [
-          _notice(deleting ? '只能删除过去的拍摄记录。相机卡原片和已复制到硬盘的照片保留。' : '只清盒子里的大图预览。小图、拍摄记录和人工标记保留。'),
+          _impact(deleting ? Icons.delete_outline : Icons.photo_size_select_large_outlined, deleting ? '按整条记录永久删除' : '按拍摄记录清理大图', deleting ? '相机卡原片和硬盘照片都会保留。' : '只清盒子里的预览，保留小图、记录和标记。', tone: deleting ? _red : AppColors.forestPrimary),
+          const SizedBox(height: 10),
           if (existing != null)
             _box([
               _heading('上次操作还需核对'),
@@ -253,7 +331,7 @@ class _SelectState extends State<_Select> {
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               children: [
-                TextButton(onPressed: active && items.any(_available) ? () => _select(items) : null, child: const Text('选择已加载记录')),
+                TextButton(onPressed: active && items.any(_available) ? () => _select(items) : null, child: Text('选择已加载的 ${items.where(_available).length} 条')),
                 TextButton(onPressed: active && selected.isNotEmpty ? () => setState(selected.clear) : null, child: const Text('清空选择')),
               ],
             ),
@@ -268,14 +346,34 @@ class _SelectState extends State<_Select> {
                     ),
                 ],
               ),
-            if (state.loading) const LinearProgressIndicator() else if (state.error != null) _notice('无法读取拍摄记录，请刷新') else if (items.isEmpty) _notice('当前没有符合条件的拍摄记录'),
+            if (state.loading) const LinearProgressIndicator() else if (state.error != null) _notice('无法读取拍摄记录，请刷新') else if (items.isEmpty) _notice(state.filter == null ? '还没有可选的拍摄记录。' : '这里没有符合条件的记录，试试「全部」。'),
             for (final b in items)
               Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                color: selected.containsKey(b.id) ? AppColors.mist : AppColors.surface,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: selected.containsKey(b.id) ? AppColors.forestPrimary : AppColors.divider, width: selected.containsKey(b.id) ? 1.5 : 1),
+                ),
                 child: CheckboxListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  secondary: MediaQuery.sizeOf(context).width < 350 ? null : _batchCover(b),
+                  activeColor: AppColors.forestPrimary,
                   key: ValueKey('history-${b.id}'),
                   value: selected.containsKey(b.id),
-                  title: Text(states[b.id] == null || states[b.id] == 'active' ? b.name : '${b.name} · ${reasonText(states[b.id])}'),
-                  subtitle: Text('${b.createdAt.toLocal().toString().split(" ").first} · ${b.totalFiles} 张${exemptions.contains(b.id) ? " · 不自动清理" : ""}'),
+                  title: Text(states[b.id] == null || states[b.id] == 'active' ? b.name : '${b.name} · ${reasonText(states[b.id])}', style: _body.copyWith(fontSize: 17, fontWeight: FontWeight.bold)),
+                  subtitle: Wrap(
+                    spacing: 8,
+                    children: [
+                      Text('${b.createdAt.toLocal().toString().split(" ").first} · ${b.totalFiles} 张', style: _body.copyWith(fontSize: 15, color: AppColors.mutedInk)),
+                      if (exemptions.contains(b.id))
+                        Text(
+                          '不自动清理',
+                          style: _body.copyWith(fontSize: 15, color: AppColors.forestPrimary, fontWeight: FontWeight.bold),
+                        ),
+                    ],
+                  ),
                   onChanged: active && _available(b)
                       ? (v) {
                           if (v == true) {
@@ -290,7 +388,16 @@ class _SelectState extends State<_Select> {
             if (state.hasMore) TextButton(onPressed: active && !state.loadingMore ? () => _load(more: true) : null, child: const Text('加载更多记录')),
           ],
         ],
-        action: FilledButton(onPressed: active && selected.isNotEmpty ? _review : null, child: Text(busy ? '正在核对…' : '${deleting ? "核对删除" : "核对清理"}（${selected.length} 条记录）')),
+        action: FilledButton(
+          onPressed: active && selected.isNotEmpty ? _review : null,
+          child: Text(
+            busy
+                ? '正在核对…'
+                : selected.isEmpty
+                ? '请先选择拍摄记录'
+                : '已选 ${selected.length} 条，${deleting ? "核对删除范围" : "核对清理范围"}',
+          ),
+        ),
         trailing: IconButton(
           icon: const Icon(Icons.history),
           tooltip: '清理记录',
@@ -353,24 +460,64 @@ class _ConfirmState extends State<_Confirm> {
       child: _screen(
         d ? '核对删除范围' : '核对清理范围',
         [
-          _heading(title),
-          if (actionable)
+          if (actionable || p.blocked.isNotEmpty)
+            _heading(title)
+          else
             _box([
-              _notice(d ? '删除后，拍摄记录、识别结果、人工标记和浏览图片将不可恢复。其他手机未同步的修改不会合并到已删除记录。' : '保留列表小图、拍摄记录和人工标记。手机已有副本仍可显示。以后查看大图可能需要插回相机卡。'),
-              const Text('相机卡原片和硬盘上的照片都保留。', style: TextStyle(fontWeight: FontWeight.bold)),
-              if (d) _notice('照片 ${amount(p.data["photo_count"] ?? p.data["file_count"]) ?? "待核对"} 张 · 人工标记 ${amount(p.data["manual_result_count"] ?? p.data["manual_count"]) ?? "待核对"} 项'),
-              _notice('预计移除 ${bytesText(p.data["estimated_allocated_bytes"])}'),
-              for (final id in p.available) Text('• ${widget.names[id] ?? id}'),
+              _impact(Icons.check_circle_outline, title, '所选记录没有可清理的大图。小图、拍摄记录和标记仍可查看。'),
+              for (final id in p.ids) _notice(widget.names[id] ?? id),
             ]),
+          if (actionable) ...[
+            _notice('已选 ${p.ids.length} 条 · 可处理 ${p.available.length} 条${p.blocked.isEmpty ? "" : " · 跳过 ${p.blocked.length} 条"}'),
+            _box([
+              if (p.available.length == 1)
+                _notice(widget.names[p.available.single] ?? p.available.single)
+              else
+                ExpansionTile(
+                  title: Text('查看将处理的 ${p.available.length} 条记录', style: _body),
+                  children: [
+                    for (final id in p.available) Align(alignment: Alignment.centerLeft, child: _notice(widget.names[id] ?? id)),
+                  ],
+                ),
+              const Divider(height: 14),
+              if (d)
+                _impact(Icons.delete_forever_outlined, '将永久删除，无法恢复', '${p.data["photo_count"] ?? p.data["file_count"]} 张照片的记录、识别结果、浏览图片和 ${p.data["manual_result_count"] ?? p.data["manual_count"]} 项人工标记。', tone: _red)
+              else
+                _impact(Icons.photo_size_select_large_outlined, '只清盒子里的大图预览', '以后查看大图可能需要插回相机卡。', tone: _ochre),
+              _impact(Icons.verified_user_outlined, '会保留', d ? '相机卡原片、已复制到硬盘的照片和复制摘要。' : '小图、拍摄记录、人工标记、相机卡原片和已复制的照片。'),
+              if (d) const Text('其他手机还没上传的修改将无法合并。', style: _body) else const Text('手机已有的副本仍可查看。', style: _body),
+              if ((amount(p.data['estimated_allocated_bytes']) ?? 0) > 0) _notice('预计释放 ${bytesText(p.data["estimated_allocated_bytes"])}'),
+            ]),
+          ],
           if (p.blocked.isNotEmpty)
             _box([
-              _heading('${p.blocked.length} 条记录暂不能处理'),
-              for (final r in p.blocked) _notice('${widget.names[r["project_id"]] ?? r["project_id"]} · ${reasonText(r["reason"] ?? r["reason_code"])}'),
-              if (p.blocked.any((r) => ['busy', 'in_use', 'project_busy', 'active_job'].contains(r['reason'] ?? r['reason_code']))) const Text('暂停任务仍可能占用照片。'),
-              if (actionable) CheckboxListTile(contentPadding: EdgeInsets.zero, value: partial, onChanged: sending ? null : (v) => setState(() => partial = v == true), title: Text('仅${d ? "删除" : "处理"}可处理的 ${p.available.length} 条记录')),
+              ExpansionTile(
+                key: const Key('blocked-records'),
+                initiallyExpanded: !actionable,
+                title: Text(
+                  '${p.blocked.length} 条暂不能处理',
+                  style: _body.copyWith(color: _ochre, fontWeight: FontWeight.bold),
+                ),
+                children: [for (final r in p.blocked) _impact(Icons.pause_circle_outline, widget.names[r['project_id']] ?? r['project_id'], reasonText(r['reason'] ?? r['reason_code']), tone: _ochre)],
+              ),
+              if (actionable)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: partial,
+                  onChanged: sending || invalid ? null : (v) => setState(() => partial = v == true),
+                  title: Text(d ? '只删除可处理的 ${p.available.length} 条记录' : '只清理可处理的 ${p.available.length} 条记录中的大图', style: _body),
+                ),
             ]),
           if (actionable && p.protectedCount > 0)
-            _box([_notice('涉及不自动清理名单（${p.protectedCount}）。手动清理不会更改名单。'), CheckboxListTile(value: exemptions, onChanged: sending ? null : (v) => setState(() => exemptions = v == true), title: const Text('本次也清理名单内的大图'))]),
+            _box([
+              _impact(Icons.shield_outlined, '本次涉及不自动清理名单', '手动清理后，名单设置保持不变。', tone: _ochre),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: exemptions,
+                onChanged: sending || invalid ? null : (v) => setState(() => exemptions = v == true),
+                title: const Text('本次也清理名单内的大图', style: _body),
+              ),
+            ]),
           if (sending) _notice('正在提交，请不要重复操作'),
           if (error != null) _notice(error!),
         ],
@@ -388,9 +535,17 @@ class _ConfirmState extends State<_Confirm> {
               )
             else if (actionable)
               FilledButton(
-                style: d ? FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error) : null,
+                style: d ? FilledButton.styleFrom(backgroundColor: _red, foregroundColor: Colors.white) : null,
                 onPressed: !sending && p.allowed(partial, exemptions) ? _submit : null,
-                child: Text(d ? '永久删除 ${p.count} 条记录' : '清理 ${p.count} 张大图预览'),
+                child: Text(
+                  sending
+                      ? '正在提交…'
+                      : !p.allowed(partial, exemptions)
+                      ? '请先勾选确认范围'
+                      : d
+                      ? '永久删除 ${p.count} 条记录'
+                      : '清理 ${p.count} 张大图预览',
+                ),
               ),
             TextButton(onPressed: sending ? null : () => Navigator.pop(context, invalid), child: const Text('返回修改')),
           ],

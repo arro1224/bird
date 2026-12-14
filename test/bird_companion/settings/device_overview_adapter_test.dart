@@ -84,7 +84,7 @@ void main() {
       );
 
       expect(overview.deviceName, '拍鸟伴侣 K7 Pro');
-      expect(overview.metricsLabel, '82% · 684 GB 可用');
+      expect(overview.metricsLabel, '电量 82% · 盒子可用 684 GB');
     });
 
     test('disconnected overview keeps the known session device and ignores stale status metrics', () {
@@ -101,7 +101,7 @@ void main() {
       );
 
       expect(overview.deviceName, '当前盒子');
-      expect(overview.metricsLabel, '-- · -- 可用');
+      expect(overview.metricsLabel, '');
     });
 
     test('disconnected overview does not adopt a stale status device name', () {
@@ -116,7 +116,7 @@ void main() {
       );
 
       expect(overview.deviceName, '未连接拍鸟盒子');
-      expect(overview.metricsLabel, '-- · -- 可用');
+      expect(overview.metricsLabel, '');
     });
 
     test('connected overview ignores status from a different device', () {
@@ -134,7 +134,7 @@ void main() {
       );
 
       expect(overview.deviceName, '当前盒子');
-      expect(overview.metricsLabel, '-- · -- 可用');
+      expect(overview.metricsLabel, '');
     });
 
     test('connected overview falls back to the status when the session device is absent', () {
@@ -149,7 +149,7 @@ void main() {
       );
 
       expect(overview.deviceName, '阳台盒子');
-      expect(overview.metricsLabel, '57% · 10 GB 可用');
+      expect(overview.metricsLabel, '电量 57% · 盒子可用 10 GB');
     });
 
     test('uses the disconnected placeholder when neither production model has a device', () {
@@ -159,7 +159,7 @@ void main() {
       );
 
       expect(overview.deviceName, '未连接拍鸟盒子');
-      expect(overview.metricsLabel, '-- · -- 可用');
+      expect(overview.metricsLabel, '');
     });
   });
 }

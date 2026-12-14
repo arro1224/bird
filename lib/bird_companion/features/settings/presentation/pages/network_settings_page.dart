@@ -222,7 +222,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('断开盒子直连？'),
-          content: const Text('盒子将尝试恢复之前的 Wi-Fi，App 会重新验证业务连接。'),
+          content: const Text('盒子会尝试连回之前的 Wi-Fi，手机会重新检查连接。'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
             TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('断开并恢复 Wi-Fi')),
@@ -277,32 +277,33 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
           ],
         ),
         const SizedBox(height: 4),
-        _statusLine(online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, 'App 业务连接', connection, online: online),
+        _statusLine(online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, '手机连接', connection, online: online),
         const Divider(height: 12),
         _controlControls(),
       ],
     ),
   );
 
-  Widget _statusLine(IconData icon, String label, String value, {required bool online}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      children: [
-        Icon(icon, size: 18, color: online ? AppColors.success : AppColors.mutedInk),
-        const SizedBox(width: 9),
-        SizedBox(
-          width: 116,
-          child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.mutedInk)),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.ink, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget _statusLine(IconData icon, String label, String value, {required bool online}) {
+    final large = MediaQuery.textScalerOf(context).scale(16) > 18 || MediaQuery.sizeOf(context).width < 360;
+    final name = Text(label, style: const TextStyle(fontSize: 15, color: AppColors.mutedInk));
+    final detail = Text(value, style: const TextStyle(fontSize: 16, color: AppColors.ink, fontWeight: FontWeight.w600));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: online ? AppColors.success : AppColors.mutedInk),
+          const SizedBox(width: 9),
+          if (large)
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, detail]))
+          else ...[
+            SizedBox(width: 92, child: name),
+            Expanded(child: detail),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _action(String label, IconData icon, VoidCallback? onTap, {bool last = false}) => BirdSettingsRow(
     title: label,
@@ -324,7 +325,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
       children: [
         const Text('盒子已停止直连'),
         Text(state.stoppedStaRestored == true ? '盒子已报告恢复旧 Wi-Fi' : '盒子未恢复原 Wi-Fi，可重试或选择其他网络。'),
-        Text(_phoneRecovered ? '手机与盒子的业务连接已验证' : '手机业务连接尚未验证'),
+        Text(_phoneRecovered ? '手机已重新连上盒子' : '还未确认手机是否连上盒子'),
       ],
     );
   }
@@ -388,8 +389,8 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
         : currentMode == NetworkMode.unknown
         ? '暂时无法读取盒子的连接方式'
         : session?.device != null
-        ? 'App 与盒子的业务连接已中断'
-        : '网络方式已知，App 与盒子的业务连接尚未验证';
+        ? '手机与盒子的连接已断开，请重新连接'
+        : '已找到盒子网络，还需确认手机是否连上盒子';
     Widget body;
     if (_deviceChanged) {
       body = const Center(child: Text('当前设备已切换，请返回后打开新设备的网络设置。'));
@@ -485,7 +486,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
         key: const Key('network-settings-ble-reconnect'),
         padding: const EdgeInsets.all(AppSpacing.settingsPageHorizontal),
         children: [
-          _connectionCard(mode: modeLabel, connection: '蓝牙控制已断开，恢复后才能读取盒子的网络状态。', online: false),
+          _connectionCard(mode: modeLabel, connection: '要查看网络状态，请先恢复蓝牙控制。', online: false),
         ],
       );
     }

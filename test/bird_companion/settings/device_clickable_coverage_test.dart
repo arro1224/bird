@@ -109,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('保留原始文件名'), findsOneWidget);
     expect(find.text('固定目录规则'), findsOneWidget);
-    expect(find.text('协议限制'), findsOneWidget);
+    expect(find.text('文件名限制'), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
     expect(find.text('复制与备份'), findsOneWidget);

@@ -97,6 +97,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
               ],
             ),
           ),
+          if (loading) const LinearProgressIndicator(),
           if (error != null) ...[
             const SizedBox(height: AppSpacing.md),
             BirdSettingsCard(
@@ -106,109 +107,105 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          BirdSettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _CardTitle('设备参数'),
-                _InfoRow(
-                  Icons.info_outline_rounded,
-                  '设备编号',
-                  status?.connection.id ?? (legacy ? 'K7-7B2A-9C31' : '未连接'),
-                ),
-                _InfoRow(
-                  Icons.inventory_2_outlined,
-                  '固件版本',
-                  status?.softwareVersion ?? (legacy ? '1.2.4' : '盒子未提供'),
-                ),
-                _InfoRow(
-                  Icons.code_rounded,
-                  '设备版本',
-                  status?.connection.apiVersion ?? (legacy ? '2.1.0' : '盒子未提供'),
-                ),
-                _InfoRow(
-                  Icons.memory_rounded,
-                  '模型版本',
-                  status?.modelVersion ?? (legacy ? 'BirdAI 3.0.2' : '盒子未提供'),
-                ),
-                _AssetInfoRow(
-                  BirdSettingsAssetCatalog.wifi,
-                  '连接方式',
-                  status?.connection.networkMode.label ?? '未连接',
-                ),
-                _InfoRow(
-                  Icons.wifi_rounded,
-                  '盒子地址',
-                  status?.connection.baseUri.toString() ?? '未连接',
-                ),
-                _AssetInfoRow(
-                  BirdSettingsAssetCatalog.runtime,
-                  '状态更新时间',
-                  _formatTime(status?.updatedAt),
-                ),
-                _InfoRow(
-                  Icons.storage_outlined,
-                  '存储容量',
-                  _formatStorage(
-                    status?.storageFreeBytes,
-                    status?.storageTotalBytes,
+          if (status != null || legacy) ...[
+            const SizedBox(height: AppSpacing.md),
+            BirdSettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _CardTitle('设备状态'),
+                  _AssetInfoRow(
+                    BirdSettingsAssetCatalog.wifi,
+                    '连接方式',
+                    status?.connection.networkMode.label ?? '等待确认',
                   ),
-                ),
-                _AssetInfoRow(
-                  BirdSettingsAssetCatalog.sdCard,
-                  'SD 卡',
-                  status?.card.inserted == true ? status?.card.name ?? '已插入' : '未插入',
-                  showDivider: false,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          BirdSettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _CardTitle('设备状态'),
-                _InfoRow(
-                  Icons.battery_full_rounded,
-                  '电量',
-                  status?.batteryPercent == null ? '盒子未提供' : '${status!.batteryPercent}%',
-                ),
-                _AssetInfoRow(
-                  BirdSettingsAssetCatalog.temperature,
-                  '温度',
-                  status?.temperatureCelsius == null ? '盒子未提供' : '${status!.temperatureCelsius!.toStringAsFixed(1)}°C',
-                ),
-                _TaskProgressRow(job: status?.currentJob),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Column(
-              children: [
-                BirdSettingsRow(
-                  key: const Key('device-technical-details'),
-                  title: '技术详情',
-                  showDivider: widget.controller.technicalDetailsExpanded,
-                  onTap: widget.controller.toggleTechnicalDetails,
-                  trailing: Icon(
-                    widget.controller.technicalDetailsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                  ),
-                ),
-                if (widget.controller.technicalDetailsExpanded) ...[
                   _InfoRow(
-                    Icons.security_outlined,
-                    '连接安全',
-                    status != null || legacy ? '已认证本地会话' : '尚未验证',
-                    showDivider: false,
+                    Icons.storage_outlined,
+                    '盒子空间',
+                    _formatStorage(
+                      status?.storageFreeBytes,
+                      status?.storageTotalBytes,
+                    ),
                   ),
+                  _AssetInfoRow(
+                    BirdSettingsAssetCatalog.sdCard,
+                    '相机卡',
+                    status == null
+                        ? '等待确认'
+                        : status.card.inserted
+                        ? status.card.name ?? '已插入'
+                        : '未插入',
+                  ),
+                  _InfoRow(
+                    Icons.battery_full_rounded,
+                    '电量',
+                    status?.batteryPercent == null ? '盒子未提供' : '${status!.batteryPercent}%',
+                  ),
+                  _AssetInfoRow(
+                    BirdSettingsAssetCatalog.temperature,
+                    '温度',
+                    status?.temperatureCelsius == null ? '盒子未提供' : '${status!.temperatureCelsius!.toStringAsFixed(1)}°C',
+                  ),
+                  if (status != null || legacy) _TaskProgressRow(job: status?.currentJob),
                 ],
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: AppSpacing.md),
+            BirdSettingsCard(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Column(
+                children: [
+                  BirdSettingsRow(
+                    key: const Key('device-technical-details'),
+                    title: '技术详情',
+                    showDivider: widget.controller.technicalDetailsExpanded,
+                    onTap: widget.controller.toggleTechnicalDetails,
+                    trailing: Icon(
+                      widget.controller.technicalDetailsExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                    ),
+                  ),
+                  if (widget.controller.technicalDetailsExpanded) ...[
+                    _InfoRow(
+                      Icons.info_outline_rounded,
+                      '设备编号',
+                      status?.connection.id ?? (legacy ? 'K7-7B2A-9C31' : '未连接'),
+                    ),
+                    _InfoRow(
+                      Icons.inventory_2_outlined,
+                      '固件版本',
+                      status?.softwareVersion ?? (legacy ? '1.2.4' : '盒子未提供'),
+                    ),
+                    _InfoRow(
+                      Icons.code_rounded,
+                      '设备版本',
+                      status?.connection.apiVersion ?? (legacy ? '2.1.0' : '盒子未提供'),
+                    ),
+                    _InfoRow(
+                      Icons.memory_rounded,
+                      '模型版本',
+                      status?.modelVersion ?? (legacy ? 'BirdAI 3.0.2' : '盒子未提供'),
+                    ),
+                    _InfoRow(
+                      Icons.wifi_rounded,
+                      '盒子地址',
+                      status?.connection.baseUri.toString() ?? '未连接',
+                    ),
+                    _AssetInfoRow(
+                      BirdSettingsAssetCatalog.runtime,
+                      '状态更新时间',
+                      _formatTime(status?.updatedAt),
+                    ),
+                    _InfoRow(
+                      Icons.security_outlined,
+                      '连接安全',
+                      status != null || legacy ? '已认证本地会话' : '尚未验证',
+                      showDivider: false,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     ),
@@ -227,8 +224,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
     if (free == null || total == null) return '盒子未提供';
     final freeGb = free / 1024 / 1024 / 1024;
     final totalGb = total / 1024 / 1024 / 1024;
-    return '${freeGb.toStringAsFixed(0)} GB 可用 / '
-        '${totalGb.toStringAsFixed(0)} GB';
+    return '可用 ${freeGb.toStringAsFixed(0)} GB\n共 ${totalGb.toStringAsFixed(0)} GB';
   }
 
   void _reload() {
@@ -256,8 +252,8 @@ class _DeviceHealthBadge extends StatelessWidget {
       color: available ? AppColors.forestSoft : AppColors.amberLight,
       borderRadius: BorderRadius.circular(AppSpacing.radiusSmall),
     ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Icon(
           loading
@@ -358,17 +354,15 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _AssetInfoRow extends StatelessWidget {
-  const _AssetInfoRow(this.asset, this.label, this.value, {this.showDivider = true});
+  const _AssetInfoRow(this.asset, this.label, this.value);
   final String asset;
   final String label;
   final String value;
-  final bool showDivider;
   @override
   Widget build(BuildContext context) => BirdSettingsRow(
     title: label,
     titleColor: const Color(0xFF2D2D2A),
     titleFontWeight: FontWeight.w500,
-    showDivider: showDivider,
     leading: BirdSettingsAssetIcon(asset, label: label, size: 24),
     trailing: Flexible(
       child: Text(

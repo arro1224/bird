@@ -247,8 +247,7 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
     color: AppColors.surface.withValues(alpha: .96),
     borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
-    shadowColor: const Color(0x15142A1B),
-    elevation: 3,
+    elevation: 0,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.sm,
@@ -283,13 +282,16 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
   Widget _buildHomeItem(_HomeItem item) => InkWell(
     key: item.key,
     onTap: item.onTap,
-    child: SizedBox(
-      height: 56,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
       child: Row(
         children: [
-          SizedBox(
-            width: 44,
-            child: Icon(item.icon, size: 24, color: AppColors.forestPrimary),
+          DecoratedBox(
+            decoration: BoxDecoration(color: AppColors.mist, borderRadius: BorderRadius.circular(10)),
+            child: Padding(
+              padding: const EdgeInsets.all(7),
+              child: Icon(item.icon, size: 21, color: AppColors.forestPrimary),
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
@@ -388,7 +390,7 @@ class _LiveDeviceCard extends StatelessWidget {
           builder: (context, statusSnapshot) => SettingsDeviceCard(
             overview: DeviceOverviewAdapter.map(
               session: currentSession,
-              status: statusSnapshot.data?.status,
+              status: statusSnapshot.data?.error == null ? statusSnapshot.data?.status : null,
             ),
             onReconnect: onReconnect,
             onOpenDetails: onOpenDetails,
@@ -414,18 +416,15 @@ class SettingsDeviceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     key: const Key('showcase-device-card'),
-    color: AppColors.surface.withValues(alpha: .97),
+    color: AppColors.brandLight,
     borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
-    elevation: 3,
-    shadowColor: const Color(0x241B2E20),
+    elevation: 0,
     child: InkWell(
       // A disconnected card has no useful details to show. Keep the card
       // informational and leave the explicit button as the only connection
       // entry point until a live device session exists.
-      onTap: overview.primaryAction == DeviceOverviewPrimaryAction.details
-          ? onOpenDetails
-          : null,
+      onTap: overview.primaryAction == DeviceOverviewPrimaryAction.details ? onOpenDetails : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.sm,
@@ -433,102 +432,72 @@ class SettingsDeviceCard extends StatelessWidget {
           AppSpacing.sm,
           AppSpacing.sm,
         ),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 78,
-              height: 96,
-              child: Center(child: BirdSettingsDeviceIcon(size: 66)),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    overview.deviceName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.forestDeep,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Row(
-                    children: [
-                      Icon(
-                        _statusIcon(overview.connectionKind),
-                        size: 18,
-                        color: _statusColor(overview.connectionKind),
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final connected = overview.primaryAction == DeviceOverviewPrimaryAction.details;
+            final stacked = bounds.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(16) > 18;
+            final button = OutlinedButton(
+              key: const Key('showcase-device-primary-action'),
+              onPressed: _isConnecting ? null : _primaryAction,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(92, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                side: const BorderSide(color: AppColors.forestPrimary),
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.forestPrimary,
+              ),
+              child: _isConnecting
+                  ? Semantics(
+                      label: '正在连接设备',
+                      child: const ExcludeSemantics(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))),
+                    )
+                  : Text(_primaryActionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    BirdSettingsDeviceIcon(size: stacked ? 60 : 70),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            overview.deviceName,
+                            style: const TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800, fontSize: 20, height: 1.3),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              Icon(_statusIcon(overview.connectionKind), size: 19, color: _statusColor(overview.connectionKind)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  overview.statusLabel,
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _statusColor(overview.connectionKind)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Text(
-                        overview.statusLabel,
-                        style: TextStyle(
-                          color: _statusColor(overview.connectionKind),
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    overview.metricsLabel,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.mutedInk,
-                      fontSize: 15,
-                      height: 1.25,
                     ),
+                    if (connected) const Icon(Icons.chevron_right_rounded, color: AppColors.forestPrimary) else if (!stacked) button,
+                  ],
+                ),
+                if (!connected && stacked) ...[const SizedBox(height: 10), button],
+                if (connected) ...[
+                  const Divider(height: 20, color: AppColors.outlineStrong),
+                  Text(
+                    overview.metricsLabel.isEmpty ? '查看盒子详情' : overview.metricsLabel,
+                    style: const TextStyle(fontSize: 16, color: AppColors.forestDeep, fontWeight: FontWeight.w600),
                   ),
                 ],
-              ),
-            ),
-            if (overview.primaryAction != DeviceOverviewPrimaryAction.details) ...[
-              const SizedBox(width: AppSpacing.xs),
-              OutlinedButton(
-                key: const Key('showcase-device-primary-action'),
-                onPressed: _isConnecting ? null : _primaryAction,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(86, AppSpacing.minimumControl),
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                  side: const BorderSide(
-                    color: AppColors.forestPrimary,
-                    width: 1.5,
-                  ),
-                  foregroundColor: AppColors.forestPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusCompact),
-                  ),
-                ),
-                child: _isConnecting
-                    ? Semantics(
-                        label: '正在连接设备',
-                        child: const ExcludeSemantics(
-                          child: SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: AppColors.warning,
-                            ),
-                          ),
-                        ),
-                      )
-                    : Text(
-                        _primaryActionLabel,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-              ),
-            ],
-          ],
+              ],
+            );
+          },
         ),
       ),
     ),

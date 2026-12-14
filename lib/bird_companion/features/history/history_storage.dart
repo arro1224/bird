@@ -104,35 +104,61 @@ class _StorageState extends State<_Storage> {
     }
 
     final enabled = ready && api.connected();
+    final free = amount(disk['available_bytes'] ?? disk['free_bytes']);
+    final total = amount(disk['total_bytes']);
+    final when = _stamp(stats?['collected_at']);
+    Widget link(IconData icon, String label, String? subtitle, VoidCallback? tap) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      minLeadingWidth: 20,
+      horizontalTitleGap: 12,
+      leading: Icon(icon, color: AppColors.forestPrimary, size: 23),
+      title: Text(label, style: _body.copyWith(fontWeight: FontWeight.w700)),
+      subtitle: subtitle == null ? null : Text(subtitle, style: const TextStyle(fontSize: 15, height: 1.4, color: AppColors.mutedInk)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: tap,
+      enabled: tap != null,
+    );
     return _screen('盒子存储与清理', [
-      _heading('$name · ${api.connected() ? "已连接" : "未连接"}'),
       if (busy) const LinearProgressIndicator(),
-      if (error != null) _notice(error!),
+      if (error != null) _impact(Icons.info_outline, '暂时无法更新', error!, tone: _ochre),
       if (stats != null)
         _box([
-          _notice('${enabled ? "统计" : "上次统计"}时间　${_stamp(stats?["collected_at"])}'),
-          Text('盒子总容量　${bytesText(disk["total_bytes"])}'),
-          _heading('可用 ${bytesText(disk["available_bytes"] ?? disk["free_bytes"])}'),
-          _notice('大图预览　${size("preview")}\n列表小图　${size("thumbnail")}'),
+          Text('$name · ${api.connected() ? "已连接" : "未连接"}', style: _body),
+          _heading('盒子可用 ${bytesText(free)}'),
+          if (free != null && total != null && total > 0 && free <= total) ...[
+            const SizedBox(height: 6),
+            LinearProgressIndicator(borderRadius: BorderRadius.circular(8), value: (total - free) / total, minHeight: 9, color: AppColors.forestPrimary, backgroundColor: AppColors.brandLight, semanticsLabel: '盒子已用空间'),
+            const SizedBox(height: 8),
+            Text('已用 ${bytesText(total - free)}  /  共 ${bytesText(total)}', style: _body),
+          ],
+          const Divider(height: 26),
+          _impact(Icons.photo_outlined, '大图预览', size('preview')),
+          _impact(Icons.grid_view_rounded, '列表小图 · 保留', size('thumbnail')),
           if (partial) _notice('图片统计范围有限，部分项目暂不可统计。'),
+          Text('${enabled ? "更新于" : "上次统计"} $when', style: const TextStyle(color: AppColors.mutedInk, fontSize: 14)),
         ]),
-      _notice('只清盒子里的大图。拍摄记录、小图和人工标记保留。以后查看大图可能需要插回相机卡。'),
-      FilledButton(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, child: const Text('释放大图预览空间')),
-      ListTile(
-        title: const Text('自动清理大图预览'),
-        subtitle: Text(
+      FilledButton.icon(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, icon: const Icon(Icons.cleaning_services_outlined), label: const Text('清理大图预览')),
+      _notice('只清盒子里的大图。小图、记录和标记都保留。以后看大图可能要插回相机卡。'),
+      const SizedBox(height: 8),
+      _box([
+        link(
+          Icons.update,
+          '自动清理大图预览',
           !enabled || policy == null
               ? '暂不可用'
               : policy!['age_enabled'] == true
-              ? '${policy!["age_days"]} 天'
+              ? '${policy!["age_days"]} 天未查看后清理'
               : '按时间清理已关闭',
+          !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)),
         ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)),
-      ),
-      ListTile(title: const Text('不自动清理的大图'), subtitle: const Text('按拍摄记录选择需要保护的大图'), trailing: const Icon(Icons.chevron_right), onTap: enabled ? () => _go(_Protections(scope)) : null),
-      ListTile(title: const Text('清理记录'), trailing: const Icon(Icons.history), onTap: () => _go(_HistoryLog(scope))),
-      ListTile(title: const Text('已删记录的复制摘要'), subtitle: const Text('仅供查看，不会重新复制'), onTap: enabled ? () => _go(_Archive(scope)) : null),
+        const Divider(height: 1),
+        link(Icons.shield_outlined, '不自动清理的大图', '按拍摄记录选择要保留的大图', enabled ? () => _go(_Protections(scope)) : null),
+      ]),
+      _box([
+        link(Icons.history, '清理记录', '查看进度和结果', () => _go(_HistoryLog(scope))),
+        const Divider(height: 1),
+        link(Icons.receipt_long_outlined, '已删记录的复制摘要', '只能查看，不能重新复制', enabled ? () => _go(_Archive(scope)) : null),
+      ]),
     ], reload: busy ? null : _load);
   }
 }
@@ -186,7 +212,16 @@ class _PolicyState extends State<_Policy> {
 
   @override
   Widget build(BuildContext context) => _screen('自动清理大图预览', [
-    SwitchListTile(title: const Text('按时间清理'), value: enabled, onChanged: busy ? null : (v) => setState(() => enabled = v)),
+    _box([
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('按时间清理', style: _body),
+        subtitle: const Text('只清大图预览，不动原片和标记。'),
+        value: enabled,
+        onChanged: busy ? null : (v) => setState(() => enabled = v),
+      ),
+    ]),
+    if (enabled) _heading('多久没看才清理？'),
     if (enabled)
       Wrap(
         spacing: 10,
@@ -194,8 +229,8 @@ class _PolicyState extends State<_Policy> {
           for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天'), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
         ],
       ),
-    _notice('从每张大图上次实际查看时算起。只翻看相册小图不算。盒子开机空闲时检查。'),
-    _notice('关闭按时间清理，不会关闭空间不足时的保护。未设置不自动清理的大图可能提前回收。'),
+    if (enabled) _impact(Icons.schedule, '从上次查看大图算起', '翻看小图不算。盒子会在开机空闲时检查。'),
+    _impact(Icons.info_outline, '空间不足时仍可能清理', '要始终保留某次拍摄的大图，请把它加入「不自动清理的大图」。', tone: _ochre),
   ], action: FilledButton(onPressed: busy ? null : _save, child: const Text('核对影响范围')));
 }
 
@@ -265,12 +300,21 @@ class _ProtectionsState extends State<_Protections> {
     bloc: list,
     builder: (c, s) => _screen('不自动清理的大图', [
       _notice('打开开关可防止自动清理。不会恢复已清理的大图，不影响手动清理或永久删除。'),
+      if (!busy && protected != null && s.items.isEmpty && s.error == null && error == null) _notice('还没有拍摄记录。导入照片后可以在这里设置。'),
       if (error != null)
         _notice(error!)
       else if (s.error != null)
         _notice('无法读取记录，请刷新')
       else if (protected != null) ...[
-        for (final item in s.items) SwitchListTile(title: Text(item.name), subtitle: Text(protected!.contains(item.id) ? '已保护' : '允许自动清理'), value: protected!.contains(item.id), onChanged: busy ? null : (v) => _toggle(item, v)),
+        for (final item in s.items)
+          SwitchListTile(
+            secondary: _batchCover(item),
+            contentPadding: EdgeInsets.zero,
+            title: Text(item.name, style: _body),
+            subtitle: Text('${item.createdAt.toLocal().toString().split(" ").first} · ${protected!.contains(item.id) ? "已保护" : "允许自动清理"}'),
+            value: protected!.contains(item.id),
+            onChanged: busy ? null : (v) => _toggle(item, v),
+          ),
         if (s.hasMore) TextButton(onPressed: busy ? null : list.loadMore, child: const Text('加载更多记录')),
       ],
       if (busy) const LinearProgressIndicator(),

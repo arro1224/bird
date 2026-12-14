@@ -93,26 +93,67 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final totals = {...data, ...objectOf(data['result'])};
     final children = rows(data['children']);
+    final success = data['state'] == 'completed' && error == null;
+    final failed = data['state'] == 'failed' || data['state'] == 'rejected';
+    final count = children.where((c) => c['state'] == 'completed').length;
+    final skipped = (widget.ticket['selected'] as List?)?.length;
+    final accepted = (widget.ticket['ids'] as List?)?.length;
+    final stateLabel = error != null ? '暂时无法更新进度' : _status(data, kind);
     return _screen(
-      '清理进度',
+      settled ? '清理结果' : '清理进度',
       [
-        _heading(kind.title),
         _box([
-          _heading(error != null ? '连接后更新进度' : _status(data, kind)),
+          _impact(
+            success
+                ? Icons.check_circle_outline
+                : failed
+                ? Icons.error_outline
+                : Icons.schedule,
+            stateLabel,
+            success
+                ? ''
+                : kind.deleting
+                ? '删除拍摄记录'
+                : '清理大图预览',
+            tone: success
+                ? AppColors.forestPrimary
+                : failed
+                ? _red
+                : _ochre,
+          ),
           if (error != null) _notice(error!) else if (!settled) const LinearProgressIndicator(),
-          if (!settled) _notice('返回不会取消任务，可从「清理记录」继续查看。'),
+          if (!settled) _notice('返回不会中断任务。可在「清理记录」继续查看。'),
           if (data['reason'] != null || data['waiting_reason'] != null) _notice(reasonText(data['reason'] ?? data['waiting_reason'])),
-          if (children.isNotEmpty) _notice('已完成 ${children.where((c) => c["state"] == "completed").length} / ${children.length} 条'),
-          for (final r in children) _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["waiting_reason"] ?? r["phase"] ?? r["state"])}'),
+          if (skipped != null && accepted != null && skipped > accepted) _notice('选中 $skipped 条，提交 $accepted 条，另有 ${skipped - accepted} 条未提交。'),
+          if (children.isNotEmpty)
+            ExpansionTile(
+              initiallyExpanded: children.length <= 3 || !success,
+              title: Text('已完成 $count / ${children.length} 条记录', style: _body.copyWith(fontWeight: FontWeight.w700)),
+              children: [
+                for (final r in children) Align(alignment: Alignment.centerLeft, child: _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["waiting_reason"] ?? r["reason"] ?? r["phase"] ?? r["state"])}')),
+              ],
+            ),
           if (!kind.deleting && settled) ...[
-            for (final e in const {'removed': '本次清理', 'already_absent': '原本就没有', 'skipped': '已跳过', 'failed': '失败', 'remaining': '剩余'}.entries)
-              ListTile(contentPadding: EdgeInsets.zero, dense: true, title: Text(e.value), trailing: Text('${amount(totals[e.key]) ?? "未知"} 张')),
-            _notice('本次移除 ${bytesText(totals["unlinked_allocated_bytes"])}，实际可用空间以盒子统计为准。'),
+            const Divider(),
+            _heading('本次清理 ${amount(totals["removed"]) ?? "未知"} 张大图'),
+            if (amount(totals['unlinked_allocated_bytes']) != null) _notice('移除 ${bytesText(totals["unlinked_allocated_bytes"])}，可用空间以盒子统计为准。'),
+            ExpansionTile(
+              key: ValueKey(success),
+              title: const Text('查看数量明细', style: _body),
+              initiallyExpanded: !success,
+              children: [
+                for (final e in const {'already_absent': '原本就没有', 'skipped': '已跳过', 'failed': '失败', 'remaining': '剩余'}.entries)
+                  ListTile(contentPadding: EdgeInsets.zero, title: Text(e.value), trailing: Text('${amount(totals[e.key]) ?? "未知"} 张')),
+              ],
+            ),
           ],
           for (final e in objectOf(totals['reason_counts']).entries) _notice('${reasonText(e.key)} · ${amount(e.value) ?? "未知"}'),
         ]),
-        _notice(kind.deleting ? '相机卡原片和硬盘照片保留。' : '列表小图、拍摄记录和标记保留。'),
-        SelectableText('任务编号 $id'),
+        _impact(Icons.verified_user_outlined, settled ? '已保留' : '会保留', kind.deleting ? '相机卡原片和已复制到硬盘的照片。' : '列表小图、拍摄记录、人工标记和原片。'),
+        ExpansionTile(
+          title: const Text('任务详情', style: _body),
+          children: [SelectableText('任务编号 $id')],
+        ),
       ],
       reload: settled ? null : _poll,
       action: FilledButton(onPressed: () => Navigator.pop(context), child: Text(settled ? '完成' : '返回，稍后查看')),
@@ -184,8 +225,12 @@ class _HistoryLogState extends State<_HistoryLog> {
         ? Cleaning.records
         : null;
     return Card(
+      color: AppColors.surface,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        title: Text(k?.title ?? '维护任务'),
+        leading: Icon(k == Cleaning.records ? Icons.inventory_2_outlined : Icons.photo_outlined, color: AppColors.forestPrimary),
+        title: Text(k == Cleaning.previews ? '清理大图预览' : k?.title ?? '维护任务', style: _body.copyWith(fontWeight: FontWeight.bold)),
         subtitle: Text('${_stamp(d["created_at"])}\n${k == null ? "状态待核对" : _status(d, k)}'),
         trailing: const Icon(Icons.chevron_right),
         onTap: k == null
@@ -210,7 +255,7 @@ class _HistoryLogState extends State<_HistoryLog> {
     if (error != null) _notice(error!),
     for (final e in tasks.entries)
       if (e.key != last?['task']) _tile(e.key, e.value),
-    if (error == null && !busy && tasks.isEmpty && last?['step'] != 'task' && last?['step'] != 'confirm') _notice('暂无清理记录'),
+    if (error == null && !busy && tasks.isEmpty && last?['step'] != 'task' && last?['step'] != 'confirm') _impact(Icons.history, '还没有清理记录', '删除拍摄记录或清理大图后，可以在这里查看进度。'),
     if (cursor != null) TextButton(onPressed: busy ? null : () => _load(more: true), child: const Text('查看更多')),
   ], reload: _load);
 }

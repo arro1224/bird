@@ -67,7 +67,6 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
           AppSpacing.xl,
         ),
         children: [
-
           BirdSettingsCard(
             child: Column(
               children: [
@@ -91,7 +90,7 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                           Text(
                             _checking
                                 ? '正在重新检测网络…'
-                            : demoMode
+                                : demoMode
                                 ? '页面演示模式'
                                 : connected
                                 ? '网络连接正常'
@@ -100,20 +99,13 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                           ),
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
-                            errorMessage?.message ?? (demoMode ? '当前仅展示页面示例，连接真实盒子后才会读取实际状态' : (connected ? '盒子状态接口响应正常，可继续传输照片' : '请重新连接盒子后再次检测')),
+                            _checking ? '正在确认手机能否联系盒子。' : errorMessage?.message ?? (demoMode ? '连接盒子后可查看实际状态。' : (connected ? '手机可以读取盒子状态。' : '请重新连接盒子后再次检测。')),
                             style: const TextStyle(color: AppColors.mutedInk),
                           ),
                         ],
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (_latencyMilliseconds != null && _status != null) _MetricRow(
-                  Icons.schedule_rounded,
-                  '响应时间',
-                  '$_latencyMilliseconds ms',
-                  showDivider: false,
                 ),
               ],
             ),
@@ -153,14 +145,13 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
           ),
           const SizedBox(height: AppSpacing.xs),
           BirdSettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ExpansionTile(
+              key: const Key('network-details'),
+              title: const Text('查看连接详情', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              tilePadding: EdgeInsets.zero,
               children: [
-                const Text(
-                  '连接链路检查',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms',showDivider:false),
                 _CheckRow(
                   Icons.devices_rounded,
                   '盒子会话',
@@ -253,7 +244,6 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
     }
   }
 }
-
 
 class _MetricRow extends StatelessWidget {
   const _MetricRow(

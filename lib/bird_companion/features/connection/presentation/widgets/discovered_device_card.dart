@@ -25,13 +25,13 @@ class DiscoveredDeviceCard extends StatelessWidget {
     padding: const EdgeInsets.all(AppSpacing.md),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 290;
+        final narrow = isConnected || constraints.maxWidth < 330 || MediaQuery.textScalerOf(context).scale(16)>18;
         final details = _DeviceDetails(device: device, isRecent: isRecent, isConnected: isConnected);
         final button = BirdButton(
           label: connecting
               ? '连接中'
               : isConnected
-              ? '返回此盒子'
+              ? '打开这台盒子'
               : '连接',
           onPressed: connecting ? null : onConnect,
           busy: connecting,

@@ -747,7 +747,7 @@ class _BleDiscoveryView extends StatelessWidget {
         Text('当前已连接盒子', key: const Key('current-business-device'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         DiscoveredDeviceCard(device: currentBusiness!, isConnected: true, onConnect: onOpenCurrent ?? () {}),
-        Text(currentBleInfo?.deviceId == currentBusiness!.id ? '当前盒子蓝牙控制已连接' : '业务连接有效，蓝牙控制未连接'),
+        Text(currentBleInfo?.deviceId == currentBusiness!.id ? '当前盒子蓝牙控制已连接' : '手机已连上盒子。更改网络时，请先恢复蓝牙控制。'),
         _CurrentNetworkActions(
           key: ValueKey(currentBusiness!.id),
           enabled: connectionEnabled,

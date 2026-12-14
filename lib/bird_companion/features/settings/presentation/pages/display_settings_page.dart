@@ -28,9 +28,9 @@ class DisplaySettingsPage extends StatelessWidget {
             child: Column(
               children: [
                 _ControlRow(
-                  title: '网格列数（相册/审阅）',
-                  subtitle: '设置照片网格显示的列数',
-                  titleFontSize: 15,
+                  title: '每行显示几张照片',
+                  subtitle: '照片越少，每张看得越大。',
+                  titleFontSize: 16,
                   trailing: SizedBox(
                     width: 168,
                     child: SegmentedButton<int>(
@@ -47,8 +47,8 @@ class DisplaySettingsPage extends StatelessWidget {
                   ),
                 ),
                 _ControlRow(
-                  title: '默认显示主体框',
-                  subtitle: '在照片上显示 AI 识别的主体框',
+                  title: '标出鸟的位置',
+                  subtitle: '用方框标出识别到的鸟。',
                   trailing: Switch(
                     key: const Key('display-subject-box'),
                     value: controller.showSubjectBox,
@@ -57,12 +57,12 @@ class DisplaySettingsPage extends StatelessWidget {
                 ),
                 _ControlRow(
                   title: '选择后自动下一张',
-                  subtitle: '确认/不保留后自动跳到下一张',
+                  subtitle: '选好留不留，自动看下一张。',
                   trailing: Switch(value: controller.autoAdvance, onChanged: controller.setAutoAdvance),
                 ),
                 _ControlRow(
                   title: '默认照片排序',
-                  subtitle: '设定相册与审阅页面的默认排序方式',
+                  subtitle: '打开相册和挑片时按此顺序排列。',
                   trailing: BirdSettingsDropdownFrame(
                     width: 174,
                     child: DropdownButtonHideUnderline(
@@ -86,16 +86,16 @@ class DisplaySettingsPage extends StatelessWidget {
                   ),
                 ),
                 _ControlRow(
-                  title: '评分与状态叠加',
-                  subtitle: '在照片缩略图上显示评分与状态图标',
+                  title: '显示评分和状态',
+                  subtitle: '在小图上查看评分和挑片结果。',
                   trailing: Switch(
                     value: controller.showRatingOverlay,
                     onChanged: controller.setShowRatingOverlay,
                   ),
                 ),
                 _ControlRow(
-                  title: '连拍底栏缩略图大小',
-                  subtitle: '设置连拍底栏缩略图的显示大小',
+                  title: '连拍小图大小',
+                  subtitle: '调整连拍页面底部的小图。',
                   showDivider: false,
                   trailing: SizedBox(
                     width: 180,

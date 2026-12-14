@@ -105,7 +105,7 @@ void registerTask1UiScenarios() {
     await tester.pumpAndSettle();
     expect(find.text('最近使用 · 状态待确认'), findsOneWidget);
     expect(find.textContaining('业务已验证'), findsOneWidget);
-    expect(find.text('返回此盒子'), findsOneWidget);
+    expect(find.text('打开这台盒子'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

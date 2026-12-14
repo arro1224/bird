@@ -51,7 +51,8 @@ void main() {
     );
 
     expect(find.text('设备详情'), findsOneWidget);
-    expect(find.text('BirdAI 3.0.2'), findsOneWidget);
+    expect(find.text('设备状态'), findsOneWidget);
+    expect(find.text('BirdAI 3.0.2'), findsNothing);
     expect(find.byKey(const Key('device-reconnect')), findsNothing);
     expect(route, isNull);
   });

@@ -23,14 +23,7 @@ class BirdSettingsCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: AppColors.settingsSurface.withValues(alpha: .96),
       borderRadius: BorderRadius.circular(16),
-      border: borderColor == null ? null : Border.all(color: borderColor!),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x15142A1B),
-          blurRadius: 22,
-          offset: Offset(0, 7),
-        ),
-      ],
+      border: Border.all(color:borderColor ?? AppColors.divider),
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );

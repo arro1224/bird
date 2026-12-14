@@ -119,7 +119,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
           ),
           children: [
             Text(
-              '盒子当前连接的存储设备。设备身份使用稳定 media_id，换读卡器不影响身份。',
+              '这里显示相机卡和外接盘。复制前，请看目标盘的可用空间。',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(color: AppColors.mutedInk),
@@ -163,7 +163,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                   device: device,
                   recommended: _recommendedTargetMediaId != null && device.mediaId == _recommendedTargetMediaId,
                   onRename: () => _renameDevice(device),
-                  onSafeRemove: device.online && device.canBeTarget ? () => _safeRemoveDevice(device) : null,
+                  onSafeRemove: !_refreshing && _error == null && device.online && device.canBeTarget ? () => _safeRemoveDevice(device) : null,
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
@@ -179,9 +179,9 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('复制前请确认目标存储空间充足', style: TextStyle(fontWeight: FontWeight.w700)),
+                        Text('什么时候可以拔出？', style: TextStyle(fontWeight: FontWeight.w700)),
                         SizedBox(height: AppSpacing.xxs),
-                        Text('空间不足可能导致复制失败或数据不完整', style: TextStyle(color: AppColors.mutedInk)),
+                        Text('只拔出明确提示可以移除的设备。相机卡和其他盘请分别确认。', style: TextStyle(color: AppColors.mutedInk)),
                       ],
                     ),
                   ),
@@ -201,10 +201,9 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
       () => showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('安全移除设备'),
-          content: Text(
-            '盒子会先确认没有任务在写入「${device.presentationName}」，'
-            '确认安全后即可拔出。要继续吗？',
+          title: Text('移除「${device.presentationName}」？'),
+          content: const Text(
+            '只检查这块目标盘。看到可以拔出的提示前，请保持连接。相机卡和其他盘不受影响。',
           ),
           actions: [
             TextButton(
@@ -229,7 +228,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            result.safeToRemove ? '现在可以拔出「${device.presentationName}」（保持期 60 秒）' : result.reason ?? '暂时不能移除该设备',
+            result.safeToRemove ? '仅「${device.presentationName}」可以拔出，请在 60 秒内拔出。' : '请先别拔出「${device.presentationName}」。${result.reason ?? "请等读写结束后重试。"}',
           ),
         ),
       );
@@ -341,33 +340,9 @@ class _DeviceRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                device.presentationName,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            if (!device.identityStable) ...[
-                              const SizedBox(width: 6),
-                              const _Badge('身份不稳定', AppColors.pending, AppColors.amberLight),
-                            ],
-                            if (recommended) ...[
-                              const SizedBox(width: 6),
-                              const _Badge('上次成功目标', AppColors.success, AppColors.forestSoft),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          device.detail.isEmpty ? '类型未确认' : device.detail,
-                          style: const TextStyle(color: AppColors.mutedInk, fontSize: 12),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        Text(device.presentationName, style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text([if (device.canBeSource) '从这里读取', if (device.canBeTarget) '可作为目标盘', if (!device.canBeSource && !device.canBeTarget) '用途待确认'].join(' · '), style: const TextStyle(fontSize: 15, color: AppColors.mutedInk)),
                       ],
                     ),
                   ),
@@ -376,26 +351,41 @@ class _DeviceRow extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Text(
-                    capacityKnown ? '${_formatBytes(device.freeBytes)} 可用 / ${_formatBytes(device.capacityBytes)}' : '正在读取设备容量…',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.mutedInk),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  if (device.filesystem.trim().isNotEmpty) _Badge(device.filesystem.toUpperCase(), AppColors.forestPrimary, AppColors.forestSoft),
-                  if (device.canBeSource) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    const _Badge('源', AppColors.forestPrimary, AppColors.forestSoft),
-                  ],
-                  if (device.canBeTarget) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    const _Badge('目标', AppColors.brand, AppColors.brandLight),
-                  ],
-                  const Spacer(),
-                  Text(online ? '在线' : '已拔出', style: TextStyle(fontSize: 12, color: online ? AppColors.success : AppColors.mutedInk)),
+                  if (!device.identityStable) const _Badge('设备身份待确认', AppColors.ink, AppColors.amberLight),
+                  if (recommended) const _Badge('上次复制到这里', AppColors.forestDeep, AppColors.forestSoft),
+                  if (!online) const _Badge('已拔出', AppColors.ink, AppColors.mist),
                 ],
               ),
+              if (online) ...[
+                const SizedBox(height: 6),
+                Text(capacityKnown ? '可用 ${_formatBytes(device.freeBytes)}  /  共 ${_formatBytes(device.capacityBytes)}' : '暂时无法读取容量，请刷新。', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                if (capacityKnown) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(value: used, minHeight: 7, borderRadius: BorderRadius.circular(8), color: AppColors.forestPrimary, backgroundColor: AppColors.forestSoft, semanticsLabel: '已用空间'),
+                ],
+              ],
+              if (device.detail.isNotEmpty || device.filesystem.trim().isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('设备详情', style: TextStyle(fontSize: 16)),
+                  expandedAlignment: Alignment.centerLeft,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        [
+                          if (device.detail.isNotEmpty) device.detail,
+                          if (device.filesystem.trim().isNotEmpty && !device.detail.toLowerCase().contains(device.filesystem.toLowerCase())) '格式 ${device.filesystem.toUpperCase()}',
+                        ].join(' · '),
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                    ),
+                  ],
+                ),
               if (onSafeRemove != null) ...[
                 const SizedBox(height: 6),
                 Align(
@@ -408,16 +398,6 @@ class _DeviceRow extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpacing.xs),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: used,
-                  minHeight: 7,
-                  color: online ? AppColors.forestPrimary : AppColors.outline,
-                  backgroundColor: AppColors.forestSoft,
-                ),
-              ),
               if (!online) ...[
                 const SizedBox(height: AppSpacing.xs),
                 const Text(
@@ -458,7 +438,7 @@ class _Badge extends StatelessWidget {
       text,
       style: TextStyle(
         color: foreground,
-        fontSize: 10,
+        fontSize: 14,
         fontWeight: FontWeight.w700,
       ),
     ),

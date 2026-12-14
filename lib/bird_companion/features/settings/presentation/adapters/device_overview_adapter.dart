@@ -38,10 +38,11 @@ abstract final class DeviceOverviewAdapter {
       DeviceSessionPhase.incompatible => DeviceOverviewConnectionKind.incompatible,
     };
     final matchingStatus = _matchingStatus(session, status);
-    final batteryText = matchingStatus?.batteryPercent == null ? '--' : '${matchingStatus!.batteryPercent}%';
-    final storageFreeBytes = matchingStatus?.storageFreeBytes;
-    final storageText = storageFreeBytes == null ? '--' : '${(storageFreeBytes / (1024 * 1024 * 1024)).round()} GB';
-
+    final free = matchingStatus?.storageFreeBytes;
+    final metrics = [
+      if (matchingStatus?.batteryPercent case final int percent) '电量 $percent%',
+      if (free != null) '盒子可用 ${(free / 1073741824).toStringAsFixed(free < 10737418240 && free % 1073741824 != 0 ? 1 : 0)} GB',
+    ];
     return DeviceOverviewViewModel(
       connectionKind: connectionKind,
       deviceName: session.device?.name ?? matchingStatus?.connection.name ?? '未连接拍鸟盒子',
@@ -51,7 +52,7 @@ abstract final class DeviceOverviewAdapter {
         DeviceOverviewConnectionKind.incompatible => '版本不兼容',
         DeviceOverviewConnectionKind.disconnected => '未连接',
       },
-      metricsLabel: '$batteryText · $storageText 可用',
+      metricsLabel: metrics.join(' · '),
       primaryAction: connectionKind == DeviceOverviewConnectionKind.connected
           ? DeviceOverviewPrimaryAction.details
           : session.phase == DeviceSessionPhase.disconnected && session.device == null

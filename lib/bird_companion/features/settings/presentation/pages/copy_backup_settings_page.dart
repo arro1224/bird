@@ -30,14 +30,13 @@ class CopyBackupSettingsPage extends StatelessWidget {
           AppSpacing.xl,
         ),
         children: [
-          const BirdSettingsSectionLabel('复制设置'),
           BirdSettingsCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('默认复制范围', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: AppSpacing.xxs),
-                const Text('仅作为新任务的初始选项，最终确认页不可跳过', style: TextStyle(color: AppColors.mutedInk)),
+                const Text('开始复制前，还可以更改范围和目标盘。', style: TextStyle(color: AppColors.mutedInk)),
                 const SizedBox(height: AppSpacing.md),
                 SegmentedButton<BirdCopyMode>(
                   showSelectedIcon: false,
@@ -49,21 +48,31 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 const Divider(height: 1),
                 BirdSettingsRow(
-                  title: '随副本保存审阅信息',
-                  subtitle: '向目标盘输出 XMP 与审阅 CSV',
+                  title: '同时保存挑片标记',
+                  subtitle: '标记随副本保存，不改相机卡原片。',
                   titleFontSize: 16,
                   trailing: Switch(value: controller.reviewExportEnabled, onChanged: controller.setReviewExportEnabled),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
-                  title: '支持时写入副本',
-                  subtitle: '向 JPEG/HEIF/TIFF 副本嵌入标准字段；RAW 只写 sidecar，永不修改相机卡',
+                  title: '把标记写进照片副本',
+                  subtitle: controller.reviewExportEnabled ? '只写入支持的格式，原片保持不变。' : '先打开「同时保存挑片标记」。',
                   titleFontSize: 16,
                   trailing: Switch(
                     value: controller.embedReviewMetadata,
                     onChanged: controller.reviewExportEnabled ? controller.setEmbedReviewMetadata : null,
                   ),
                   minHeight: 60,
+                ),
+                const ExpansionTile(
+                  key: Key('copy-mark-details'),
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    '标记保存在哪里？',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.forestPrimary),
+                  ),
+                  childrenPadding: EdgeInsets.only(bottom: 14),
+                  children: [Text('开启后，目标盘会保存 XMP 标记文件和 CSV 挑片清单。若同时选择写进照片，支持的 JPEG、HEIF、TIFF 副本会带上标记。RAW 的标记单独保存，不写进 RAW 文件。', style: TextStyle(fontSize: 16, height: 1.5))],
                 ),
                 BirdSettingsRow(
                   title: '电量不足时提醒',
@@ -103,8 +112,8 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    'v1 复制正式模式固定开启文件校验，不提供关闭选项。目标设备选择在每次任务中单独确认。',
-                    style: TextStyle(color: AppColors.mutedInk, fontSize: 12.5, height: 1.5),
+                    '每次复制都会校验文件。请在开始前确认要存到哪块盘。',
+                    style: TextStyle(color: AppColors.mutedInk, fontSize: 15, height: 1.5),
                   ),
                 ),
               ],
@@ -137,11 +146,11 @@ class CopyBackupSettingsPage extends StatelessWidget {
           Text('目标盘写入 BirdBox/年/月/日/原始文件名，日期取自拍摄时间。', style: TextStyle(color: AppColors.mutedInk, height: 1.5)),
           SizedBox(height: AppSpacing.md),
           Text(
-            '协议限制',
+            '文件名限制',
             style: TextStyle(color: AppColors.forestDeep, fontSize: 17, fontWeight: FontWeight.w800),
           ),
           SizedBox(height: AppSpacing.xs),
-          Text('BirdBox v1 不支持自定义重命名模板，不修改原扩展名大小写。', style: TextStyle(color: AppColors.mutedInk, height: 1.5)),
+          Text('暂时不能自定义文件名。文件扩展名的大小写保持不变。', style: TextStyle(color: AppColors.mutedInk, height: 1.5)),
         ],
       ),
     ),

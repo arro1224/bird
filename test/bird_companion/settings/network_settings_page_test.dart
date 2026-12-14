@@ -180,7 +180,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('状态待确认'), findsOneWidget);
-    expect(find.text('蓝牙控制已断开，恢复后才能读取盒子的网络状态。'), findsOneWidget);
+    expect(find.text('要查看网络状态，请先恢复蓝牙控制。'), findsOneWidget);
   });
 
   testWidgets('explains that Wi-Fi entries need BLE control while it is disconnected', (tester) async {
@@ -344,7 +344,7 @@ void main() {
 
     expect(find.byKey(const Key('network-settings-direct-ap')), findsOneWidget);
     expect(find.text('路由器 Wi-Fi'), findsOneWidget);
-    expect(find.text('网络方式已知，App 与盒子的业务连接尚未验证'), findsOneWidget);
+    expect(find.text('已找到盒子网络，还需确认手机是否连上盒子'), findsOneWidget);
     expect(find.text('停止盒子直连'), findsNothing);
     expect(find.text('搜索附近 Wi-Fi'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -372,7 +372,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(NetworkSettingsPage), findsOneWidget);
     expect(find.text('蓝牙控制已连接'), findsOneWidget);
-    expect(find.text('网络方式已知，App 与盒子的业务连接尚未验证'), findsOneWidget);
+    expect(find.text('已找到盒子网络，还需确认手机是否连上盒子'), findsOneWidget);
     expect(repository.verifications, 0);
     expect(repository.calls.where((c) => c == 'getNetworkStatus'), hasLength(2));
     await tester.pumpWidget(const SizedBox.shrink());

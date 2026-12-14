@@ -198,7 +198,7 @@ void main() {
 
     expect(find.text('拍鸟伴侣 K7 Pro'), findsOneWidget);
     expect(find.text('已连接'), findsOneWidget);
-    expect(find.text('82% · 684 GB 可用'), findsOneWidget);
+    expect(find.text('电量 82% · 盒子可用 684 GB'), findsOneWidget);
     expect(find.byKey(const Key('showcase-device-primary-action')), findsNothing);
   });
 
@@ -241,7 +241,7 @@ void main() {
     );
 
     expect(find.text('旧盒子'), findsOneWidget);
-    expect(find.text('10% · -- 可用'), findsOneWidget);
+    expect(find.text('电量 10%'), findsOneWidget);
 
     rebuild(() {
       session = newSession;
@@ -250,7 +250,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('新盒子'), findsOneWidget);
-    expect(find.text('90% · -- 可用'), findsOneWidget);
+    expect(find.text('电量 90%'), findsOneWidget);
     expect(find.text('旧盒子'), findsNothing);
   });
 

@@ -116,7 +116,7 @@ void main() {
         observers: [observer],
         routes: (settings) => BirdAppRouter.onGenerateRoute(settings, provisioningRepository: repository),
       );
-      expect(find.text('业务连接有效，蓝牙控制未连接'), findsOneWidget);
+      expect(find.text('手机已连上盒子。更改网络时，请先恢复蓝牙控制。'), findsOneWidget);
       expect(find.byKey(const Key('ble-search-again')), findsOneWidget);
       final button = find.byKey(Key(recover ? 'current-business-recover-ble' : 'current-business-change-network'));
       await tester.ensureVisible(button);

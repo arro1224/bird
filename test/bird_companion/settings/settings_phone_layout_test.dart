@@ -7,6 +7,9 @@ import 'package:aves/bird_companion/features/settings/presentation/pages/display
 import 'package:aves/bird_companion/features/settings/presentation/pages/help_center_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/network_diagnostics_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/system_logs_page.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_showcase_page.dart';
+import 'package:aves/bird_companion/features/settings/presentation/pages/device_details_page.dart';
+import 'package:aves/bird_companion/features/settings/presentation/pages/photo_settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +26,64 @@ void main() {
       'MaterialIcons',
       'test/bird_companion/goldens/fonts/MaterialIcons-Settings.otf',
     );
+  });
+
+  testWidgets('narrow phone with enlarged text keeps controls accessible and technical detail optional', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = BirdSettingsController();
+    addTearDown(controller.dispose);
+    Future<void> open(Widget page) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: page,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: page.runtimeType.toString());
+    }
+
+    Future<void> reveal(Finder finder) async {
+      await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(finder.hitTestable(), findsOneWidget);
+    }
+
+    await open(const SettingsShowcasePage(embedded: true));
+    await reveal(find.byKey(const Key('showcase-help-center')));
+    await open(DeviceDetailsPage(controller: controller));
+    final technical = find.byKey(const Key('device-technical-details'));
+    await reveal(technical);
+    await tester.tap(technical);
+    await tester.pumpAndSettle();
+    await reveal(find.text('连接安全'));
+    await open(DisplaySettingsPage(controller: controller));
+    await reveal(find.byKey(const Key('display-reset')));
+    await open(PhotoSettingsPage(controller: controller));
+    await reveal(find.byKey(const Key('photo-default-filter')));
+    await open(CopyBackupSettingsPage(controller: controller));
+    final marks = find.byKey(const Key('copy-mark-details'));
+    expect(find.textContaining('XMP'), findsNothing);
+    await reveal(marks);
+    await tester.tap(marks);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('XMP'), findsOneWidget);
+    await reveal(find.byKey(const Key('copy-naming-policy')));
+    await open(const NetworkDiagnosticsPage());
+    expect(find.text('盒子会话'), findsNothing);
+    final details = find.byKey(const Key('network-details'));
+    await reveal(details);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    await reveal(find.text('实时状态更新'));
   });
 
   testWidgets('approved display and copy actions are visible on first phone screen', (

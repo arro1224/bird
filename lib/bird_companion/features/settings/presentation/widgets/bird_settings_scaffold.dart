@@ -41,10 +41,13 @@ class BirdSettingsScaffold extends StatelessWidget {
       title: Text(
         key: const Key('settings-page-title'),
         title,
+        textAlign: TextAlign.center,
+        maxLines: 2,
         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
           color: AppColors.forestDeep,
           fontWeight: FontWeight.w800,
-          fontSize: titleFontSize ?? 25,
+          fontSize: titleFontSize ?? (MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(16) > 18 ? 20 : 24),
+          height: 1.2,
         ),
       ),
       leadingWidth: 72,

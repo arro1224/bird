@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
+import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart' show BirdChevron;
 import 'package:flutter/material.dart';
 
 class BirdSettingsRow extends StatelessWidget {
@@ -35,62 +36,63 @@ class BirdSettingsRow extends StatelessWidget {
   final double leadingGap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ConstrainedBox(
-        constraints: BoxConstraints(minHeight: minHeight),
-        child: InkWell(
+  Widget build(BuildContext context) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: titleColor ?? AppColors.forestDeep, fontWeight: titleFontWeight ?? FontWeight.w700, height: 1.35, fontSize: titleFontSize ?? 16),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle!,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk, fontSize: subtitleFontSize ?? 15, height: 1.4),
+          ),
+        ],
+      ],
+    );
+    return Column(
+      children: [
+        InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(AppSpacing.radiusSmall),
-          child: Padding(
-            padding: EdgeInsets.zero,
-            child: Row(
-              children: [
-                if (leading != null) ...[
-                  SizedBox.square(
-                    dimension: leadingSize,
-                    child: Center(child: leading),
-                  ),
-                  SizedBox(width: leadingGap),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight.clamp(48.0, double.infinity)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final stack = trailing != null && trailing is! Icon && trailing is! BirdChevron && (MediaQuery.textScalerOf(context).scale(16) > 18 || bounds.maxWidth < 295 || trailing is SizedBox && bounds.maxWidth < 380);
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: titleColor ?? AppColors.forestDeep,
-                          fontWeight: titleFontWeight ?? FontWeight.w700,
-                          height: 1.2,
-                          fontSize: titleFontSize,
-                        ),
+                      Row(
+                        children: [
+                          if (leading != null) ...[
+                            SizedBox.square(
+                              dimension: leadingSize,
+                              child: Center(child: leading),
+                            ),
+                            SizedBox(width: leadingGap),
+                          ],
+                          Expanded(child: text),
+                          if (!stack && trailing != null) ...[const SizedBox(width: AppSpacing.sm), trailing!],
+                        ],
                       ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          subtitle!,
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.mutedInk,
-                            fontSize: subtitleFontSize ?? 15,
-                            height: 1.25,
-                          ),
-                        ),
-                      ],
+                      if (stack) ...[const SizedBox(height: 5), Align(alignment: Alignment.centerRight, child: trailing is Flexible ? (trailing! as Flexible).child : trailing)],
                     ],
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  trailing!,
-                ],
-              ],
+                  );
+                },
+              ),
             ),
           ),
         ),
-      ),
-      if (showDivider) const Divider(height: 1, color: AppColors.divider),
-    ],
-  );
+        if (showDivider) const Divider(height: 1, color: AppColors.divider),
+      ],
+    );
+  }
 }
