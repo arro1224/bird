@@ -304,7 +304,6 @@ class _SelectState extends State<_Select> {
       return _screen(
         deleting ? '管理拍摄记录' : '选择大图预览',
         [
-          _notice(deleting ? '按整条记录删除，不动相机卡原片和硬盘照片。' : '只清理盒子里的大图，保留小图、记录和标记。'),
           if (existing != null)
             _box([
               _heading('上次操作还需核对'),

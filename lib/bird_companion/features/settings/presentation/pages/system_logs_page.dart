@@ -84,41 +84,23 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
               _LogRow(
                 Icons.description_outlined,
                 '导出盒子运行日志',
-                subtitle: '从拍鸟盒子下载设备运行记录',
+                subtitle: '需连接盒子',
                 onTap: _exporting ? null : () => _exportLogs(scope: 'device'),
               ),
               _LogRow(
                 Icons.phone_android_rounded,
                 '导出手机诊断包',
                 key: const Key('logs-export-package'),
-                subtitle: '扫描、连接、任务与复制过程；断联时也可导出',
+                subtitle: '未连接盒子也能导出',
                 onTap: () => showPhoneDiagnostics(context),
               ),
               _LogRow(
                 Icons.warning_amber_rounded,
                 '异常说明',
-                subtitle: '了解操作失败与应用崩溃的区别',
                 onTap: () => _openPage(const DiagnosticRecordsPage()),
                 showDivider: false,
               ),
             ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          const BirdSettingsCard(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline_rounded, color: AppColors.forestPrimary, size: 22),
-                SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    '盒子运行日志记录设备侧运行情况；手机连接诊断记录手机端蓝牙和网络过程。两类文件来源不同，按问题分别导出。',
-                    style: TextStyle(color: AppColors.mutedInk, fontSize: 13, height: 1.45),
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           _SectionCard(

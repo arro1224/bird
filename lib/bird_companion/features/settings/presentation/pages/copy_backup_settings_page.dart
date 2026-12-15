@@ -35,8 +35,6 @@ class CopyBackupSettingsPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text('默认复制范围', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: AppSpacing.xxs),
-                const Text('开始复制前，还可以更改范围和目标盘。', style: TextStyle(color: AppColors.mutedInk)),
                 const SizedBox(height: AppSpacing.md),
                 SegmentedButton<BirdCopyMode>(
                   showSelectedIcon: false,
@@ -49,14 +47,13 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 const Divider(height: 1),
                 BirdSettingsRow(
                   title: '同时保存挑片标记',
-                  subtitle: '标记随副本保存，不改相机卡原片。',
                   titleFontSize: 16,
                   trailing: Switch(value: controller.reviewExportEnabled, onChanged: controller.setReviewExportEnabled),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
                   title: '把标记写进照片副本',
-                  subtitle: controller.reviewExportEnabled ? '只写入支持的格式，原片保持不变。' : '先打开「同时保存挑片标记」。',
+                  subtitle: controller.reviewExportEnabled ? null : '先打开「同时保存挑片标记」。',
                   titleFontSize: 16,
                   trailing: Switch(
                     value: controller.embedReviewMetadata,
@@ -68,22 +65,20 @@ class CopyBackupSettingsPage extends StatelessWidget {
                   key: Key('copy-mark-details'),
                   tilePadding: EdgeInsets.zero,
                   title: Text(
-                    '标记保存在哪里？',
+                    '标记保存方式',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.forestPrimary),
                   ),
                   childrenPadding: EdgeInsets.only(bottom: 14),
-                  children: [Text('开启后，目标盘会保存 XMP 标记文件和 CSV 挑片清单。若同时选择写进照片，支持的 JPEG、HEIF、TIFF 副本会带上标记。RAW 的标记单独保存，不写进 RAW 文件。', style: TextStyle(fontSize: 16, height: 1.5))],
+                  children: [Text('挑片标记会另存为 XMP 文件和 CSV 清单，不改相机卡原片。开启写入后，支持的 JPEG、HEIF、TIFF 副本也会带上标记。RAW 仅另存标记。', style: TextStyle(fontSize: 16, height: 1.5))],
                 ),
                 BirdSettingsRow(
                   title: '电量不足时提醒',
-                  subtitle: '复制或备份时电量过低提醒',
                   titleFontSize: 16,
                   trailing: Switch(value: controller.lowBatteryReminder, onChanged: controller.setLowBatteryReminder),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
                   title: '复制完成自动打开任务报告',
-                  subtitle: '查看此次复制任务的详细报告',
                   titleFontSize: 16,
                   trailing: Switch(value: controller.autoOpenReport, onChanged: controller.setAutoOpenReport),
                   minHeight: 60,
@@ -91,30 +86,14 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 BirdSettingsRow(
                   key: const Key('copy-naming-policy'),
                   title: '命名与目录规则',
-                  subtitle: '目标盘按 BirdBox/年/月/日 保存原文件名',
                   titleFontSize: 16,
                   showDivider: false,
                   trailing: const Icon(
-                    Icons.lock_outline_rounded,
+                    Icons.chevron_right_rounded,
                     color: AppColors.mutedInk,
                   ),
                   minHeight: 60,
                   onTap: () => _showNamingPolicy(context),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          const BirdSettingsCard(
-            child: Row(
-              children: [
-                Icon(Icons.verified_outlined, color: AppColors.forestPrimary),
-                SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    '每次复制都会校验文件。请在开始前确认要存到哪块盘。',
-                    style: TextStyle(color: AppColors.mutedInk, fontSize: 15, height: 1.5),
-                  ),
                 ),
               ],
             ),

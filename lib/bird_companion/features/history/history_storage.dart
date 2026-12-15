@@ -184,7 +184,7 @@ class _StorageState extends State<_Storage> {
           if (partial) _notice('图片统计范围有限，部分项目暂不可统计。'),
         ]),
       FilledButton(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, child: const Text('选择要清理的大图')),
-      _notice('小图、记录和标记都会保留。再看大图时，可能要插回相机卡。'),
+      _notice('清理后仍能查看小图、拍摄记录和标记。'),
       const Divider(height: 20, color: AppColors.divider),
       _box([
         link(
@@ -194,11 +194,11 @@ class _StorageState extends State<_Storage> {
               ? '暂不可用'
               : policy!['age_enabled'] == true
               ? '${policy!["age_days"]} 天未查看后清理'
-              : '按时间清理已关闭',
+              : '已关闭',
           !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)),
         ),
         const Divider(height: 1),
-        link(Icons.shield_outlined, '不自动清理的大图', '按拍摄记录保留大图', enabled ? () => _go(_Protections(scope)) : null),
+        link(Icons.shield_outlined, '不自动清理的大图', null, enabled ? () => _go(_Protections(scope)) : null),
       ]),
       _box([
         link(Icons.history, '清理记录', null, () => _go(_HistoryLog(scope))),
@@ -262,12 +262,11 @@ class _PolicyState extends State<_Policy> {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('按时间清理', style: _body),
-        subtitle: const Text('只清理大图预览，保留原片和标记。'),
         value: enabled,
         onChanged: busy ? null : (v) => setState(() => enabled = v),
       ),
     ]),
-    if (enabled) _heading('多久没看才清理？'),
+    if (enabled) _heading('自动清理期限'),
     if (enabled)
       Wrap(
         spacing: 10,
@@ -275,7 +274,7 @@ class _PolicyState extends State<_Policy> {
           for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天'), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
         ],
       ),
-    if (enabled) _impact(Icons.schedule, '从上次查看大图算起', '翻看小图不算。盒子会在开机空闲时检查。'),
+    if (enabled) _notice('从上次查看大图算起，查看小图不影响期限。'),
     _impact(Icons.info_outline, '盒子快满时，仍可能清理大图', '想保留某次拍摄的大图，请将它加入「不自动清理的大图」。', tone: _ochre),
   ], action: FilledButton(onPressed: busy ? null : _save, child: const Text('核对影响范围')));
 }
@@ -345,7 +344,7 @@ class _ProtectionsState extends State<_Protections> {
   Widget build(BuildContext context) => BlocBuilder<BatchListCubit, BatchListState>(
     bloc: list,
     builder: (c, s) => _screen('不自动清理的大图', [
-      _notice('打开开关后，这次拍摄的大图不会被自动清理。仍可手动清理或删除记录，已清理的大图不会恢复。'),
+      _notice('开启后只防止自动清理，已清理的大图不会恢复。'),
       if (!busy && protected != null && s.items.isEmpty && s.error == null && error == null) _notice('还没有拍摄记录。导入照片后可以在这里设置。'),
       if (error != null)
         _notice(error!)

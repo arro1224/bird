@@ -86,6 +86,24 @@ void main() {
     await reveal(find.text('实时状态更新'));
   });
 
+  testWidgets('display options stay beside their labels at standard phone width', (tester) async {
+    final controller = BirdSettingsController();
+    addTearDown(controller.dispose);
+    await _pumpPhone(tester, DisplaySettingsPage(controller: controller));
+    for (final pair in {'每行照片数': '4列', '连拍缩略图大小': '中'}.entries) {
+      final label = tester.getCenter(find.text(pair.key));
+      final choice = tester.getCenter(find.text(pair.value));
+      expect(choice.dx, greaterThan(label.dx));
+      expect(choice.dy, closeTo(label.dy, 2));
+    }
+    await tester.tap(find.text('5列'));
+    await tester.pumpAndSettle();
+    expect(controller.gridColumns, 5);
+    await tester.tap(find.text('大'));
+    await tester.pumpAndSettle();
+    expect(controller.thumbnailSize.label, '大');
+  });
+
   testWidgets('approved display and copy actions are visible on first phone screen', (
     tester,
   ) async {

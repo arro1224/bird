@@ -109,6 +109,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
           if (status != null || legacy) ...[
             const SizedBox(height: AppSpacing.md),
             BirdSettingsCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -140,11 +141,10 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                     '温度',
                     status?.temperatureCelsius == null ? '盒子未提供' : '${status!.temperatureCelsius!.toStringAsFixed(1)}°C',
                   ),
-                  if (status != null || legacy) _TaskProgressRow(job: status?.currentJob),
+                  if (status?.currentJob case final job?) _TaskProgressRow(job: job) else const _InfoRow('当前任务', '无', showDivider: false),
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.md),
             BirdSettingsCard(
               padding: EdgeInsets.zero,
               child: Column(
@@ -339,49 +339,22 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _TaskProgressRow extends StatelessWidget {
-  const _TaskProgressRow({this.job});
+  const _TaskProgressRow({required this.job});
+  final BirdJobStatus job;
 
-  final BirdJobStatus? job;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text('当前任务', style: TextStyle(fontWeight: FontWeight.w600)),
-                  ),
-                  Text(
-                    job == null ? '无' : '${(job!.progress * 100).round()}%',
-                    style: const TextStyle(color: AppColors.mutedInk),
-                  ),
-                ],
-              ),
-              if (job case final job?) ...[
-                Text(
-                  job.type.label,
-                  style: const TextStyle(color: AppColors.mutedInk),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: job.progress,
-                    minHeight: 7,
-                    color: AppColors.forestPrimary,
-                    backgroundColor: AppColors.forestSoft,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _InfoRow('当前任务', '${job.type.label} · ${(job.progress * 100).round()}%', showDivider: false),
+      LinearProgressIndicator(
+        value: job.progress,
+        minHeight: 7,
+        borderRadius: BorderRadius.circular(4),
+        color: AppColors.forestPrimary,
+        backgroundColor: AppColors.forestSoft,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+    ],
   );
 }

@@ -2,10 +2,34 @@ import 'package:aves/bird_companion/app/theme/app_theme.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('single-line settings center both the label and the value vertically', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const Scaffold(
+          body: BirdSettingsRow(
+            title: '电量',
+            trailing: Expanded(child: Text('78%', textAlign: TextAlign.end)),
+          ),
+        ),
+      ),
+    );
+    final row = tester.getRect(find.byType(InkWell));
+    expect(row.height, greaterThanOrEqualTo(48));
+    for (final value in ['电量', '78%']) {
+      expect(tester.getCenter(find.text(value)).dy, closeTo(row.center.dy, 1));
+    }
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('78%')).dy, closeTo(tester.getCenter(find.text('电量')).dy, 1));
+  });
+
   test('settings controller exposes approved defaults and updates values', () {
     final controller = BirdSettingsController();
     addTearDown(controller.dispose);

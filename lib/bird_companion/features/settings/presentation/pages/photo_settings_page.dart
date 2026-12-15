@@ -27,13 +27,13 @@ class PhotoSettingsPage extends StatelessWidget {
         children: [
           const BirdSettingsSectionLabel('打开相册时'),
           BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
                 BirdSettingsRow(
                   key: const Key('photo-sort'),
                   title: '默认照片排序',
-                  minHeight: 86,
+                  minHeight: 64,
                   onTap: () => _showSortSheet(context),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -47,7 +47,7 @@ class PhotoSettingsPage extends StatelessWidget {
                 BirdSettingsRow(
                   key: const Key('photo-default-filter'),
                   title: '筛选默认条件',
-                  minHeight: 86,
+                  minHeight: 64,
                   onTap: () => _showDefaultFilterSheet(context),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -62,8 +62,8 @@ class PhotoSettingsPage extends StatelessWidget {
                   ),
                 ),
                 BirdSettingsRow(
-                  title: '仅显示鸟类照片',subtitle:'其他照片仍会保留。',
-                  minHeight: 86,
+                  title: '仅显示鸟类照片',
+                  minHeight: 64,
                   showDivider: false,
                   trailing: Switch(value: controller.birdPhotosOnly, onChanged: controller.setBirdPhotosOnly),
                 ),

@@ -97,11 +97,10 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                                 : '网络连接需要处理',
                             style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            _checking ? '正在确认手机能否联系盒子。' : errorMessage?.message ?? (demoMode ? '连接盒子后可查看实际状态。' : (connected ? '手机可以读取盒子状态。' : '请重新连接盒子后再次检测。')),
-                            style: const TextStyle(color: AppColors.mutedInk),
-                          ),
+                          if (!_checking && (demoMode || !connected || errorMessage != null)) ...[
+                            const SizedBox(height: AppSpacing.xxs),
+                            Text(errorMessage?.message ?? (demoMode ? '连接盒子后可查看实际状态。' : '请重新连接盒子后再次检测。'), style: const TextStyle(color: AppColors.mutedInk)),
+                          ],
                         ],
                       ),
                     ),
@@ -118,7 +117,6 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                 BirdSettingsRow(
                   key: const Key('network-recheck'),
                   title: '重新检测网络',
-                  subtitle: '再次检测当前网络状态',
                   leading: const BirdSettingsAssetIcon(
                     BirdSettingsAssetCatalog.reconnect,
                     label: '重新检测网络',
@@ -135,9 +133,9 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                 BirdSettingsRow(
                   key: const Key('network-export-diagnostics'),
                   title: '导出诊断报告',
-                  subtitle: '包含本次连接记录，便于反馈排查',
                   leading: const Icon(Icons.ios_share_rounded, color: AppColors.forestPrimary),
                   trailing: const BirdChevron(),
+                  showDivider: false,
                   onTap: _exportDiagnostics,
                 ),
               ],
@@ -151,7 +149,7 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
               title: const Text('查看连接详情', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               tilePadding: EdgeInsets.zero,
               children: [
-                if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms',showDivider:false),
+                if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms', showDivider: false),
                 _CheckRow(
                   Icons.devices_rounded,
                   '盒子会话',

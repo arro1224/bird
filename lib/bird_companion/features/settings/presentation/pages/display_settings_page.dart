@@ -19,7 +19,7 @@ class DisplaySettingsPage extends StatelessWidget {
       builder: (context, _) => ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.settingsPageHorizontal,
-          AppSpacing.md,
+          AppSpacing.xs,
           AppSpacing.settingsPageHorizontal,
           AppSpacing.xl,
         ),
@@ -27,9 +27,8 @@ class DisplaySettingsPage extends StatelessWidget {
           BirdSettingsCard(
             child: Column(
               children: [
-                _ControlRow(
-                  title: '每行显示几张照片',
-                  subtitle: '照片越少，每张看得越大。',
+                BirdSettingsRow(
+                  title: '每行照片数',
                   titleFontSize: 16,
                   trailing: SizedBox(
                     width: 168,
@@ -46,25 +45,22 @@ class DisplaySettingsPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                _ControlRow(
+                BirdSettingsRow(
                   title: '标出鸟的位置',
-                  subtitle: '用方框标出识别到的鸟。',
                   trailing: Switch(
                     key: const Key('display-subject-box'),
                     value: controller.showSubjectBox,
                     onChanged: controller.setShowSubjectBox,
                   ),
                 ),
-                _ControlRow(
-                  title: '选择后自动下一张',
-                  subtitle: '选好留不留，自动看下一张。',
+                BirdSettingsRow(
+                  title: '挑选后自动看下一张',
                   trailing: Switch(value: controller.autoAdvance, onChanged: controller.setAutoAdvance),
                 ),
-                _ControlRow(
+                BirdSettingsRow(
                   title: '默认照片排序',
-                  subtitle: '打开相册和挑片时按此顺序排列。',
                   trailing: BirdSettingsDropdownFrame(
-                    width: 174,
+                    width: 168,
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<BirdPhotoSortOrder>(
                         isExpanded: true,
@@ -74,7 +70,7 @@ class DisplaySettingsPage extends StatelessWidget {
                             .map(
                               (item) => DropdownMenuItem(
                                 value: item,
-                                child: Text(item.label, style: const TextStyle(fontSize: 14)),
+                                child: Text(item.label, style: const TextStyle(fontSize: 15)),
                               ),
                             )
                             .toList(),
@@ -85,20 +81,18 @@ class DisplaySettingsPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                _ControlRow(
-                  title: '显示评分和状态',
-                  subtitle: '在小图上查看评分和挑片结果。',
+                BirdSettingsRow(
+                  title: '小图显示评分和挑片结果',
                   trailing: Switch(
                     value: controller.showRatingOverlay,
                     onChanged: controller.setShowRatingOverlay,
                   ),
                 ),
-                _ControlRow(
-                  title: '连拍小图大小',
-                  subtitle: '调整连拍页面底部的小图。',
+                BirdSettingsRow(
+                  title: '连拍缩略图大小',
                   showDivider: false,
                   trailing: SizedBox(
-                    width: 180,
+                    width: 168,
                     child: SegmentedButton<BirdThumbnailSize>(
                       showSelectedIcon: false,
                       style: BirdSettingsControlStyles.segmented,
@@ -121,31 +115,5 @@ class DisplaySettingsPage extends StatelessWidget {
         ],
       ),
     ),
-  );
-}
-
-class _ControlRow extends StatelessWidget {
-  const _ControlRow({
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-    this.showDivider = true,
-    this.titleFontSize,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-  final bool showDivider;
-  final double? titleFontSize;
-
-  @override
-  Widget build(BuildContext context) => BirdSettingsRow(
-    title: title,
-    subtitle: subtitle,
-    trailing: trailing,
-    showDivider: showDivider,
-    minHeight: 94,
-    titleFontSize: titleFontSize,
   );
 }

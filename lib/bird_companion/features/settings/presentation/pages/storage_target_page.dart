@@ -118,13 +118,6 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
             AppSpacing.xl,
           ),
           children: [
-            Text(
-              '这里显示相机卡和外接盘。复制前，请看目标盘的可用空间。',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(color: AppColors.mutedInk),
-            ),
-            const SizedBox(height: AppSpacing.lg),
             if (_error != null) ...[
               _ErrorCard(error: _error!),
               const SizedBox(height: AppSpacing.md),
@@ -167,27 +160,6 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
-            const SizedBox(height: AppSpacing.md),
-            const BirdSettingsCard(
-              borderColor: Color(0xFFE8C78B),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 34),
-                  SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('什么时候可以拔出？', style: TextStyle(fontWeight: FontWeight.w700)),
-                        SizedBox(height: AppSpacing.xxs),
-                        Text('只拔出明确提示可以移除的设备。相机卡和其他盘请分别确认。', style: TextStyle(color: AppColors.mutedInk)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -203,7 +175,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
         builder: (dialogContext) => AlertDialog(
           title: Text('移除「${device.presentationName}」？'),
           content: const Text(
-            '只检查这块目标盘。看到可以拔出的提示前，请保持连接。相机卡和其他盘不受影响。',
+            '请保持连接，等盒子提示可以拔出。相机卡和其他盘需分别确认。',
           ),
           actions: [
             TextButton(
@@ -319,94 +291,105 @@ class _DeviceRow extends StatelessWidget {
     return BirdSettingsCard(
       borderColor: online ? null : AppColors.outline,
       padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onRename,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 48,
-                    child: Center(
-                      child: Icon(_kindIcon, size: 34, color: online ? AppColors.forestPrimary : AppColors.inkMuted),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(device.presentationName, style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 4),
-                        Text([if (device.canBeSource) '从这里读取', if (device.canBeTarget) '可作为目标盘', if (!device.canBeSource && !device.canBeTarget) '用途待确认'].join(' · '), style: const TextStyle(fontSize: 15, color: AppColors.mutedInk)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  const Icon(Icons.edit_outlined, size: 20, color: AppColors.mutedInk),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (!device.identityStable) const _Badge('设备身份待确认', AppColors.ink, AppColors.amberLight),
-                  if (recommended) const _Badge('上次复制到这里', AppColors.forestDeep, AppColors.forestSoft),
-                  if (!online) const _Badge('已拔出', AppColors.ink, AppColors.mist),
-                ],
-              ),
-              if (online) ...[
-                const SizedBox(height: 6),
-                Text(capacityKnown ? '可用 ${_formatBytes(device.freeBytes)}  /  共 ${_formatBytes(device.capacityBytes)}' : '暂时无法读取容量，请刷新。', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                if (capacityKnown) ...[
-                  const SizedBox(height: 10),
-                  LinearProgressIndicator(value: used, minHeight: 7, borderRadius: BorderRadius.circular(8), color: AppColors.forestPrimary, backgroundColor: AppColors.forestSoft, semanticsLabel: '已用空间'),
-                ],
-              ],
-              if (device.detail.isNotEmpty || device.filesystem.trim().isNotEmpty)
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: const Text('设备详情', style: TextStyle(fontSize: 16)),
-                  expandedAlignment: Alignment.centerLeft,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        [
-                          if (device.detail.isNotEmpty) device.detail,
-                          if (device.filesystem.trim().isNotEmpty && !device.detail.toLowerCase().contains(device.filesystem.toLowerCase())) '格式 ${device.filesystem.toUpperCase()}',
-                        ].join(' · '),
-                        style: const TextStyle(fontSize: 15),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              button: true,
+              hint: '给设备命名',
+              child: InkWell(
+                onTap: onRename,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Row(
+                    children: [
+                      Icon(_kindIcon, size: 27, color: online ? AppColors.forestPrimary : AppColors.inkMuted),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(device.presentationName, style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.bold)),
                       ),
-                    ),
+                      const SizedBox(width: AppSpacing.xs),
+                      const Icon(Icons.edit_outlined, size: 20, color: AppColors.mutedInk),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!device.identityStable || recommended || !online || (!device.canBeSource && !device.canBeTarget))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (!device.identityStable) const _Badge('设备身份待确认', AppColors.ink, AppColors.amberLight),
+                    if (online && !device.canBeSource && !device.canBeTarget) const _Badge('用途待确认', AppColors.ink, AppColors.amberLight),
+                    if (recommended) const _Badge('上次复制到这里', AppColors.forestDeep, AppColors.forestSoft),
+                    if (!online) const _Badge('已拔出', AppColors.ink, AppColors.mist),
                   ],
                 ),
-              if (onSafeRemove != null) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: Key('storage-safe-remove-${device.mediaId}'),
-                    onPressed: onSafeRemove,
-                    icon: const Icon(Icons.usb_outlined, size: 16),
-                    label: const Text('安全移除'),
-                  ),
-                ),
-              ],
-              if (!online) ...[
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  '设备已拔出或身份已变化，不能作为复制目标。',
-                  style: TextStyle(color: AppColors.danger, fontSize: 12),
-                ),
+              ),
+            if (online) ...[
+              const SizedBox(height: 6),
+              Text(capacityKnown ? '可用 ${_formatBytes(device.freeBytes)}  /  共 ${_formatBytes(device.capacityBytes)}' : '暂时无法读取容量，请刷新。', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              if (capacityKnown) ...[
+                const SizedBox(height: 10),
+                LinearProgressIndicator(value: used, minHeight: 7, borderRadius: BorderRadius.circular(8), color: AppColors.forestPrimary, backgroundColor: AppColors.forestSoft, semanticsLabel: '已用空间'),
               ],
             ],
-          ),
+            if (device.detail.isNotEmpty || device.filesystem.trim().isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('设备详情', style: TextStyle(fontSize: 16)),
+                expandedAlignment: Alignment.centerLeft,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      [
+                        if (device.detail.isNotEmpty) device.detail,
+                        if (device.filesystem.trim().isNotEmpty && !device.detail.toLowerCase().contains(device.filesystem.toLowerCase())) '格式 ${device.filesystem.toUpperCase()}',
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 15),
+                    ),
+                  ),
+                ],
+              ),
+            if (onSafeRemove != null) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: Key('storage-safe-remove-${device.mediaId}'),
+                  onPressed: onSafeRemove,
+                  icon: const Icon(Icons.usb_outlined, size: 16),
+                  label: const Text('安全移除'),
+                ),
+              ),
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 18, color: Color(0xffa45105)),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '看到「可以拔出」后再拔盘。',
+                      style: TextStyle(fontSize: 14, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xff894705)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (!online) ...[
+              const SizedBox(height: AppSpacing.xs),
+              const Text(
+                '当前无法复制到此设备。',
+                style: TextStyle(color: AppColors.danger, fontSize: 12),
+              ),
+            ],
+          ],
         ),
       ),
     );

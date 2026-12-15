@@ -65,8 +65,10 @@ class BirdSettingsRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: LayoutBuilder(
                 builder: (context, bounds) {
-                  final stack = trailing != null && trailing is! Icon && trailing is! BirdChevron && (MediaQuery.textScalerOf(context).scale(16) > 18 || bounds.maxWidth < 295 || trailing is SizedBox && bounds.maxWidth < 380);
+                  final largeText = MediaQuery.textScalerOf(context).scale(16) > 18;
+                  final stack = trailing != null && trailing is! Icon && trailing is! BirdChevron && trailing is! Switch && trailing is! Flexible && (largeText || bounds.maxWidth < 295 || trailing is SizedBox && bounds.maxWidth < 320);
                   return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -83,7 +85,7 @@ class BirdSettingsRow extends StatelessWidget {
                           if (!stack && trailing != null) ...[const SizedBox(width: AppSpacing.sm), trailing!],
                         ],
                       ),
-                      if (stack) ...[const SizedBox(height: 5), Align(alignment: Alignment.centerRight, child: trailing is Flexible ? (trailing! as Flexible).child : trailing)],
+                      if (stack) ...[const SizedBox(height: 5), Align(alignment: Alignment.centerRight, child: trailing)],
                     ],
                   );
                 },

@@ -42,7 +42,12 @@ void main() {
     );
 
     final exportTitle = tester.widget<Text>(find.text('同时保存挑片标记'));
-    final exportSubtitle = tester.widget<Text>(find.text('标记随副本保存，不改相机卡原片。'));
+    expect(find.text('复制或备份时电量过低提醒'), findsNothing);
+    expect(find.text('查看此次复制任务的详细报告'), findsNothing);
+    expect(find.textContaining('XMP'), findsNothing);
+    await tester.tap(find.byKey(const Key('copy-mark-details')));
+    await tester.pumpAndSettle();
+    final exportSubtitle = tester.widget<Text>(find.textContaining('不改相机卡原片'));
     expect(exportTitle.style?.fontSize, greaterThanOrEqualTo(16));
     expect(exportSubtitle.style?.fontSize, greaterThanOrEqualTo(14));
   });
