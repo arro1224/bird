@@ -69,12 +69,7 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
             physics: const BouncingScrollPhysics(),
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                ),
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
                 sliver: SliverToBoxAdapter(child: _PageTitle()),
               ),
               SliverPadding(
@@ -82,12 +77,7 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                 sliver: SliverToBoxAdapter(child: _buildDeviceCard(context)),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                ),
+                padding: EdgeInsets.zero,
                 sliver: SliverList.list(
                   children: [
                     _buildSection(
@@ -110,7 +100,6 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
                     _buildSection(
                       context,
                       sectionKey: const Key('device-section-storage'),
@@ -137,7 +126,6 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
                     _buildSection(
                       context,
                       sectionKey: const Key('device-section-preferences'),
@@ -157,7 +145,6 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
                     _buildSection(
                       context,
                       sectionKey: const Key('device-section-support'),
@@ -244,74 +231,45 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
     required List<_HomeItem> items,
   }) => Material(
     key: sectionKey,
-    color: AppColors.surface.withValues(alpha: .96),
-    borderRadius: BorderRadius.circular(14),
-    clipBehavior: Clip.antiAlias,
-    elevation: 0,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.sm,
-        AppSpacing.xxs,
-        AppSpacing.sm,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: 2,
-            ),
+    color: Colors.white,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ColoredBox(
+          color: const Color(0xfff3f5ef),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
             child: Text(
               title,
-              style: const TextStyle(
-                color: AppColors.forestDeep,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
+              style: const TextStyle(fontSize: 14, color: Color(0xff536350), fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        for (final item in items) ...[
+          if (item != items.first) const Divider(height: 1, indent: 54, color: AppColors.divider),
+          InkWell(
+            key: item.key,
+            onTap: item.onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 49),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(item.icon, size: 22, color: AppColors.forestPrimary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.ink, height: 1.3),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 21, color: AppColors.mutedInk),
+                ],
               ),
             ),
           ),
-          const Divider(height: 1, color: AppColors.divider),
-          for (final item in items) _buildHomeItem(item),
         ],
-      ),
-    ),
-  );
-
-  Widget _buildHomeItem(_HomeItem item) => InkWell(
-    key: item.key,
-    onTap: item.onTap,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
-      child: Row(
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(color: AppColors.mist, borderRadius: BorderRadius.circular(10)),
-            child: Padding(
-              padding: const EdgeInsets.all(7),
-              child: Icon(item.icon, size: 21, color: AppColors.forestPrimary),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              item.title,
-              style: const TextStyle(
-                fontSize: 16,
-                color: AppColors.ink,
-                fontWeight: FontWeight.w500,
-                height: 1.3,
-              ),
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: 22,
-            color: AppColors.forestDeep,
-          ),
-        ],
-      ),
+      ],
     ),
   );
 
@@ -416,22 +374,14 @@ class SettingsDeviceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     key: const Key('showcase-device-card'),
-    color: AppColors.brandLight,
-    borderRadius: BorderRadius.circular(14),
-    clipBehavior: Clip.antiAlias,
-    elevation: 0,
+    type: MaterialType.transparency,
     child: InkWell(
       // A disconnected card has no useful details to show. Keep the card
       // informational and leave the explicit button as the only connection
       // entry point until a live device session exists.
       onTap: overview.primaryAction == DeviceOverviewPrimaryAction.details ? onOpenDetails : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.sm,
-          AppSpacing.sm,
-          AppSpacing.sm,
-        ),
+        padding: const EdgeInsets.only(bottom: 6, top: 2),
         child: LayoutBuilder(
           builder: (context, bounds) {
             final connected = overview.primaryAction == DeviceOverviewPrimaryAction.details;
@@ -458,8 +408,8 @@ class SettingsDeviceCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    BirdSettingsDeviceIcon(size: stacked ? 60 : 70),
-                    const SizedBox(width: 14),
+                    BirdSettingsDeviceIcon(size: stacked ? 82 : 96),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -481,6 +431,17 @@ class SettingsDeviceCard extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (connected) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              overview.metricsLabel.isEmpty
+                                  ? '查看盒子详情'
+                                  : stacked
+                                  ? overview.metricsLabel.replaceAll(' · ', '\n')
+                                  : overview.metricsLabel,
+                              style: const TextStyle(fontSize: 15, color: AppColors.mutedInk, height: 1.4),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -488,13 +449,6 @@ class SettingsDeviceCard extends StatelessWidget {
                   ],
                 ),
                 if (!connected && stacked) ...[const SizedBox(height: 10), button],
-                if (connected) ...[
-                  const Divider(height: 20, color: AppColors.outlineStrong),
-                  Text(
-                    overview.metricsLabel.isEmpty ? '查看盒子详情' : overview.metricsLabel,
-                    style: const TextStyle(fontSize: 16, color: AppColors.forestDeep, fontWeight: FontWeight.w600),
-                  ),
-                ],
               ],
             );
           },
@@ -539,7 +493,7 @@ class _PageTitle extends StatelessWidget {
       color: AppColors.forestDeep,
       fontWeight: FontWeight.w800,
       height: 1,
-      fontSize: 34,
+      fontSize: 27,
     ),
   );
 }

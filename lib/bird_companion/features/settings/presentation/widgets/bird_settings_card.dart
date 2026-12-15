@@ -6,7 +6,7 @@ class BirdSettingsCard extends StatelessWidget {
   const BirdSettingsCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.padding = const EdgeInsets.symmetric(vertical: AppSpacing.sm),
     this.margin = EdgeInsets.zero,
     this.borderColor,
   });
@@ -19,11 +19,10 @@ class BirdSettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: margin,
-    padding: padding,
+    padding: borderColor == null ? padding : padding.add(const EdgeInsets.symmetric(horizontal: 12)),
     decoration: BoxDecoration(
-      color: AppColors.settingsSurface.withValues(alpha: .96),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color:borderColor ?? AppColors.divider),
+      border: borderColor == null ? const Border(bottom: BorderSide(color: AppColors.divider)) : Border.all(color: borderColor!),
+      borderRadius: borderColor == null ? null : BorderRadius.circular(10),
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );
@@ -35,7 +34,7 @@ class BirdSettingsSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: AppSpacing.xs, bottom: AppSpacing.sm),
+    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: Text(
       label,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(

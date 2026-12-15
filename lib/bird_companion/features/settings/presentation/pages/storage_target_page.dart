@@ -323,7 +323,7 @@ class _DeviceRow extends StatelessWidget {
         onTap: onRename,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMedium),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -9,7 +9,6 @@ import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/models/batch_models.dart';
 import 'package:aves/bird_companion/features/batches/presentation/batch_list_cubit.dart';
-import 'package:aves/bird_companion/features/batches/presentation/widgets/batch_filter_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'history_api.dart';
@@ -57,7 +56,7 @@ const _ochre = Color(0xff805208);
 const _body = TextStyle(fontSize: 16, height: 1.45, color: AppColors.ink);
 Widget _box(List<Widget> children) => BirdSettingsCard(
   margin: const EdgeInsets.only(bottom: 12),
-  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  padding: const EdgeInsets.symmetric(vertical: 8),
   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
 );
 Widget _heading(String s) => Padding(
@@ -109,7 +108,7 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
             foregroundColor: Colors.white,
             textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
           ),
         ),
         textButtonTheme: TextButtonThemeData(
@@ -142,16 +141,17 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
   },
 );
 
-Widget _batchCover(BatchSummary batch) {
+Widget _batchCover(BatchSummary batch, {double width = 84}) {
   final url = batch.cover?.thumbnailUri?.toString();
   const empty = ColoredBox(
     color: AppColors.brandLight,
     child: Icon(Icons.photo_library_outlined, color: AppColors.forestPrimary),
   );
   return ClipRRect(
-    borderRadius: BorderRadius.circular(10),
-    child: SizedBox.square(
-      dimension: 56,
+    borderRadius: BorderRadius.circular(6),
+    child: SizedBox(
+      width: width,
+      height: width * .75,
       child: url == null || url.isEmpty ? empty : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, placeholder: (_, _) => empty, errorWidget: (_, _, _) => empty),
     ),
   );
@@ -177,7 +177,7 @@ class _Select extends StatefulWidget {
 class _SelectState extends State<_Select> {
   late final scope = widget.scope;
   late final list = BatchListCubit(scope.deps.batchRepository);
-  final selected = <String, String>{};
+  final selected = <String, BatchSummary>{};
   bool busy = false, ready = false;
   String? error;
   Payload? existing;
@@ -263,7 +263,7 @@ class _SelectState extends State<_Select> {
     final next = {
       ...selected,
       for (final b in items)
-        if (_available(b)) b.id: '${b.name} · ${_stamp(b.createdAt)}',
+        if (_available(b)) b.id: b,
     };
     if (next.length > 200) {
       _message(context, '一次最多选择 200 条，请分批处理');
@@ -304,8 +304,7 @@ class _SelectState extends State<_Select> {
       return _screen(
         deleting ? '管理拍摄记录' : '选择大图预览',
         [
-          _impact(deleting ? Icons.delete_outline : Icons.photo_size_select_large_outlined, deleting ? '按整条记录永久删除' : '按拍摄记录清理大图', deleting ? '相机卡原片和硬盘照片都会保留。' : '只清盒子里的预览，保留小图、记录和标记。', tone: deleting ? _red : AppColors.forestPrimary),
-          const SizedBox(height: 10),
+          _notice(deleting ? '按整条记录删除，不动相机卡原片和硬盘照片。' : '只清理盒子里的大图，保留小图、记录和标记。'),
           if (existing != null)
             _box([
               _heading('上次操作还需核对'),
@@ -320,18 +319,36 @@ class _SelectState extends State<_Select> {
           if (error != null) _notice(error!) else if (!ready) const LinearProgressIndicator(),
           if (ready) ...[
             if (items.any((b) => b.countsFromCache)) _notice('部分记录来自手机缓存，重新连接并刷新后才能选择。'),
-            BatchFilterBar(
-              value: state.filter,
-              onChanged: (v) {
-                if (busy || v == filter) return;
-                filter = v;
-                _load();
-              },
-            ),
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               children: [
-                TextButton(onPressed: active && items.any(_available) ? () => _select(items) : null, child: Text('选择已加载的 ${items.where(_available).length} 条')),
+                for (final tab in const <String?, String>{null: '全部', 'in_progress': '进行中', 'review': '待挑选', 'failed': '异常'}.entries)
+                  Semantics(
+                    selected: state.filter == tab.key,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(width: 3, color: state.filter == tab.key ? AppColors.forestPrimary : Colors.transparent)),
+                      ),
+                      child: TextButton(
+                        style: TextButton.styleFrom(foregroundColor: state.filter == tab.key ? AppColors.forestPrimary : AppColors.mutedInk),
+                        onPressed: busy
+                            ? null
+                            : () {
+                                if (tab.key == filter) return;
+                                filter = tab.key;
+                                _load();
+                              },
+                        child: Text(tab.value, style: TextStyle(fontWeight: state.filter == tab.key ? FontWeight.bold : FontWeight.normal)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const Divider(height: 1, color: AppColors.divider),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                TextButton(onPressed: active && items.any(_available) ? () => _select(items) : null, child: Text(state.hasMore ? '选中已显示的 ${items.where(_available).length} 条' : '全选（${items.where(_available).length}）')),
                 TextButton(onPressed: active && selected.isNotEmpty ? () => setState(selected.clear) : null, child: const Text('清空选择')),
               ],
             ),
@@ -341,32 +358,28 @@ class _SelectState extends State<_Select> {
                 children: [
                   for (final entry in selected.entries.where((e) => !visible.contains(e.key)))
                     ListTile(
-                      title: Text(entry.value),
+                      title: Text('${entry.value.name} · ${_stamp(entry.value.createdAt)}'),
                       trailing: TextButton(onPressed: active ? () => setState(() => selected.remove(entry.key)) : null, child: const Text('取消选择')),
                     ),
                 ],
               ),
             if (state.loading) const LinearProgressIndicator() else if (state.error != null) _notice('无法读取拍摄记录，请刷新') else if (items.isEmpty) _notice(state.filter == null ? '还没有可选的拍摄记录。' : '这里没有符合条件的记录，试试「全部」。'),
             for (final b in items)
-              Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                color: selected.containsKey(b.id) ? AppColors.mist : AppColors.surface,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: selected.containsKey(b.id) ? AppColors.forestPrimary : AppColors.divider, width: selected.containsKey(b.id) ? 1.5 : 1),
-                ),
+              Material(
+                color: selected.containsKey(b.id) ? const Color(0xffeff5ec) : Colors.white,
+                shape: const Border(bottom: BorderSide(color: AppColors.divider)),
                 child: CheckboxListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  secondary: MediaQuery.sizeOf(context).width < 350 ? null : _batchCover(b),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 7, vertical: 11),
+                  secondary: _batchCover(b, width: MediaQuery.sizeOf(context).width < 360 ? 56 : 74),
                   activeColor: AppColors.forestPrimary,
                   key: ValueKey('history-${b.id}'),
                   value: selected.containsKey(b.id),
                   title: Text(states[b.id] == null || states[b.id] == 'active' ? b.name : '${b.name} · ${reasonText(states[b.id])}', style: _body.copyWith(fontSize: 17, fontWeight: FontWeight.bold)),
                   subtitle: Wrap(
-                    spacing: 8,
+                    spacing: 10,
                     children: [
-                      Text('${b.createdAt.toLocal().toString().split(" ").first} · ${b.totalFiles} 张', style: _body.copyWith(fontSize: 15, color: AppColors.mutedInk)),
+                      Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 14, color: AppColors.mutedInk)),
+                      Text('${b.totalFiles} 张', style: _body.copyWith(fontSize: 15, color: AppColors.mutedInk)),
                       if (exemptions.contains(b.id))
                         Text(
                           '不自动清理',
@@ -388,15 +401,25 @@ class _SelectState extends State<_Select> {
             if (state.hasMore) TextButton(onPressed: active && !state.loadingMore ? () => _load(more: true) : null, child: const Text('加载更多记录')),
           ],
         ],
-        action: FilledButton(
-          onPressed: active && selected.isNotEmpty ? _review : null,
-          child: Text(
-            busy
-                ? '正在核对…'
-                : selected.isEmpty
-                ? '请先选择拍摄记录'
-                : '已选 ${selected.length} 条，${deleting ? "核对删除范围" : "核对清理范围"}',
-          ),
+        action: Row(
+          children: [
+            Expanded(
+              child: Text('已选 ${selected.length} 条', style: _body.copyWith(fontWeight: FontWeight.w700)),
+            ),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: active && selected.isNotEmpty ? _review : null,
+                child: Text(
+                  busy
+                      ? '正在核对…'
+                      : deleting
+                      ? '核对删除范围'
+                      : '核对清理范围',
+                ),
+              ),
+            ),
+          ],
         ),
         trailing: IconButton(
           icon: const Icon(Icons.history),
@@ -415,10 +438,15 @@ class _SelectState extends State<_Select> {
 }
 
 class _Confirm extends StatefulWidget {
-  const _Confirm(this.scope, this.plan, this.names);
+  const _Confirm(this.scope, this.plan, this.records);
   final HistoryScope scope;
   final HistoryPlan plan;
-  final Map<String, String> names;
+  final Map<String, BatchSummary> records;
+  String label(String id) {
+    final b = records[id];
+    return b == null ? id : '${b.name} · ${_stamp(b.createdAt)}';
+  }
+
   @override
   State<_Confirm> createState() => _ConfirmState();
 }
@@ -426,6 +454,43 @@ class _Confirm extends StatefulWidget {
 class _ConfirmState extends State<_Confirm> {
   bool partial = false, exemptions = false, sending = false, invalid = false;
   String? error;
+  Widget _record(String id) {
+    final b = widget.records[id];
+    if (b == null) return _notice(id);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          _batchCover(b),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(b.name, style: _body.copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
+                Text(_stamp(b.createdAt), style: _body.copyWith(color: AppColors.mutedInk, fontSize: 15)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _effect(String label, String description, Color tone) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: _body.copyWith(color: tone, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(width: 16),
+        Expanded(child: Text(description, style: _body)),
+      ],
+    ),
+  );
   Future<void> _submit() async {
     if (sending || invalid) return;
     setState(() => sending = true);
@@ -465,29 +530,30 @@ class _ConfirmState extends State<_Confirm> {
           else
             _box([
               _impact(Icons.check_circle_outline, title, '所选记录没有可清理的大图。小图、拍摄记录和标记仍可查看。'),
-              for (final id in p.ids) _notice(widget.names[id] ?? id),
+              for (final id in p.ids) _record(id),
             ]),
           if (actionable) ...[
-            _notice('已选 ${p.ids.length} 条 · 可处理 ${p.available.length} 条${p.blocked.isEmpty ? "" : " · 跳过 ${p.blocked.length} 条"}'),
-            _box([
-              if (p.available.length == 1)
-                _notice(widget.names[p.available.single] ?? p.available.single)
-              else
-                ExpansionTile(
-                  title: Text('查看将处理的 ${p.available.length} 条记录', style: _body),
-                  children: [
-                    for (final id in p.available) Align(alignment: Alignment.centerLeft, child: _notice(widget.names[id] ?? id)),
-                  ],
-                ),
-              const Divider(height: 14),
-              if (d)
-                _impact(Icons.delete_forever_outlined, '将永久删除，无法恢复', '${p.data["photo_count"] ?? p.data["file_count"]} 张照片的记录、识别结果、浏览图片和 ${p.data["manual_result_count"] ?? p.data["manual_count"]} 项人工标记。', tone: _red)
-              else
-                _impact(Icons.photo_size_select_large_outlined, '只清盒子里的大图预览', '以后查看大图可能需要插回相机卡。', tone: _ochre),
-              _impact(Icons.verified_user_outlined, '会保留', d ? '相机卡原片、已复制到硬盘的照片和复制摘要。' : '小图、拍摄记录、人工标记、相机卡原片和已复制的照片。'),
-              if (d) const Text('其他手机还没上传的修改将无法合并。', style: _body) else const Text('手机已有的副本仍可查看。', style: _body),
-              if ((amount(p.data['estimated_allocated_bytes']) ?? 0) > 0) _notice('预计释放 ${bytesText(p.data["estimated_allocated_bytes"])}'),
-            ]),
+            if (p.blocked.isNotEmpty) _notice('已选 ${p.ids.length} 条 · 可处理 ${p.available.length} 条 · 跳过 ${p.blocked.length} 条'),
+            if (p.available.length == 1)
+              _record(p.available.single)
+            else
+              ExpansionTile(
+                title: Text('查看将处理的 ${p.available.length} 条记录', style: _body),
+                children: [for (final id in p.available) _record(id)],
+              ),
+            const Divider(height: 20, color: AppColors.divider),
+            if (d) _effect('会删除', '${p.data["photo_count"] ?? p.data["file_count"]} 张照片的拍摄记录、识别结果、浏览图片和 ${p.data["manual_result_count"] ?? p.data["manual_count"]} 项人工标记。', _red) else _effect('只清理', '盒子里的大图预览。以后看大图可能需要插回相机卡。', _ochre),
+            _effect('会保留', d ? '相机卡原片、硬盘上的照片和复制摘要。' : '小图、拍摄记录、人工标记、相机卡原片和已复制的照片。手机里的副本仍可查看。', AppColors.forestPrimary),
+            if ((amount(p.data['estimated_allocated_bytes']) ?? 0) > 0) _effect('可腾出', bytesText(p.data['estimated_allocated_bytes']), AppColors.forestPrimary),
+            const Divider(height: 20, color: AppColors.divider),
+            if (d) ...[
+              Text(
+                '删除后无法恢复',
+                style: _body.copyWith(color: _red, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              const Text('其他手机未上传的修改也无法合并。', style: _body),
+            ],
           ],
           if (p.blocked.isNotEmpty)
             _box([
@@ -498,7 +564,7 @@ class _ConfirmState extends State<_Confirm> {
                   '${p.blocked.length} 条暂不能处理',
                   style: _body.copyWith(color: _ochre, fontWeight: FontWeight.bold),
                 ),
-                children: [for (final r in p.blocked) _impact(Icons.pause_circle_outline, widget.names[r['project_id']] ?? r['project_id'], reasonText(r['reason'] ?? r['reason_code']), tone: _ochre)],
+                children: [for (final r in p.blocked) _impact(Icons.pause_circle_outline, widget.label(r['project_id']), reasonText(r['reason'] ?? r['reason_code']), tone: _ochre)],
               ),
               if (actionable)
                 CheckboxListTile(
@@ -521,36 +587,48 @@ class _ConfirmState extends State<_Confirm> {
           if (sending) _notice('正在提交，请不要重复操作'),
           if (error != null) _notice(error!),
         ],
-        action: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (invalid)
-              FilledButton(
-                onPressed: () async {
-                  await widget.scope.log(context);
-                  if (mounted) Navigator.pop(context, true);
-                },
-                child: const Text('查看清理记录'),
-              )
-            else if (actionable)
-              FilledButton(
-                style: d ? FilledButton.styleFrom(backgroundColor: _red, foregroundColor: Colors.white) : null,
-                onPressed: !sending && p.allowed(partial, exemptions) ? _submit : null,
-                child: Text(
-                  sending
-                      ? '正在提交…'
-                      : !p.allowed(partial, exemptions)
-                      ? '请先勾选确认范围'
-                      : d
-                      ? '永久删除 ${p.count} 条记录'
-                      : '清理 ${p.count} 张大图预览',
-                ),
-              ),
-            TextButton(onPressed: sending ? null : () => Navigator.pop(context, invalid), child: const Text('返回修改')),
-          ],
+        action: _confirmationActions(
+          context,
+          TextButton(onPressed: sending ? null : () => Navigator.pop(context, invalid), child: const Text('返回修改')),
+          invalid
+              ? FilledButton(
+                  onPressed: () async {
+                    await widget.scope.log(context);
+                    if (mounted) Navigator.pop(context, true);
+                  },
+                  child: const Text('查看清理记录'),
+                )
+              : actionable
+              ? FilledButton(
+                  style: d ? FilledButton.styleFrom(backgroundColor: _red, foregroundColor: Colors.white) : null,
+                  onPressed: !sending && p.allowed(partial, exemptions) ? _submit : null,
+                  child: Text(
+                    sending
+                        ? '正在提交…'
+                        : !p.allowed(partial, exemptions)
+                        ? '请先勾选确认范围'
+                        : d
+                        ? '永久删除 ${p.count} 条记录'
+                        : '清理 ${p.count} 张大图预览',
+                  ),
+                )
+              : null,
         ),
       ),
     );
   }
+}
+
+Widget _confirmationActions(BuildContext context, Widget back, Widget? confirm) {
+  if (confirm == null) return back;
+  if (MediaQuery.sizeOf(context).width < 380 || MediaQuery.textScalerOf(context).scale(16) > 18) {
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [confirm, back]);
+  }
+  return Row(
+    children: [
+      back,
+      const SizedBox(width: 10),
+      Expanded(child: confirm),
+    ],
+  );
 }

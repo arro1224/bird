@@ -4,7 +4,6 @@ import 'package:aves/bird_companion/app/theme/app_spacing.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
 import 'package:aves/bird_companion/core/models/device_models.dart';
 import 'package:aves/bird_companion/core/models/job_models.dart';
-import 'package:aves/bird_companion/features/settings/presentation/bird_settings_asset_catalog.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
@@ -72,7 +71,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                 const SizedBox(
                   width: 96,
                   height: 112,
-                  child: Center(child: BirdSettingsDeviceIcon(size: 82)),
+                  child: Center(child: BirdSettingsDeviceIcon(size: 96)),
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
@@ -114,21 +113,18 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const _CardTitle('设备状态'),
-                  _AssetInfoRow(
-                    BirdSettingsAssetCatalog.wifi,
+                  _InfoRow(
                     '连接方式',
                     status?.connection.networkMode.label ?? '等待确认',
                   ),
                   _InfoRow(
-                    Icons.storage_outlined,
                     '盒子空间',
                     _formatStorage(
                       status?.storageFreeBytes,
                       status?.storageTotalBytes,
                     ),
                   ),
-                  _AssetInfoRow(
-                    BirdSettingsAssetCatalog.sdCard,
+                  _InfoRow(
                     '相机卡',
                     status == null
                         ? '等待确认'
@@ -137,12 +133,10 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                         : '未插入',
                   ),
                   _InfoRow(
-                    Icons.battery_full_rounded,
                     '电量',
                     status?.batteryPercent == null ? '盒子未提供' : '${status!.batteryPercent}%',
                   ),
-                  _AssetInfoRow(
-                    BirdSettingsAssetCatalog.temperature,
+                  _InfoRow(
                     '温度',
                     status?.temperatureCelsius == null ? '盒子未提供' : '${status!.temperatureCelsius!.toStringAsFixed(1)}°C',
                   ),
@@ -152,7 +146,7 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
             ),
             const SizedBox(height: AppSpacing.md),
             BirdSettingsCard(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
                   BirdSettingsRow(
@@ -166,37 +160,30 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                   ),
                   if (widget.controller.technicalDetailsExpanded) ...[
                     _InfoRow(
-                      Icons.info_outline_rounded,
                       '设备编号',
                       status?.connection.id ?? (legacy ? 'K7-7B2A-9C31' : '未连接'),
                     ),
                     _InfoRow(
-                      Icons.inventory_2_outlined,
                       '固件版本',
                       status?.softwareVersion ?? (legacy ? '1.2.4' : '盒子未提供'),
                     ),
                     _InfoRow(
-                      Icons.code_rounded,
                       '设备版本',
                       status?.connection.apiVersion ?? (legacy ? '2.1.0' : '盒子未提供'),
                     ),
                     _InfoRow(
-                      Icons.memory_rounded,
                       '模型版本',
                       status?.modelVersion ?? (legacy ? 'BirdAI 3.0.2' : '盒子未提供'),
                     ),
                     _InfoRow(
-                      Icons.wifi_rounded,
                       '盒子地址',
                       status?.connection.baseUri.toString() ?? '未连接',
                     ),
-                    _AssetInfoRow(
-                      BirdSettingsAssetCatalog.runtime,
+                    _InfoRow(
                       '状态更新时间',
                       _formatTime(status?.updatedAt),
                     ),
                     _InfoRow(
-                      Icons.security_outlined,
                       '连接安全',
                       status != null || legacy ? '已认证本地会话' : '尚未验证',
                       showDivider: false,
@@ -331,8 +318,7 @@ class _CardTitle extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.icon, this.label, this.value, {this.showDivider = true});
-  final IconData icon;
+  const _InfoRow(this.label, this.value, {this.showDivider = true});
   final String label;
   final String value;
   final bool showDivider;
@@ -342,29 +328,7 @@ class _InfoRow extends StatelessWidget {
     titleColor: const Color(0xFF2D2D2A),
     titleFontWeight: FontWeight.w500,
     showDivider: showDivider,
-    leading: Icon(icon, color: AppColors.forestPrimary),
-    trailing: Flexible(
-      child: Text(
-        value,
-        textAlign: TextAlign.end,
-        style: const TextStyle(color: AppColors.mutedInk),
-      ),
-    ),
-  );
-}
-
-class _AssetInfoRow extends StatelessWidget {
-  const _AssetInfoRow(this.asset, this.label, this.value);
-  final String asset;
-  final String label;
-  final String value;
-  @override
-  Widget build(BuildContext context) => BirdSettingsRow(
-    title: label,
-    titleColor: const Color(0xFF2D2D2A),
-    titleFontWeight: FontWeight.w500,
-    leading: BirdSettingsAssetIcon(asset, label: label, size: 24),
-    trailing: Flexible(
+    trailing: Expanded(
       child: Text(
         value,
         textAlign: TextAlign.end,
@@ -383,11 +347,6 @@ class _TaskProgressRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
     child: Row(
       children: [
-        const SizedBox.square(
-          dimension: 44,
-          child: Center(child: Icon(Icons.task_outlined, color: AppColors.forestPrimary)),
-        ),
-        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,20 +362,22 @@ class _TaskProgressRow extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(
-                job?.type.label ?? '暂无进行中的任务',
-                style: const TextStyle(color: AppColors.mutedInk),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: LinearProgressIndicator(
-                  value: job?.progress ?? 0,
-                  minHeight: 7,
-                  color: AppColors.forestPrimary,
-                  backgroundColor: AppColors.forestSoft,
+              if (job case final job?) ...[
+                Text(
+                  job.type.label,
+                  style: const TextStyle(color: AppColors.mutedInk),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xs),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: job.progress,
+                    minHeight: 7,
+                    color: AppColors.forestPrimary,
+                    backgroundColor: AppColors.forestSoft,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

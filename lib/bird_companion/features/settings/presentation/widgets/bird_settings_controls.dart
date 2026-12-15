@@ -1,6 +1,6 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
-import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_atmosphere.dart';
+import 'package:aves/bird_companion/features/connection/presentation/widgets/k7_device_artwork.dart';
 import 'package:flutter/material.dart';
 
 abstract final class BirdSettingsControlStyles {
@@ -39,7 +39,7 @@ class BirdSettingsDeviceIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => BirdDeviceLineArt(size: size);
+  Widget build(BuildContext context) => K7DeviceArtwork(key: const Key('v1-device-illustration'), size: size);
 }
 
 class BirdSettingsPrimaryButton extends StatelessWidget {

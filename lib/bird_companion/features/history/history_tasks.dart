@@ -103,28 +103,41 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
       settled ? '清理结果' : '清理进度',
       [
         _box([
-          _impact(
-            success
-                ? Icons.check_circle_outline
-                : failed
-                ? Icons.error_outline
-                : Icons.schedule,
-            stateLabel,
-            success
-                ? ''
-                : kind.deleting
-                ? '删除拍摄记录'
-                : '清理大图预览',
-            tone: success
-                ? AppColors.forestPrimary
-                : failed
-                ? _red
-                : _ochre,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Column(
+              children: [
+                Icon(
+                  success
+                      ? Icons.check_circle_rounded
+                      : failed
+                      ? Icons.error_outline
+                      : Icons.schedule,
+                  size: 48,
+                  color: success
+                      ? AppColors.forestPrimary
+                      : failed
+                      ? _red
+                      : _ochre,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  success && kind.deleting && count > 0
+                      ? '已删除 $count 条拍摄记录'
+                      : success && !kind.deleting && amount(totals['removed']) != null
+                      ? '已清理 ${amount(totals["removed"])} 张大图预览'
+                      : stateLabel,
+                  textAlign: TextAlign.center,
+                  style: _body.copyWith(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                if (!success) _notice(kind.deleting ? '删除拍摄记录' : '清理大图预览'),
+              ],
+            ),
           ),
           if (error != null) _notice(error!) else if (!settled) const LinearProgressIndicator(),
           if (!settled) _notice('返回不会中断任务。可在「清理记录」继续查看。'),
           if (data['reason'] != null || data['waiting_reason'] != null) _notice(reasonText(data['reason'] ?? data['waiting_reason'])),
-          if (skipped != null && accepted != null && skipped > accepted) _notice('选中 $skipped 条，提交 $accepted 条，另有 ${skipped - accepted} 条未提交。'),
+          if (skipped != null && accepted != null && skipped > accepted) _notice('已选 $skipped 条，提交 $accepted 条，跳过 ${skipped - accepted} 条。'),
           if (children.isNotEmpty)
             ExpansionTile(
               initiallyExpanded: children.length <= 3 || !success,
@@ -135,7 +148,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
             ),
           if (!kind.deleting && settled) ...[
             const Divider(),
-            _heading('本次清理 ${amount(totals["removed"]) ?? "未知"} 张大图'),
+            if (!success || amount(totals['removed']) == null) _heading('本次清理 ${amount(totals["removed"]) ?? "未知"} 张大图'),
             if (amount(totals['unlinked_allocated_bytes']) != null) _notice('移除 ${bytesText(totals["unlinked_allocated_bytes"])}，可用空间以盒子统计为准。'),
             ExpansionTile(
               key: ValueKey(success),
@@ -149,7 +162,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
           ],
           for (final e in objectOf(totals['reason_counts']).entries) _notice('${reasonText(e.key)} · ${amount(e.value) ?? "未知"}'),
         ]),
-        _impact(Icons.verified_user_outlined, settled ? '已保留' : '会保留', kind.deleting ? '相机卡原片和已复制到硬盘的照片。' : '列表小图、拍摄记录、人工标记和原片。'),
+        _notice(kind.deleting ? '相机卡原片和已复制到硬盘的照片都保留。' : '小图、拍摄记录、人工标记和原片都保留。'),
         ExpansionTile(
           title: const Text('任务详情', style: _body),
           children: [SelectableText('任务编号 $id')],
@@ -224,11 +237,12 @@ class _HistoryLogState extends State<_HistoryLog> {
         : name.contains('delet') || d['group_id'] != null
         ? Cleaning.records
         : null;
-    return Card(
-      color: AppColors.surface,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.divider)),
+      ),
       child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(vertical: 6),
         leading: Icon(k == Cleaning.records ? Icons.inventory_2_outlined : Icons.photo_outlined, color: AppColors.forestPrimary),
         title: Text(k == Cleaning.previews ? '清理大图预览' : k?.title ?? '维护任务', style: _body.copyWith(fontWeight: FontWeight.bold)),
         subtitle: Text('${_stamp(d["created_at"])}\n${k == null ? "状态待核对" : _status(d, k)}'),

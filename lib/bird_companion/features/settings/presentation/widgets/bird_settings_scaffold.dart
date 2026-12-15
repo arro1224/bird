@@ -24,18 +24,18 @@ class BirdSettingsScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.paperStrong,
+    backgroundColor: Colors.white,
     extendBodyBehindAppBar: true,
     appBar: AppBar(
       centerTitle: true,
-      toolbarHeight: 72,
-      backgroundColor: Colors.transparent,
+      toolbarHeight: 62,
+      backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
       systemOverlayStyle: SystemUiOverlayStyle.dark.copyWith(
         statusBarColor: Colors.transparent,
-        systemNavigationBarColor: AppColors.paperStrong,
+        systemNavigationBarColor: Colors.white,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       title: Text(
@@ -46,11 +46,11 @@ class BirdSettingsScaffold extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
           color: AppColors.forestDeep,
           fontWeight: FontWeight.w800,
-          fontSize: titleFontSize ?? (MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(16) > 18 ? 20 : 24),
+          fontSize: titleFontSize ?? (MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(16) > 18 ? 19 : 21),
           height: 1.2,
         ),
       ),
-      leadingWidth: 72,
+      leadingWidth: 60,
       leading: Padding(
         padding: const EdgeInsets.only(left: AppSpacing.sm),
         child: IconButton(
@@ -61,7 +61,7 @@ class BirdSettingsScaffold extends StatelessWidget {
             width: AppSpacing.minimumControl,
             height: AppSpacing.minimumControl,
           ),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.forestPrimary, size: 28),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.forestPrimary, size: 24),
         ),
       ),
       actions: actions,
@@ -72,7 +72,7 @@ class BirdSettingsScaffold extends StatelessWidget {
         SafeArea(
           top: false,
           child: Padding(
-            padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 72),
+            padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 62),
             child: body,
           ),
         ),
