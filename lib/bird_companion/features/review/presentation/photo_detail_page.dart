@@ -4,14 +4,12 @@ import 'dart:async';
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
-import 'package:aves/bird_companion/core/models/photo_models.dart' show ClarityState, SpeciesCandidate;
+import 'package:aves/bird_companion/core/models/photo_models.dart' show SpeciesCandidate;
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/core/models/tag_input.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
 import 'package:aves/bird_companion/core/presentation/user_facing_text.dart';
-import 'package:aves/bird_companion/core/widgets/bird_navigation.dart';
 import 'package:aves/bird_companion/core/widgets/error_notice.dart';
-import 'package:aves/bird_companion/core/widgets/natural_backdrop.dart';
 import 'package:aves/bird_companion/core/widgets/bird_feedback.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
@@ -24,13 +22,17 @@ import 'package:aves/bird_companion/features/review/presentation/widgets/exif_pa
 import 'package:aves/bird_companion/features/review/presentation/widgets/rating_reason_panel.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/recognition_panel.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/review_conflict_banner.dart';
+import 'package:aves/bird_companion/features/review/presentation/widgets/review_v4b_sheets.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/subject_overlay_view.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/tag_editor_sheet.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_repository.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_actions.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/features/multibird/presentation/multi_bird_detail_section.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class PhotoDetailPage extends StatelessWidget {
@@ -222,14 +224,45 @@ class _ViewState extends State<_View> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.paper,
-    appBar: BirdSecondaryAppBar(
-      title: _currentDisplayIndex == null ? _currentFileId : '$_currentDisplayIndex / ${widget.totalCount ?? _sequence.length}',
-      trailing: [
+    backgroundColor: TaskUi.paper,
+    appBar: AppBar(
+      backgroundColor: TaskUi.stageDark,
+      foregroundColor: TaskUi.stageText,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      elevation: 0,
+      leadingWidth: 92,
+      leading: TextButton.icon(
+        onPressed: () => Navigator.of(context).maybePop(),
+        icon: const Icon(Icons.chevron_left_rounded, size: 22),
+        label: const Text('返回'),
+        style: TextButton.styleFrom(
+          foregroundColor: TaskUi.stageText,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.only(left: 6),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      ),
+      centerTitle: true,
+      title: Text(
+        _currentDisplayIndex == null ? _currentFileId : '$_currentDisplayIndex / ${widget.totalCount ?? _sequence.length}',
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: TaskUi.stageText),
+      ),
+      actions: [
+        if (_sequence.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Center(
+              child: TaskV4bStagePillButton(
+                key: const Key('photo-detail-switch-fast-pick'),
+                label: '切到快挑',
+                onPressed: () => _openFastPick(context),
+              ),
+            ),
+          ),
         BlocBuilder<PhotoDetailCubit, PhotoDetailState>(
           builder: (context, state) => PopupMenuButton<String>(
             tooltip: '更多操作',
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: const Icon(Icons.more_horiz_rounded, color: TaskUi.stageText),
             position: PopupMenuPosition.under,
             offset: const Offset(-8, 8),
             elevation: 8,
@@ -309,92 +342,160 @@ class _ViewState extends State<_View> {
           );
         }
         _applyExisting(detail);
+        final captured = detail.photo.summary.capturedAt;
+        final stamp = captured != null ? _formatShortStamp(captured) : detail.photo.summary.filename;
+        final actionsLocked = state.saving || state.loading || _sessionInvalidated || _subjectMutationBusy || _hasPendingBirdWrites || !_hasCurrentPhotoVersion(state);
         final legacyContent = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SubjectOverlayView(
-              photo: detail.photo,
-              subjects: _showSubjects ? detail.photo.subjects : const [],
-              onPrevious: _previousId == null ? null : () => _goPrevious(context),
-              onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
-              navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence,
-              mediaAssetLoader: widget.media.loader,
-              mediaAssetCoordinator: widget.media.coordinator,
-              deviceNamespace: widget.media.deviceNamespace,
-              allowNetworkFallback: widget.media.allowNetworkFallback,
-            ),
-            const SizedBox(height: 12),
-            _RecognitionSummary(
-              detail: detail,
-              species: _species.text,
-              onEdit: () => _openEditor(context, detail),
-            ),
-            const SizedBox(height: 12),
-            _QuickActions(
-              saving: state.saving,
-              keepState: _keep,
-              onDiscard: () => _save(context, detail, KeepState.discard),
-              onTags: () => _editTags(context, detail),
-              onKeep: () => _save(context, detail, KeepState.keep),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Column(
+            // V4B 11 屏：全幅无边距深墨暗室取景器 + 四角取景角标 + 左下时间 + 右下撤回
+            Container(
+              color: TaskUi.stageDark,
+              child: Stack(
                 children: [
-                  ExpansionTile(
-                    leading: const Icon(Icons.bar_chart_rounded, color: AppColors.brand),
-                    title: const Text(
-                      '详细指标',
-                      style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandDark),
+                  SubjectOverlayView(
+                    photo: detail.photo,
+                    subjects: _showSubjects ? detail.photo.subjects : const [],
+                    onPrevious: _previousId == null ? null : () => _goPrevious(context),
+                    onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
+                    navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence,
+                    mediaAssetLoader: widget.media.loader,
+                    mediaAssetCoordinator: widget.media.coordinator,
+                    deviceNamespace: widget.media.deviceNamespace,
+                    allowNetworkFallback: widget.media.allowNetworkFallback,
+                  ),
+                  const Positioned.fill(child: IgnorePointer(child: _ViewfinderCorners())),
+                  Positioned(
+                    left: 14,
+                    bottom: 14,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .62),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        stamp,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: TaskUi.stageText),
+                      ),
                     ),
-                    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    children: [
-                      RecognitionPanel(
-                        value: detail.photo.summary.recognition,
-                        currentSpeciesId: _speciesId,
-                        currentSpecies: _species.text,
-                      ),
-                      if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
-                        TextButton.icon(
-                          key: const ValueKey('restore-ai-species'),
-                          onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
-                          icon: const Icon(Icons.restore),
-                          label: const Text('恢复 AI 鸟种'),
+                  ),
+                  if (state.canUndo)
+                    Positioned(
+                      right: 14,
+                      bottom: 12,
+                      child: FilledButton.icon(
+                        key: const Key('photo-detail-quick-undo'),
+                        onPressed: actionsLocked ? null : () => context.read<PhotoDetailCubit>().undo(),
+                        icon: const Icon(Icons.undo_rounded, size: 18),
+                        label: const Text('撤回'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: TaskUi.stageDark.withValues(alpha: .86),
+                          foregroundColor: TaskUi.stageText,
+                          side: const BorderSide(color: Color(0x55F6F2E9), width: 1.2),
+                          shape: const StadiumBorder(),
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                         ),
-                      const SizedBox(height: 10),
-                      RatingReasonPanel(
-                        value: detail.photo.summary.rating,
-                        currentScore: double.tryParse(_score.text),
                       ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('标出照片中的鸟'),
-                        value: _showSubjects,
-                        onChanged: (value) => setState(() => _showSubjects = value),
-                      ),
+                    ),
+                ],
+              ),
+            ),
+            // V4B 11 屏：纯宣纸无框判定台
+            Padding(
+              padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _RecognitionSummary(
+                    detail: detail,
+                    species: _species.text,
+                    onEdit: actionsLocked ? null : () => _openEditor(context, detail),
+                    onQuickSwap: actionsLocked ? null : (candidate) => _quickSwapSpecies(context, detail, candidate),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 14, bottom: 10),
+                    child: Divider(height: 1, thickness: 1, color: TaskUi.hair),
+                  ),
+                  const Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text('这张照片', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.ink)),
+                      Text('不要不存盘，原片不动', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.muted)),
                     ],
                   ),
-                  const Divider(),
-                  ExpansionTile(
-                    leading: const Icon(Icons.info_outline_rounded, color: AppColors.brand),
-                    title: const Text(
-                      '更多信息',
-                      style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandDark),
-                    ),
-                    childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    children: [
-                      ListTile(title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
-                      // 没有拍摄时间就整行不显示，别写「盒子未提供」——那是内部系统名（05 文件 §2-3）。
-                      if (detail.photo.summary.capturedAt != null) ListTile(title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
-                      ExifPanel(exif: detail.photo.exif),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => guardBirdNavigation(context, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VersionHistoryPage(items: detail.history)))),
-                          icon: const Icon(Icons.history_rounded),
-                          label: const Text('查看修改记录'),
-                        ),
+                  const SizedBox(height: 12),
+                  _QuickActions(
+                    saving: actionsLocked,
+                    keepState: _keep,
+                    onDiscard: () => _save(context, detail, KeepState.discard),
+                    onPending: () => _save(context, detail, KeepState.pending),
+                    onKeep: () => _save(context, detail, KeepState.keep),
+                  ),
+                  const SizedBox(height: 18),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(top: 8, bottom: 12),
+                      title: const Text(
+                        '照片详细信息与标签',
+                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.muted),
                       ),
-                    ],
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: TaskV4bSecondaryButton(
+                            label: '添加或管理标签',
+                            onPressed: state.saving ? null : () => _editTags(context, detail),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        RecognitionPanel(
+                          value: detail.photo.summary.recognition,
+                          currentSpeciesId: _speciesId,
+                          currentSpecies: _species.text,
+                        ),
+                        if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
+                          TextButton.icon(
+                            key: const ValueKey('restore-ai-species'),
+                            onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
+                            icon: const Icon(Icons.restore),
+                            label: const Text('恢复 AI 鸟种'),
+                          ),
+                        const SizedBox(height: 10),
+                        RatingReasonPanel(
+                          value: detail.photo.summary.rating,
+                          currentScore: double.tryParse(_score.text),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('标出照片中的鸟'),
+                          value: _showSubjects,
+                          onChanged: (value) => setState(() => _showSubjects = value),
+                        ),
+                        ListTile(contentPadding: EdgeInsets.zero, title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
+                        if (detail.photo.summary.capturedAt != null)
+                          ListTile(contentPadding: EdgeInsets.zero, title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
+                        ExifPanel(exif: detail.photo.exif),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => guardBirdNavigation(context, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VersionHistoryPage(items: detail.history)))),
+                            icon: const Icon(Icons.history_rounded),
+                            label: const Text('查看修改记录'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -411,21 +512,22 @@ class _ViewState extends State<_View> {
           }
         }
         final dependencies = BirdCompanionScope.of(context);
-        return NaturalBackdrop(
-          dense: true,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (state.conflict) ...[
-                ReviewConflictBanner(
-                  saving: state.saving,
-                  onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
-                  onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
+              if (state.conflict)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: ReviewConflictBanner(
+                    saving: state.saving,
+                    onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
+                    onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
+                  ),
                 ),
-                const SizedBox(height: 12),
-              ],
               if (!_hasCurrentPhotoVersion(state))
                 Card(
+                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -438,10 +540,11 @@ class _ViewState extends State<_View> {
                 ),
               if (_hasPendingBirdWrites)
                 const Card(
+                  margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
                 ),
               if (multiBird == null)
-                ...legacyContent.children
+                legacyContent
               else
                 MultiBirdDetailSection(
                   key: ValueKey('multibird-${widget.media.deviceNamespace}-$project-${detail.photo.summary.id}'),
@@ -475,10 +578,10 @@ class _ViewState extends State<_View> {
                   },
                   legacyContent: legacyContent,
                   photoActions: _QuickActions(
-                    saving: state.saving || state.loading || _sessionInvalidated || _subjectMutationBusy || _hasPendingBirdWrites || !_hasCurrentPhotoVersion(state),
+                    saving: actionsLocked,
                     keepState: _keep,
                     onDiscard: () => _save(context, detail, KeepState.discard),
-                    onTags: () => _editTags(context, detail),
+                    onPending: () => _save(context, detail, KeepState.pending),
                     onKeep: () => _save(context, detail, KeepState.keep),
                   ),
                   moreInformation: _moreInformation(context, detail),
@@ -624,6 +727,18 @@ class _ViewState extends State<_View> {
     }
   }
 
+  Future<void> _quickSwapSpecies(
+    BuildContext context,
+    ReviewDetail detail,
+    SpeciesCandidate candidate,
+  ) async {
+    setState(() {
+      _speciesId = candidate.speciesId;
+      _species.text = candidate.name;
+    });
+    await context.read<PhotoDetailCubit>().save(_decision(detail, keepState: _keep));
+  }
+
   Future<void> _save(BuildContext context, ReviewDetail detail, KeepState value) async {
     if (!_ownsPhotoContext(context)) return;
     setState(() => _keep = value);
@@ -665,8 +780,69 @@ class _ViewState extends State<_View> {
     await context.read<PhotoDetailCubit>().addTags(detail.photo.summary.id, tags);
   }
 
+  Future<void> _openFastPick(BuildContext context) async {
+    final cubit = context.read<PhotoDetailCubit>();
+    final dependencies = BirdCompanionScope.maybeOf(context);
+    await guardBirdNavigation(
+      context,
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FastPickV4bPage(
+            photoIds: _sequence,
+            initialKeepMap: {_currentFileId: _keep},
+            onJumpToPhoto: (id) => unawaited(_openInPlace(context, id)),
+            onApplyDecisions: (updates) async {
+              final repo = dependencies?.reviewRepository;
+              for (final entry in updates.entries) {
+                if (entry.key == _currentFileId) {
+                  final detail = cubit.state.detail;
+                  if (detail != null) {
+                    setState(() => _keep = entry.value);
+                    await cubit.save(_decision(detail, keepState: entry.value));
+                  }
+                } else if (repo != null) {
+                  try {
+                    final detail = await repo.detail(entry.key);
+                    await repo.save(
+                      UserDecision(
+                        fileId: entry.key,
+                        keepState: entry.value,
+                        userSpeciesId: detail.decision?.userSpeciesId,
+                        userSpecies: detail.decision?.userSpecies,
+                        userScore: detail.decision?.userScore,
+                        userTags: detail.userTags,
+                      ),
+                    );
+                  } catch (_) {}
+                }
+              }
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openEditor(BuildContext context, ReviewDetail detail) async {
     if (!_ownsPhotoContext(context)) return;
+    final currentName = _species.text.trim().isNotEmpty
+        ? _species.text.trim()
+        : (detail.photo.summary.recognition?.top1Class ?? '');
+    final picked = await showSpeciesV4bPickerSheet(
+      context,
+      currentSpecies: currentName,
+      currentSpeciesId: _speciesId,
+      candidates: detail.photo.summary.recognition?.candidates ?? const [],
+    );
+    if (picked == null || !context.mounted) return;
+    if (!picked.openFullEditor) {
+      setState(() {
+        _speciesId = picked.speciesId;
+        _species.text = picked.speciesName;
+      });
+      await context.read<PhotoDetailCubit>().save(_decision(detail));
+      return;
+    }
     final result = await guardBirdNavigation(
       context,
       () => Navigator.of(context).push<ReviewEditResult>(
@@ -729,10 +905,16 @@ class _DetailMenuItem extends StatelessWidget {
 }
 
 class _RecognitionSummary extends StatelessWidget {
-  const _RecognitionSummary({required this.detail, required this.species, required this.onEdit});
+  const _RecognitionSummary({
+    required this.detail,
+    required this.species,
+    required this.onEdit,
+    this.onQuickSwap,
+  });
   final ReviewDetail detail;
   final String species;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
+  final ValueChanged<SpeciesCandidate>? onQuickSwap;
 
   @override
   Widget build(BuildContext context) {
@@ -742,302 +924,226 @@ class _RecognitionSummary extends StatelessWidget {
     final alternate = candidates.length > 1 ? candidates[1] : null;
     final hasManual = species.isNotEmpty || summary.hasManualSpecies;
     final confidence = candidate?.confidence;
-    final score = summary.rating?.totalScore;
-    final clarity = switch (summary.clarityState) {
-      ClarityState.clear => '清晰',
-      ClarityState.average => '一般',
-      ClarityState.blurred => '模糊',
-      ClarityState.unknown => '暂无数据',
-    };
-    final quality = score == null
-        ? '待评估'
-        : score >= 4.5
-        ? '优秀'
-        : score >= 3.5
-        ? '良好'
-        : '一般';
-    return Card(
-      child: InkWell(
-        onTap: onEdit,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final displaySpecies = species.isEmpty
+        ? (hasManual ? '已改鸟种' : (candidate?.name ?? '未认出'))
+        : species;
+    final bandLabel = hasManual
+        ? '已手动修改'
+        : UserFacingText.confidenceBand(confidence, lowConfidence: summary.recognition?.isLowConfidence ?? false);
+    final bandColor = hasManual
+        ? TaskUi.forest
+        : ((confidence ?? 0) >= .55 ? TaskUi.forest : TaskUi.amber);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    displaySpecies,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      color: TaskUi.ink,
+                      height: 1.1,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      bandLabel,
+                      style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: bandColor),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton(
+              key: const Key('photo-detail-change-species'),
+              onPressed: onEdit,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TaskUi.forest,
+                backgroundColor: TaskUi.surface,
+                side: const BorderSide(color: TaskUi.forest, width: 1.4),
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+              ),
+              child: const Text('改鸟种'),
+            ),
+          ],
+        ),
+        if (!hasManual && alternate != null) ...[
+          const SizedBox(height: 12),
+          Row(
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      species.isEmpty
-                          ? hasManual
-                                ? '已设置人工鸟种'
-                                : candidate?.name ?? '待确认鸟种'
-                          : species,
-                      // 鸟种名是这一页最重要的信息，长名字给两行，不截成「It…」。
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: AppColors.brandDark, fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.edit_outlined, color: AppColors.brand),
-                ],
-              ),
-              if ((!hasManual && candidate != null) || summary.isRecommended) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (!hasManual && candidate != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(color: AppColors.brandLight, borderRadius: BorderRadius.circular(7)),
-                        child: const Text(
-                          'AI 建议',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.brand),
-                        ),
-                      ),
-                    if (summary.isRecommended) const Chip(label: Text('建议保留')),
-                  ],
+              const Expanded(
+                child: Text(
+                  '也可能是另一种',
+                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.muted),
                 ),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (!hasManual) ...[
-                    _ConfidenceBadge(
-                      label: UserFacingText.confidenceBand(confidence, lowConfidence: summary.recognition?.isLowConfidence ?? false),
-                      confident: (confidence ?? 0) >= .55,
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: Text(
-                      hasManual
-                          ? '你自己选的鸟种，不带 AI 的把握程度'
-                          : confidence == null
-                          ? 'AI 还没给出结果'
-                          : _confidenceNote(confidence),
-                      style: const TextStyle(fontSize: 13.5, color: AppColors.inkMuted),
-                    ),
-                  ),
-                ],
               ),
-              if (!hasManual && alternate != null) ...[
-                const SizedBox(height: 12),
-                _AlternateSpecies(
-                  name: alternate.name,
-                  reason: _alternateReason(
-                    primary: candidate?.confidence,
-                    alternate: alternate.confidence,
-                    lowConfidence: summary.recognition?.isLowConfidence ?? false,
-                  ),
+              const SizedBox(width: 10),
+              FilledButton.tonal(
+                key: const Key('photo-detail-quick-swap-species'),
+                onPressed: onQuickSwap == null ? null : () => onQuickSwap!(alternate),
+                style: FilledButton.styleFrom(
+                  backgroundColor: TaskUi.forestSoft,
+                  foregroundColor: TaskUi.forest,
+                  side: const BorderSide(color: TaskUi.forestBorder, width: 1.2),
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
                 ),
-              ],
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: _FactBlock(
-                      label: '清晰度',
-                      value: clarity,
-                      valueKey: const ValueKey('photo-detail-clarity'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _FactBlock(
-                      label: '综合评级',
-                      value: quality,
-                      valueKey: const ValueKey('photo-detail-quality'),
-                    ),
-                  ),
-                ],
+                child: Text('换${alternate.name}', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
-        ),
-      ),
+        ],
+      ],
     );
   }
 }
 
-String _confidenceNote(double confidence) {
-  if (confidence >= .85) return 'AI 比较有把握，也可以自己再确认一次';
-  if (confidence >= .55) return 'AI 也有点犹豫，建议你看一眼再定';
-  return 'AI 也只是猜，最好你自己定';
-}
-
-/// 第二候选的说明必须来自真实概率差：87.3% 对 0.1% 不能说成「分得不太清」。
-String _alternateReason({
-  required double? primary,
-  required double? alternate,
-  required bool lowConfidence,
-}) {
-  final first = primary ?? 0;
-  final second = alternate ?? 0;
-  final gap = first - second;
-  if (second < 0.05 || gap >= 0.5) return '另一种可能，可能性很小';
-  if (lowConfidence || gap < 0.2) return '两种都像，最好你自己确认';
-  return '如果第一眼不像，也可能是它';
-}
-
-class _ConfidenceBadge extends StatelessWidget {
-  const _ConfidenceBadge({required this.label, required this.confident});
-
-  final String label;
-  final bool confident;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-    decoration: BoxDecoration(
-      color: confident ? AppColors.amberLight : AppColors.mist,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w800,
-        color: confident ? const Color(0xFF7E4E0C) : AppColors.inkMuted,
-      ),
-    ),
-  );
-}
-
-class _AlternateSpecies extends StatelessWidget {
-  const _AlternateSpecies({required this.name, required this.reason});
-
-  final String name;
-  final String reason;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
-    decoration: BoxDecoration(
-      color: AppColors.paper,
-      border: Border.all(color: AppColors.outline),
-      borderRadius: BorderRadius.circular(13),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink),
-              ),
-              const SizedBox(height: 2),
-              Text(reason, style: const TextStyle(fontSize: 13, color: AppColors.inkFaint)),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        const Text(
-          '另一种可能',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.inkMuted),
-        ),
-      ],
-    ),
-  );
-}
-
-class _FactBlock extends StatelessWidget {
-  const _FactBlock({required this.label, required this.value, this.valueKey});
-
-  final String label;
-  final String value;
-  final Key? valueKey;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 13),
-    decoration: BoxDecoration(
-      color: AppColors.paperStrong,
-      border: Border.all(color: AppColors.outline),
-      borderRadius: BorderRadius.circular(15),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkFaint)),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          key: valueKey,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.brandDark),
-        ),
-      ],
-    ),
-  );
-}
-
+/// V4B 11 屏：不要这张 / 先放着 / 留这张 三个 58px 并排大判定键。
 class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.saving, required this.keepState, required this.onDiscard, required this.onTags, required this.onKeep});
+  const _QuickActions({
+    required this.saving,
+    required this.keepState,
+    required this.onDiscard,
+    required this.onPending,
+    required this.onKeep,
+  });
+
   final bool saving;
   final KeepState keepState;
   final VoidCallback onDiscard;
-  final VoidCallback onTags;
+  final VoidCallback onPending;
   final VoidCallback onKeep;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Row(
+  Widget build(BuildContext context) {
+    final compactLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.3 && MediaQuery.sizeOf(context).width < 420;
+    final discardBtn = OutlinedButton(
+      key: const Key('photo-detail-action-discard'),
+      onPressed: saving ? null : onDiscard,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: keepState == KeepState.discard ? TaskUi.dangerSoft : TaskUi.surface,
+        foregroundColor: TaskUi.danger,
+        side: BorderSide(
+          color: keepState == KeepState.discard ? TaskUi.danger : TaskUi.dangerBorder,
+          width: keepState == KeepState.discard ? 2 : 1.3,
+        ),
+        minimumSize: const Size(0, TaskUi.primaryButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      child: const Text('不要这张', maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    final pendingBtn = OutlinedButton(
+      key: const Key('photo-detail-action-pending'),
+      onPressed: saving ? null : onPending,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: TaskUi.surface,
+        foregroundColor: TaskUi.ink,
+        side: BorderSide(
+          color: keepState == KeepState.pending ? TaskUi.ink : TaskUi.line,
+          width: keepState == KeepState.pending ? 1.8 : 1.3,
+        ),
+        minimumSize: const Size(0, TaskUi.primaryButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      child: const Text('先放着', maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    final keepBtn = FilledButton(
+      key: const Key('photo-detail-action-keep'),
+      onPressed: saving ? null : onKeep,
+      style: FilledButton.styleFrom(
+        backgroundColor: TaskUi.forest,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, TaskUi.primaryButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+      ),
+      child: const Text('留这张', maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    if (compactLargeText) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-              onPressed: saving ? null : onDiscard,
-              icon: const Icon(Icons.delete_outline_rounded, size: 20),
-              label: const Text('不保留', style: TextStyle(fontSize: 14)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-              onPressed: saving ? null : onTags,
-              icon: const Icon(Icons.sell_outlined, size: 19),
-              label: const Text('添加标签', maxLines: 1, style: TextStyle(fontSize: 13.5)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            // 按钮只写动作（保留），状态靠实心/描边区分——别让一个按钮既当动作又当状态（05 文件 §2-2）。
-            child: keepState == KeepState.keep
-                ? FilledButton.icon(
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 5)),
-                    onPressed: saving ? null : onKeep,
-                    icon: const Icon(Icons.check_circle_rounded, size: 20),
-                    label: const Text('保留', maxLines: 1, style: TextStyle(fontSize: 14)),
-                  )
-                : OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      foregroundColor: AppColors.brand,
-                      side: BorderSide(color: AppColors.brand.withValues(alpha: .5)),
-                    ),
-                    onPressed: saving ? null : onKeep,
-                    icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
-                    label: const Text('保留', maxLines: 1, style: TextStyle(fontSize: 14)),
-                  ),
+          keepBtn,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: discardBtn),
+              const SizedBox(width: 10),
+              Expanded(child: pendingBtn),
+            ],
           ),
         ],
-      ),
-    ),
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: discardBtn),
+        const SizedBox(width: 10),
+        Expanded(child: pendingBtn),
+        const SizedBox(width: 10),
+        Expanded(child: keepBtn),
+      ],
+    );
+  }
+}
+
+/// V4B 11 屏：暗室取景器四角极细白色 L 形取景角标。
+class _ViewfinderCorners extends StatelessWidget {
+  const _ViewfinderCorners();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(14),
+    child: CustomPaint(painter: _ViewfinderCornersPainter()),
   );
+}
+
+class _ViewfinderCornersPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: .42)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    const len = 18.0;
+    canvas.drawPath(Path()..moveTo(0, len)..lineTo(0, 0)..lineTo(len, 0), paint);
+    canvas.drawPath(Path()..moveTo(size.width - len, 0)..lineTo(size.width, 0)..lineTo(size.width, len), paint);
+    canvas.drawPath(Path()..moveTo(0, size.height - len)..lineTo(0, size.height)..lineTo(len, size.height), paint);
+    canvas.drawPath(Path()..moveTo(size.width - len, size.height)..lineTo(size.width, size.height)..lineTo(size.width, size.height - len), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+String _formatShortStamp(DateTime value) {
+  final local = value.toLocal();
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${local.month}月${local.day}日 ${two(local.hour)}:${two(local.minute)}';
 }
 
 String _formatCapturedAt(DateTime? value) {

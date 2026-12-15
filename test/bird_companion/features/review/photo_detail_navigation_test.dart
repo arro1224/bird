@@ -104,6 +104,8 @@ void main() {
     await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('review-v4b-open-full-editor')));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(InputChip, '水鸟'), findsOneWidget);
     expect(find.widgetWithText(InputChip, '湿地'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -113,6 +115,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('review-v4b-open-full-editor')));
     await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsNothing);
   });

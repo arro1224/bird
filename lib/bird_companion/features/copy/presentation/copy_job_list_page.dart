@@ -4,12 +4,13 @@ import 'dart:async';
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/app_router.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
-import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
 import 'package:aves/bird_companion/core/widgets/empty_state.dart';
 import 'package:aves/bird_companion/core/widgets/error_notice.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_repository.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
 import 'package:flutter/material.dart';
 import 'package:aves/bird_companion/features/smart_follow/presentation/run/grouped_copy_history_page.dart';
 
@@ -178,7 +179,41 @@ class _CopyJobListPageState extends State<CopyJobListPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('复制任务')),
+      backgroundColor: TaskUi.paper,
+      appBar: AppBar(
+        backgroundColor: TaskUi.paper,
+        foregroundColor: TaskUi.ink,
+        elevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: TaskUi.hair),
+        ),
+        title: const Text(
+          '复制任务',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: TaskUi.ink),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: OutlinedButton.icon(
+                onPressed: () => showTaskV4bHelpSheet(context),
+                icon: const Icon(Icons.help_outline_rounded, size: 18, color: TaskUi.ink),
+                label: const Text('帮助'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: TaskUi.ink,
+                  backgroundColor: TaskUi.surface,
+                  side: const BorderSide(color: TaskUi.line, width: 1.2),
+                  shape: const StadiumBorder(),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _reload,
         child: _loading
@@ -285,107 +320,95 @@ class _JobListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = job.stats;
     final progress = stats == null ? null : CopyTaskProgress.fromStats(stats, job.state).summary(job.state);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Card(
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: AppColors.outline.withValues(alpha: .6)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                _StateIcon(state: job.state),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
+    final isCancelled = job.state == CopyJobState.cancelled;
+    final statusColor = _stateColor(job.state);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          job.isFullBackup ? '全量备份' : '照片复制',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: TaskUi.ink),
+                        ),
+                        if (progress != null) ...[
+                          const SizedBox(height: 4),
                           Text(
-                            job.isFullBackup ? '全量备份' : '照片复制',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            job.state.label,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: _stateColor(job.state),
-                            ),
+                            progress,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
                           ),
                         ],
+                        if (job.createdAt != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatDate(job.createdAt!),
+                            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.muted),
+                          ),
+                        ],
+                        if (job.state == CopyJobState.waitingForTarget || job.state == CopyJobState.waitingForSource) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            job.state == CopyJobState.waitingForTarget ? '目标 U 盘已断开，请插回原目标盘。' : '相机卡已断开，请插回原相机卡。',
+                            key: const Key('copy-job-list-waiting-hint'),
+                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.amber),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isCancelled ? Colors.transparent : statusColor,
+                          border: isCancelled ? Border.all(color: TaskUi.muted, width: 1.5) : null,
+                        ),
                       ),
-                      if (progress != null) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          progress,
-                          style: const TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
-                        ),
-                      ],
-                      if (job.state == CopyJobState.waitingForTarget || job.state == CopyJobState.waitingForSource) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          job.state == CopyJobState.waitingForTarget ? '目标 U 盘已断开，请插回原目标盘。' : '相机卡已断开，请插回原相机卡。',
-                          key: const Key('copy-job-list-waiting-hint'),
-                          style: const TextStyle(fontSize: 12, color: AppColors.pending),
-                        ),
-                      ],
+                      const SizedBox(width: 6),
+                      Text(
+                        job.state.label,
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: statusColor),
+                      ),
                     ],
                   ),
-                ),
-                if (job.createdAt != null)
-                  Text(
-                    _formatDate(job.createdAt!),
-                    style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
-                  ),
-                const Icon(Icons.chevron_right, color: AppColors.inkMuted),
-              ],
+                ],
+              ),
             ),
-          ),
+            const Divider(height: 1, thickness: 1, color: TaskUi.hair),
+          ],
         ),
       ),
     );
   }
 
   String _formatDate(DateTime time) {
-    // 后端时间为 ISO-8601 UTC（返修 P1-4）：展示层统一转手机本地时区。
     final local = time.toLocal();
     return '${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 }
 
-class _StateIcon extends StatelessWidget {
-  const _StateIcon({required this.state});
-
-  final CopyJobState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, color) = switch (state.wire) {
-      'completed' => (Icons.check_circle, AppColors.success),
-      'completed_with_errors' => (Icons.report, AppColors.warning),
-      'failed' => (Icons.cancel, AppColors.danger),
-      'cancelled' => (Icons.remove_circle_outline, AppColors.inkMuted),
-      'waiting_for_source' || 'waiting_for_target' => (Icons.usb_off_outlined, AppColors.warning),
-      _ => (Icons.autorenew, AppColors.forestPrimary),
-    };
-    return Icon(icon, color: color, size: 26);
-  }
-}
-
 Color _stateColor(CopyJobState state) => switch (state.wire) {
-  'completed' => AppColors.success,
-  'completed_with_errors' => AppColors.warning,
-  'failed' => AppColors.danger,
-  'waiting_for_source' || 'waiting_for_target' => AppColors.warning,
-  'cancelled' => AppColors.inkMuted,
-  _ => AppColors.forestPrimary,
+  'completed' => TaskUi.forest,
+  'completed_with_errors' => TaskUi.amber,
+  'failed' => TaskUi.danger,
+  'waiting_for_source' || 'waiting_for_target' => TaskUi.amber,
+  'cancelled' => TaskUi.muted,
+  _ => TaskUi.forest,
 };

@@ -12,10 +12,13 @@ import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/presentation/copy_config_cubit.dart';
 import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_preview_items_sheet.dart';
 import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_scope_card.dart';
+import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_v4b_sheets.dart';
 import 'package:aves/bird_companion/features/copy/presentation/widgets/storage_device_card.dart';
 import 'package:aves/bird_companion/features/smart_follow/presentation/entry/smart_follow_entry_section.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_nature_background.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// 复制流程：入口 → 配置 → 确认 → 创建（birdbox-copy-v1）。
@@ -335,7 +338,11 @@ class _CopyConfigFlowState extends State<CopyConfigFlow> with WidgetsBindingObse
             arguments: CopyJobDetailArgs(state.createdJob!.copyJobId, deviceId: widget.deviceId, createdJob: state.createdJob),
           );
         }
-        if (mounted) Navigator.of(context).pop();
+        if (!mounted) return;
+        final route = ModalRoute.of(context);
+        if (route != null && route.isCurrent && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       });
     },
     builder: (context, state) => PopScope(
@@ -509,58 +516,244 @@ class CopyContentStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fullBackup = state.fullBackup;
+    final logicalCount = state.currentScopeOption?.logicalAssets ?? state.selectionPhotoCount;
+    final target = _targetCandidates(state).where((d) => d.mediaId == state.targetMediaId).firstOrNull;
     return _CopyFlowFrame(
       key: const Key('copy-content-step'),
-      title: fullBackup ? '摄影资料全量备份' : '复制照片',
+      title: fullBackup ? '备份整张卡' : '存进硬盘',
       subtitle: fullBackup
-          ? '备份源设备全部摄影资料'
+          ? '照片视频全留底'
           : following
           ? '持续跟随本轮识别'
-          : '步骤 1 / 2 · 配置复制',
+          : '选好盘和规则就能开始',
       loading: state.loadingDevices || state.loadingPreview,
       onBack: onBack,
-      footer: following
-          ? const SizedBox.shrink()
+      stageBody: following
+          ? null
           : Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _StateMessages(state: state),
-                if (state.planNotice != null)
-                  Text(
-                    state.planNotice!,
-                    key: const Key('copy-plan-changed'),
-                    style: const TextStyle(color: AppColors.warning),
-                  ),
-                if (state.loadingPreview) TextButton(onPressed: context.read<CopyConfigCubit>().cancelPlanVerification, child: const Text('取消核对')),
                 SizedBox(
                   width: double.infinity,
-                  height: 54,
-                  child: FilledButton(
-                    key: const Key('copy-content-next'),
-                    onPressed: state.canFetchPreview ? onNext : null,
-                    child: const Text('获取预检并继续'),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        fullBackup ? '准备备份' : '准备存盘',
+                        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.stageSub),
+                      ),
+                      Text(
+                        fullBackup ? '照片视频全留底' : '原片不动，放心操作',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                      ),
+                    ],
                   ),
+                ),
+                const SizedBox(height: 10),
+                if (logicalCount != null && logicalCount > 0)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        _formatCount(logicalCount),
+                        style: const TextStyle(
+                          fontSize: 50,
+                          fontWeight: FontWeight.w800,
+                          color: TaskUi.stageText,
+                          height: 1.0,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          fullBackup ? '个文件' : '张已留下',
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    fullBackup ? '整张卡原样备份' : '把挑好的存进硬盘',
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: TaskUi.stageText, height: 1.2),
+                  ),
+                const SizedBox(height: 6),
+                Text(
+                  target != null
+                      ? (fullBackup ? '原样存一份进 ${target.presentationName}' : '准备存进 ${target.presentationName}')
+                      : '请先选择一块外置硬盘',
+                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub),
                 ),
               ],
             ),
       children: [
-        if (state.scope == CopyScope.selectedAssets) _selectedAssetsNotice(context),
-        ?modeSelector,
-        if (!state.scopeFixed) _scopeSection(context),
-        if (!following) ...[
-          if (!fullBackup) ...[
-            const SizedBox(height: 14),
-            _pairPolicySection(context),
+        if (following) ...[
+          ?modeSelector,
+        ] else ...[
+          _v4bQuickSummary(context),
+          if (state.error != null || state.occupiedByRunningJob || state.planNotice != null || state.targetMediaId == null && state.preferredTargetMediaId != null) ...[
+            const SizedBox(height: 16),
+            _StateMessages(state: state),
+            if (state.occupiedByRunningJob) _OccupiedJobHint(task: state.blockingTask),
+            if (state.planNotice != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  state.planNotice!,
+                  key: const Key('copy-plan-changed'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.amber),
+                ),
+              ),
           ],
-          const SizedBox(height: 14),
-          _deviceSections(context),
-          const SizedBox(height: 14),
-          _conflictSection(context),
-          const SizedBox(height: 14),
-          _reviewExportSection(context),
-          const SizedBox(height: 14),
-          _previewHint(context),
+          if (!state.canFetchPreview && !state.loadingDevices) ...[
+            const SizedBox(height: 12),
+            Text(
+              _previewRequirementText(),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.muted, height: 1.4),
+            ),
+          ],
+          const SizedBox(height: 22),
+          SizedBox(
+            width: double.infinity,
+            height: TaskUi.primaryButtonHeight,
+            child: FilledButton(
+              key: const Key('copy-content-next'),
+              onPressed: state.canFetchPreview ? onNext : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: TaskUi.forest,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: TaskUi.forest.withValues(alpha: .42),
+                disabledForegroundColor: Colors.white.withValues(alpha: .85),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+                textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              child: Text(state.loadingPreview ? '正在核对…' : (fullBackup ? '开始备份' : '开始存入')),
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (state.loadingPreview)
+            TextButton(
+              onPressed: context.read<CopyConfigCubit>().cancelPlanVerification,
+              style: TextButton.styleFrom(
+                foregroundColor: TaskUi.muted,
+                minimumSize: const Size(double.infinity, 48),
+                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              ),
+              child: const Text('取消核对'),
+            )
+          else
+            TextButton(
+              onPressed: onBack,
+              style: TextButton.styleFrom(
+                foregroundColor: TaskUi.muted,
+                minimumSize: const Size(double.infinity, 48),
+                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              ),
+              child: const Text('取消'),
+            ),
+          const SizedBox(height: 16),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8, bottom: 16),
+              title: const Text(
+                '更多选项（范围 / 设备详情 / 审阅文件）',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.muted),
+              ),
+              children: [
+                if (state.scope == CopyScope.selectedAssets) _selectedAssetsNotice(context),
+                ?modeSelector,
+                if (!state.scopeFixed) _scopeSection(context),
+                const SizedBox(height: 12),
+                _deviceSections(context),
+                const SizedBox(height: 12),
+                _reviewExportSection(context),
+              ],
+            ),
+          ),
         ],
+      ],
+    );
+  }
+
+  /// V4B 14 / 16 屏：纯宣纸无框发丝线 2–3 行 + 更换按钮弹出底部选层。
+  Widget _v4bQuickSummary(BuildContext context) {
+    final candidates = _targetCandidates(state);
+    final target = candidates.where((d) => d.mediaId == state.targetMediaId).firstOrNull;
+    final targetName = target?.presentationName ?? (state.loadingDevices ? '正在查找硬盘…' : '点右侧选择硬盘');
+    final targetSub = target == null
+        ? null
+        : target.freeBytes > 0
+        ? '可用 ${_formatBytes(target.freeBytes)}'
+        : '已连接';
+    return Column(
+      key: const Key('copy-v4b-quick-summary'),
+      children: [
+        if (!state.fullBackup && !state.scopeFixed)
+          TaskV4bHairlineRow(
+            label: '存哪些照片',
+            value: copyScopeV4bTitle(state.scope),
+            actionLabel: '更换',
+            onAction: state.loadingDevices
+                ? null
+                : () async {
+                    final picked = await showCopyScopeV4bSheet(
+                      context,
+                      initial: state.scope,
+                      options: state.scopeOptions,
+                    );
+                    if (picked != null) onScopeSelected(picked);
+                  },
+          ),
+        TaskV4bHairlineRow(
+          label: state.fullBackup ? '备份到' : '存到哪块盘',
+          value: targetName,
+          subtitle: targetSub,
+          actionLabel: '更换',
+          onAction: state.loadingDevices
+              ? null
+              : () async {
+                  final picked = await showCopyTargetDiskV4bSheet(
+                    context,
+                    candidates: candidates,
+                    selectedMediaId: state.targetMediaId,
+                  );
+                  if (picked != null) onTargetSelected(picked);
+                },
+        ),
+        if (!state.fullBackup)
+          TaskV4bHairlineRow(
+            label: '拷哪种照片',
+            value: copyPairPolicyV4bTitle(state.pairPolicy),
+            actionLabel: '更换',
+            onAction: state.loadingDevices
+                ? null
+                : () async {
+                    final picked = await showCopyPairPolicyV4bSheet(
+                      context,
+                      initial: state.pairPolicy,
+                    );
+                    if (picked != null) onPairPolicySelected(picked);
+                  },
+          ),
+        TaskV4bHairlineRow(
+          label: '遇到重名',
+          value: copyConflictV4bTitle(state.conflictStrategy),
+          actionLabel: '更换',
+          onAction: () async {
+            final picked = await showCopyConflictV4bSheet(
+              context,
+              initial: state.conflictStrategy,
+            );
+            if (picked != null) onConflictSelected(picked);
+          },
+        ),
       ],
     );
   }
@@ -631,22 +824,6 @@ class CopyContentStep extends StatelessWidget {
     return '${option.scope.label} · $suffix';
   }
 
-  Widget _pairPolicySection(BuildContext context) => _SectionCard(
-    title: 'RAW + JPEG 策略',
-    child: Column(
-      children: [
-        for (final policy in PairPolicy.values)
-          _RadioOption<PairPolicy>(
-            value: policy,
-            selected: state.pairPolicy == policy,
-            title: policy.label,
-            subtitle: _pairPolicySubtitle(policy),
-            onTap: state.loadingDevices ? null : () => onPairPolicySelected(policy),
-          ),
-      ],
-    ),
-  );
-
   Widget _deviceSections(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -705,22 +882,6 @@ class CopyContentStep extends StatelessWidget {
     return dependencies.settingsStore.read().batchTargetPreferences[id] == mediaId;
   }
 
-  Widget _conflictSection(BuildContext context) => _SectionCard(
-    title: '同名文件处理（必选）',
-    child: Column(
-      children: [
-        for (final strategy in ConflictStrategy.values)
-          _RadioOption<ConflictStrategy>(
-            value: strategy,
-            selected: state.conflictStrategy == strategy,
-            title: strategy.label,
-            subtitle: _conflictSubtitle(strategy),
-            onTap: () => onConflictSelected(strategy),
-          ),
-      ],
-    ),
-  );
-
   Widget _reviewExportSection(BuildContext context) => _SectionCard(
     title: '随副本保存审阅信息',
     child: Column(
@@ -743,14 +904,6 @@ class CopyContentStep extends StatelessWidget {
     ),
   );
 
-  Widget _previewHint(BuildContext context) => _SectionCard(
-    title: '获取预检',
-    child: Text(
-      state.canFetchPreview ? '点击下方按钮获取复制预检：照片数、文件数、预计写入量与目标空间。' : _previewRequirementText(),
-      style: const TextStyle(color: AppColors.inkMuted, fontSize: 13, height: 1.5),
-    ),
-  );
-
   String _previewRequirementText() {
     if (state.scope == CopyScope.selectedAssets && state.selectionId == null) {
       return '需要先创建选择快照，请返回相册重新发起。';
@@ -770,18 +923,6 @@ class CopyContentStep extends StatelessWidget {
     }
     return '请选择完整配置后获取预检。';
   }
-
-  static String _pairPolicySubtitle(PairPolicy policy) => switch (policy) {
-    PairPolicy.rawOnly => '仅复制 RAW；没有 RAW 的照片不复制（默认）',
-    PairPolicy.jpegOnly => '优先复制 JPEG/HEIF，独立成片时按保留规则处理，无成片时该项记为不适用',
-    PairPolicy.both => 'RAW 与 JPEG/HEIF 都复制',
-  };
-
-  static String _conflictSubtitle(ConflictStrategy strategy) => switch (strategy) {
-    ConflictStrategy.skip => '保留目标盘已有文件，该项记为已跳过',
-    ConflictStrategy.overwrite => '先写入临时文件并校验，最后原子替换',
-    ConflictStrategy.keepBoth => '文件名加 (1)(2) 后缀，两份都保留',
-  };
 }
 
 class CopyFinalConfirmationStep extends StatelessWidget {
@@ -807,102 +948,258 @@ class CopyFinalConfirmationStep extends StatelessWidget {
     final preview = state.preview;
     final blockReason = state.submissionBlockReason;
     final canSubmit = blockReason == null && !state.loadingPreview && !state.submitting;
+    final insufficient = preview != null && !preview.hasEnoughSpace;
+    final unit = state.fullBackup ? '个文件' : '张';
+    final stageBody = preview == null
+        ? null
+        : insufficient
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    '空间不够',
+                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.stageGold),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      preview.target.presentationName,
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '差 ${_formatBytes((preview.totalBytes + preview.safetyReserveBytes - preview.targetFreeBytes).clamp(0, preview.totalBytes + preview.safetyReserveBytes))} 放不下',
+                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: TaskUi.stageGold),
+              ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    state.fullBackup ? '核对备份' : '核对存盘',
+                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.stageMint),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      preview.target.presentationName,
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 8,
+                children: [
+                  Text(
+                    _formatCount(preview.plannedFileCount),
+                    style: const TextStyle(
+                      fontSize: 50,
+                      fontWeight: FontWeight.w800,
+                      color: TaskUi.stageText,
+                      height: 1.0,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      unit,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '共 ${_formatBytes(preview.totalBytes)}，原样存一份进硬盘',
+                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub),
+              ),
+            ],
+          );
+
     return _CopyFlowFrame(
       key: const Key('copy-final-confirmation-step'),
-      title: '确认复制',
-      subtitle: '步骤 2 / 2 · 最后确认',
+      title: state.fullBackup ? '备份整张卡' : '存进硬盘',
+      subtitle: '最后确认',
       loading: state.loadingPreview || state.submitting,
       onBack: onBack,
+      stageBody: stageBody,
       footer: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _StateMessages(state: state),
           if (state.planNotice != null)
             Text(
               state.planNotice!,
               key: const Key('copy-plan-changed'),
-              style: const TextStyle(color: AppColors.warning),
+              style: const TextStyle(color: TaskUi.amber, fontSize: 16, fontWeight: FontWeight.w700),
             ),
-          if (state.loadingPreview || state.checkingPlan) TextButton(onPressed: context.read<CopyConfigCubit>().cancelPlanVerification, child: const Text('取消核对')),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: FilledButton(
-              key: const Key('copy-final-submit'),
-              onPressed: canSubmit ? onSubmit : null,
-              child: Text(
-                state.checkingPlan
-                    ? '正在核对预检…'
-                    : state.submitting
-                    ? '正在创建任务…'
-                    : '开始复制',
-              ),
+          if (state.loadingPreview || state.checkingPlan)
+            TextButton(
+              onPressed: context.read<CopyConfigCubit>().cancelPlanVerification,
+              child: const Text('取消核对'),
             ),
-          ),
-          if (blockReason != null) ...[
+          if (insufficient) ...[
+            TaskV4bPrimaryButton(
+              key: const Key('copy-v4b-change-disk'),
+              label: '换一块盘',
+              onPressed: state.loadingPreview || state.submitting ? null : onBack,
+            ),
             const SizedBox(height: 8),
-            Text(blockReason, style: const TextStyle(color: AppColors.danger, fontSize: 12.5)),
-          ],
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: OutlinedButton(
+            TextButton(
               key: const Key('copy-return-to-edit'),
               onPressed: state.loadingPreview || state.submitting ? null : onBack,
+              style: TextButton.styleFrom(
+                foregroundColor: TaskUi.muted,
+                minimumSize: const Size(double.infinity, 48),
+                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              ),
+              child: Text(state.fullBackup ? '先不备份' : '先不存盘'),
+            ),
+          ] else ...[
+            SizedBox(
+              width: double.infinity,
+              height: TaskUi.primaryButtonHeight,
+              child: FilledButton(
+                key: const Key('copy-final-submit'),
+                onPressed: canSubmit ? onSubmit : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: TaskUi.forest,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+                  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                child: Text(
+                  state.checkingPlan
+                      ? '正在核对…'
+                      : state.submitting
+                      ? '正在开始…'
+                      : (state.fullBackup ? '开始备份' : '开始存入'),
+                ),
+              ),
+            ),
+            if (blockReason != null) ...[
+              const SizedBox(height: 10),
+              TaskV4bLeftAnchorError(title: '暂时不能开始', detail: blockReason),
+            ],
+            const SizedBox(height: 8),
+            TextButton(
+              key: const Key('copy-return-to-edit'),
+              onPressed: state.loadingPreview || state.submitting ? null : onBack,
+              style: TextButton.styleFrom(
+                foregroundColor: TaskUi.muted,
+                minimumSize: const Size(double.infinity, 48),
+                textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+              ),
               child: const Text('返回修改'),
             ),
-          ),
+          ],
         ],
       ),
       children: [
         if (preview == null) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  if (state.loadingPreview) const LinearProgressIndicator(),
-                  Text(state.preflightNotice ?? '请重新获取预检后开始复制。'),
-                  TextButton(key: const Key('copy-recheck-preview'), onPressed: state.loadingPreview || state.submitting || !state.sessionAvailable ? null : onRefreshPreview, child: const Text('重新预检')),
-                ],
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (state.loadingPreview) const LinearProgressIndicator(),
+                Text(
+                  state.preflightNotice ?? '请重新核对后再开始。',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: TaskUi.ink),
+                ),
+                const SizedBox(height: 12),
+                TaskV4bSecondaryButton(
+                  key: const Key('copy-recheck-preview'),
+                  label: '重新核对',
+                  onPressed: state.loadingPreview || state.submitting || !state.sessionAvailable ? null : onRefreshPreview,
+                ),
+              ],
+            ),
+          ),
+        ] else if (insufficient) ...[
+          Container(
+            key: const Key('copy-v4b-insufficient-space'),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: TaskUi.surface,
+              borderRadius: BorderRadius.circular(TaskUi.cardRadius),
+              border: Border.all(color: TaskUi.hair, width: 1.2),
+            ),
+            child: TaskV4bLeftAnchorError(
+              title: '${preview.target.presentationName}空间不够',
+              detail: '卡里 ${_formatBytes(preview.totalBytes)}，盘里只剩 ${_formatBytes(preview.targetFreeBytes)}',
+              reassurance: state.fullBackup ? '备份还没开始，卡和硬盘里的文件都没动' : '还没开始存入，卡和硬盘里的文件都没动',
             ),
           ),
         ] else ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Column(
-                children: [
-                  _SummaryRow(icon: Icons.photo_library_outlined, label: '复制范围', value: _scopeLabel(state)),
-                  _SummaryRow(icon: Icons.sd_card_outlined, label: '源设备', value: preview.source.presentationName),
-                  _SummaryRow(icon: Icons.save_alt_rounded, label: '目标设备', value: preview.target.presentationName),
-                  _SummaryRow(icon: Icons.photo_outlined, label: '候选与预计写入', value: '${_formatCount(preview.logicalPhotoCount)} 个候选项 · ${_formatCount(preview.plannedFileCount)} 个文件将写入'),
-                  if (preview.skippedFileCount != null) _SummaryRow(icon: Icons.skip_next_outlined, label: '预计同名跳过', value: '${_formatCount(preview.skippedFileCount!)} 个文件'),
-                  if (!state.fullBackup) _SummaryRow(icon: Icons.rate_review_outlined, label: '待确认', value: _pendingReviewLabel(preview.pendingReviewCount)),
-                  _SummaryRow(icon: Icons.list_alt, label: '计划核对', value: state.planIntegrity?.verified == true ? state.planIntegrity!.summary : state.planIntegrity?.message ?? '正在核对预检…'),
-                  if (state.loadingPreview) const LinearProgressIndicator(),
-                  if (state.fullBackup) ...[
-                    _SummaryRow(icon: Icons.videocam_outlined, label: '视频 / 伴随文件', value: '${_formatCount(preview.videoCount)} / ${_formatCount(preview.companionCount)}'),
-                  ] else ...[
-                    _SummaryRow(icon: Icons.camera_outlined, label: '计划写入 RAW / 渲染照片', value: '${_formatCount(preview.rawCount)} / ${_formatCount(preview.jpegCount)}'),
-                    // §3.4 必显项：RAW+JPEG 策略（全量备份不生效，§6.2）。
-                    _SummaryRow(icon: Icons.tune_rounded, label: 'RAW+JPEG 策略', value: state.pairPolicy.label),
-                  ],
-                  _SummaryRow(icon: Icons.shield_outlined, label: '同名文件处理', value: state.conflictStrategy?.label ?? '未选择'),
-                  _SummaryRow(icon: Icons.description_outlined, label: '审阅信息', value: _reviewExportLabel(state)),
-                  _SummaryRow(icon: Icons.data_usage_rounded, label: '预计写入量', value: _formatBytes(preview.totalBytes)),
-                  _SummaryRow(
-                    icon: Icons.space_bar_rounded,
-                    label: '目标剩余空间 / 安全余量',
-                    value: '${_formatBytes(preview.targetFreeBytes)} / ${_formatBytes(preview.safetyReserveBytes)}',
-                    divider: false,
-                  ),
-                ],
-              ),
+          TaskV4bHairlineRow(
+            label: state.fullBackup ? '备份到' : '存到哪块盘',
+            value: preview.target.presentationName,
+            subtitle: '可用 ${_formatBytes(preview.targetFreeBytes)}，够放',
+          ),
+          if (!state.fullBackup)
+            TaskV4bHairlineRow(
+              label: '拷哪种照片',
+              value: copyPairPolicyV4bTitle(state.pairPolicy),
+            ),
+          TaskV4bHairlineRow(
+            label: '遇到重名',
+            value: copyConflictV4bTitle(state.conflictStrategy),
+            subtitle: (preview.skippedFileCount ?? 0) > 0 ? '${_formatCount(preview.skippedFileCount!)} 张重名跳过' : null,
+          ),
+          TaskV4bHairlineRow(
+            label: '存完剩余',
+            value: '约 ${_formatBytes((preview.targetFreeBytes - preview.totalBytes).clamp(0, preview.targetFreeBytes))}',
+          ),
+          const SizedBox(height: 14),
+          Container(
+            key: const Key('copy-production-safety-notice'),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: const BoxDecoration(
+              color: TaskUi.paperDeep,
+              borderRadius: BorderRadius.all(Radius.circular(12)),
+              border: Border(left: BorderSide(color: TaskUi.forest, width: 4)),
+            ),
+            child: const Text(
+              '不会动相机卡原片，存盘期间先别拔卡和硬盘。',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.4),
             ),
           ),
+          if (lowBatteryPercent != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const Key('copy-low-battery-warning'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: TaskUi.amberSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '盒子电量仅剩 $lowBatteryPercent%，建议接电源后再继续。',
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.amber),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -923,53 +1220,13 @@ class CopyFinalConfirmationStep extends StatelessWidget {
                   onInspectChanged?.call(false);
                 }
               },
-              icon: const Icon(Icons.list_alt_rounded, size: 18),
-              label: Text('查看预检明细（${state.planIntegrity?.verified == true ? '${state.planIntegrity!.items.length} 条' : '尚未核对完成'}）'),
-            ),
-          ),
-          if (!state.loadingPreview && !state.submitting && state.submissionBlockReason != null) TextButton(key: const Key('copy-recheck-preview'), onPressed: state.sessionAvailable ? onRefreshPreview : null, child: const Text('重新预检')),
-          const SizedBox(height: 12),
-          Container(
-            key: const Key('copy-production-safety-notice'),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.brandLight.withValues(alpha: .48),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.verified_user_outlined, color: AppColors.brand),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '不会修改或删除相机存储卡中的原始照片。\n复制期间请勿拔出目标存储设备。',
-                    style: TextStyle(height: 1.45),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (lowBatteryPercent != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              key: const Key('copy-low-battery-warning'),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.amberLight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.battery_alert_rounded, color: AppColors.pending),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('盒子电量仅剩 $lowBatteryPercent%，建议连接电源后再复制。'),
-                  ),
-                ],
+              icon: const Icon(Icons.list_alt_rounded, size: 18, color: TaskUi.muted),
+              label: Text(
+                '查看文件清单（${state.planIntegrity?.verified == true ? '${state.planIntegrity!.items.length} 条' : '${preview.plannedFileCount} 个'}）',
+                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.muted),
               ),
             ),
-          ],
+          ),
           if (preview.isExpired) ...[
             const SizedBox(height: 12),
             Row(
@@ -990,79 +1247,6 @@ class CopyFinalConfirmationStep extends StatelessWidget {
       ],
     );
   }
-
-  static String _scopeLabel(CopyConfigState state) => switch (state.scope) {
-    CopyScope.selectedAssets => '已选择 ${state.selectionPhotoCount ?? 0} 张',
-    CopyScope.keptAssets => '旧版已保留范围（rc3 不再使用）',
-    CopyScope.filteredAssets => '复制筛选结果',
-    CopyScope.recognizedAssets => '复制已识别',
-    CopyScope.batchAllAssets => '复制本批次全部照片',
-    CopyScope.mediaFullBackup => '摄影资料全量备份',
-  };
-
-  static String _reviewExportLabel(CopyConfigState state) {
-    final config = state.reviewExport;
-    if (!config.enabled) return '不向目标盘导出审阅信息';
-    return config.embedIntoSupportedCopy ? 'XMP + CSV，支持格式嵌入副本' : 'XMP + CSV（不嵌入副本）';
-  }
-}
-
-class _RadioOption<T> extends StatelessWidget {
-  const _RadioOption({
-    required this.value,
-    required this.selected,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final T value;
-  final bool selected;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Row(
-          children: [
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: selected ? AppColors.brand : AppColors.inkMuted,
-              size: 23,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: selected ? AppColors.forestDeep : AppColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 class _CopyFlowFrame extends StatelessWidget {
@@ -1071,114 +1255,142 @@ class _CopyFlowFrame extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.children,
-    required this.footer,
     required this.loading,
+    this.footer,
+    this.stageBody,
     this.onBack,
   });
 
   final String title;
   final String subtitle;
   final List<Widget> children;
-  final Widget footer;
+  final Widget? footer;
+  final Widget? stageBody;
   final bool loading;
   final VoidCallback? onBack;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.paper,
-    body: Stack(
-      children: [
-        const Positioned.fill(child: TaskNatureBackground()),
-        SafeArea(
-          child: Column(
-            children: [
-              _CopyFlowHeader(title: title, subtitle: subtitle, onBack: onBack),
-              if (loading) const LinearProgressIndicator(minHeight: 2),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  children: children,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: footer,
-              ),
-            ],
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: TaskUi.paper,
+      body: Column(
+        children: [
+          _CopyFlowHeader(
+            title: title,
+            subtitle: subtitle,
+            stageBody: stageBody,
+            onBack: onBack,
           ),
-        ),
-      ],
+          if (loading)
+            const LinearProgressIndicator(
+              minHeight: 3,
+              backgroundColor: TaskUi.stage,
+              color: TaskUi.stageGold,
+            ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 12, TaskUi.gutter, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...children,
+                  if (footer != null) ...[
+                    const SizedBox(height: 18),
+                    footer!,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
 
 class _CopyFlowHeader extends StatelessWidget {
-  const _CopyFlowHeader({required this.title, required this.subtitle, this.onBack});
+  const _CopyFlowHeader({
+    required this.title,
+    required this.subtitle,
+    this.stageBody,
+    this.onBack,
+  });
 
   final String title;
   final String subtitle;
+  final Widget? stageBody;
   final VoidCallback? onBack;
 
   @override
-  Widget build(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final height = (100 + 72 * (textScale - 1)).clamp(100, 160).toDouble();
-    return Semantics(
-      key: const Key('copy-flow-titlebar'),
-      container: true,
-      header: true,
-      label: '$title，$subtitle',
-      child: SizedBox(
-        height: height,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: NavigationToolbar(
-            leading: SizedBox(
-              width: 48,
-              child: IconButton(
+  Widget build(BuildContext context) => Semantics(
+    key: const Key('copy-flow-titlebar'),
+    container: true,
+    header: true,
+    label: '$title，$subtitle',
+    child: TaskV4bStageHeader(
+      includeStatusBar: true,
+      showBird: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              TextButton.icon(
                 key: const Key('copy-flow-back'),
-                tooltip: '返回',
                 onPressed: onBack,
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.forestDeep),
+                icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                label: const Text('返回'),
+                style: TextButton.styleFrom(
+                  foregroundColor: TaskUi.stageText,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-            middle: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    key: const Key('copy-flow-title'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.forestDeep,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                    ),
+              Expanded(
+                child: Text(
+                  title,
+                  key: const Key('copy-flow-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: TaskUi.stageText,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    subtitle,
-                    key: const Key('copy-flow-subtitle'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.mutedInk, fontSize: 14),
-                  ),
-                ],
+                ),
               ),
-            ),
-            trailing: const SizedBox(width: 48),
-            centerMiddle: true,
-            middleSpacing: 0,
+              TaskV4bStagePillButton(
+                icon: Icons.help_outline_rounded,
+                label: '帮助',
+                onPressed: () => showTaskV4bHelpSheet(context),
+              ),
+            ],
           ),
-        ),
+          if (stageBody != null) ...[
+            const SizedBox(height: 16),
+            stageBody!,
+          ] else ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              key: const Key('copy-flow-subtitle'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: TaskUi.stageSub,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _SectionCard extends StatelessWidget {
@@ -1188,21 +1400,24 @@ class _SectionCard extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => Material(
+    color: TaskUi.surface,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(TaskUi.tileRadius),
+      side: const BorderSide(color: TaskUi.hair, width: 1.2),
+    ),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.forestDeep,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-              ),
+          Text(
+            title,
+            style: const TextStyle(
+              color: TaskUi.ink,
+              fontSize: 18.5,
+              fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 10),
@@ -1229,50 +1444,6 @@ class _SectionTitle extends StatelessWidget {
         fontWeight: FontWeight.w800,
       ),
     ),
-  );
-}
-
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.divider = true,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final bool divider;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 58),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.brand),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text(
-                value,
-                textAlign: TextAlign.end,
-                style: const TextStyle(
-                  color: AppColors.forestDeep,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      if (divider) const Divider(height: 1),
-    ],
   );
 }
 
@@ -1345,9 +1516,10 @@ class _StateMessages extends StatelessWidget {
         ),
       if (state.error != null && !state.scopeUnavailable) ...[
         const SizedBox(height: 8),
-        Text(
-          _errorText(state.error!),
-          style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
+        TaskV4bLeftAnchorError(
+          title: '暂时无法继续',
+          detail: _errorText(state.error!),
+          reassurance: '还没开始存盘，相机卡和硬盘里的文件都没动',
         ),
       ],
     ],
@@ -1443,12 +1615,3 @@ String _formatCount(int value) => value.toString().replaceAllMapped(
   RegExp(r'(\d)(?=(\d{3})+$)'),
   (match) => '${match[1]},',
 );
-
-/// 待确认数量的口径是「个文件」（后端 P1），不是张数。
-///
-/// 字段缺失时只能说「暂不可用」，不能显示成 0——那会让人以为没有待确认。
-String _pendingReviewLabel(int? count) {
-  if (count == null) return '待确认数量暂不可用';
-  if (count == 0) return '没有待确认';
-  return '${_formatCount(count)} 个文件还没定';
-}

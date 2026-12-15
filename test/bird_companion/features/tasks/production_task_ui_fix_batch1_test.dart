@@ -36,8 +36,8 @@ void main() {
       );
 
       expect(find.byKey(const Key('copy-flow-titlebar')), findsOneWidget);
-      expect(find.text('复制照片'), findsOneWidget);
-      expect(find.text('步骤 1 / 2 · 配置复制'), findsOneWidget);
+      expect(find.text('存进硬盘'), findsOneWidget);
+      expect(find.text('选好盘和规则就能开始'), findsOneWidget);
       expect(
         tester.getCenter(find.byKey(const Key('copy-flow-title'))).dx,
         closeTo(160, 1),

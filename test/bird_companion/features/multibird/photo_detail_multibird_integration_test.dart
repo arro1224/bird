@@ -52,10 +52,10 @@ void main() {
     tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first).position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(find.textContaining('照片信息尚未更新'), findsOneWidget);
-    final keep = find.widgetWithText(OutlinedButton, '保留');
+    final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.ensureVisible(keep);
     await tester.pumpAndSettle();
-    expect(tester.widget<OutlinedButton>(keep).onPressed, isNull);
+    expect(tester.widget<FilledButton>(keep).onPressed, isNull);
     expect(dependencies.reviewRepository.saved, isEmpty);
     dependencies.reviewRepository.version = 13;
     tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first).position.jumpTo(0);
@@ -88,7 +88,7 @@ void main() {
     await tester.tap(selected);
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
-    final keep = find.widgetWithText(OutlinedButton, '保留');
+    final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.ensureVisible(keep);
     await tester.pumpAndSettle();
     await tester.tap(keep);
@@ -143,7 +143,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final keep = find.widgetWithText(OutlinedButton, '保留');
+    final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.ensureVisible(keep);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
