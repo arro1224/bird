@@ -312,9 +312,13 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
       final snapshot = state.snapshot;
       final active = state.selected;
       final blocked = state.phase == MultiBirdDetailPhase.sessionChanged;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      return Material(
+        color: AppColors.paper,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
           if (snapshot != null) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -478,6 +482,8 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
           const SizedBox(height: 12),
           widget.moreInformation,
         ],
+          ),
+        ),
       );
     },
   );

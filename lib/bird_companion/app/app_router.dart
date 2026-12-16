@@ -186,6 +186,7 @@ abstract final class BirdAppRouter {
                 hasMoreSequence: args is PhotoDetailArgs && args.hasMoreSequence,
                 loadMoreSequence: args is PhotoDetailArgs ? args.loadMoreSequence : null,
                 reviewContext: args is PhotoDetailArgs ? args.reviewContext : null,
+                groupMembers: args is PhotoDetailArgs ? args.groupMembers : const [],
               );
       case BirdRoutes.copyConfirmation:
         final id = _copyBatchId(settings.arguments);

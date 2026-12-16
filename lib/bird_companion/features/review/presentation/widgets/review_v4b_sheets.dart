@@ -1,8 +1,12 @@
-import 'package:aves/bird_companion/core/models/photo_models.dart' show SpeciesCandidate;
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
+import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart' show PhotoSummary, SpeciesCandidate;
 import 'package:aves/bird_companion/core/models/review_models.dart' show KeepState;
+import 'package:aves/bird_companion/features/review/presentation/review_media_context.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// V4B 13 屏：弹层 · 改鸟种（发丝线列表，只标「当前 / 也很可能」，无概率数字）。
 class SpeciesV4bPickResult {
@@ -129,8 +133,8 @@ class _SpeciesV4bPickerBodyState extends State<_SpeciesV4bPickerBody> {
             ),
             const SizedBox(height: 4),
             const Text(
-              '只改鸟名，不影响留不留这张照片',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
+              '修改后覆盖原建议，相机卡原片不动',
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: TaskUi.ink2),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -239,12 +243,16 @@ class FastPickV4bPage extends StatefulWidget {
     required this.initialKeepMap,
     required this.onApplyDecisions,
     this.onJumpToPhoto,
+    this.photos = const [],
+    this.media,
   });
 
   final List<String> photoIds;
   final Map<String, KeepState> initialKeepMap;
   final Future<void> Function(Map<String, KeepState> updates) onApplyDecisions;
   final ValueChanged<String>? onJumpToPhoto;
+  final List<PhotoSummary> photos;
+  final ReviewMediaContext? media;
 
   @override
   State<FastPickV4bPage> createState() => _FastPickV4bPageState();
@@ -255,6 +263,9 @@ class _FastPickV4bPageState extends State<FastPickV4bPage> {
     for (final id in widget.photoIds)
       if (widget.initialKeepMap[id] == KeepState.keep || widget.initialKeepMap[id] == KeepState.featured) id,
   };
+  late final Map<String, PhotoSummary> _photosById = {
+    for (final photo in widget.photos) photo.id: photo,
+  };
   bool _saving = false;
 
   @override
@@ -262,141 +273,195 @@ class _FastPickV4bPageState extends State<FastPickV4bPage> {
     final total = widget.photoIds.length;
     final keptCount = _keptIds.length;
     final dropCount = total - keptCount;
-    return Scaffold(
-      key: const Key('review-v4b-fast-pick-page'),
-      backgroundColor: TaskUi.paper,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: TaskUi.stageDark,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.chevron_left_rounded, size: 22),
-                    label: const Text('返回'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: TaskUi.stageText,
-                      minimumSize: const Size(0, 48),
-                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '快挑 · 共 $total 张',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-                    ),
-                  ),
-                  TaskV4bStagePillButton(
-                    key: const Key('review-v4b-switch-single'),
-                    label: '切到逐张',
-                    onPressed: _saving ? () {} : () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 10),
-              decoration: const BoxDecoration(
-                color: TaskUi.surface,
-                border: Border(bottom: BorderSide(color: TaskUi.hair)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '本组 $total 张 · 点卡片切换',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                    ),
-                  ),
-                  Text(
-                    '已选 $keptCount 张',
-                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.forest),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.all(TaskUi.gutter),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.92,
-                ),
-                itemCount: widget.photoIds.length,
-                itemBuilder: (_, index) {
-                  final id = widget.photoIds[index];
-                  final kept = _keptIds.contains(id);
-                  return InkWell(
-                    key: Key('review-v4b-fast-card-$id'),
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: _saving
-                        ? null
-                        : () => setState(() {
-                            if (kept) {
-                              _keptIds.remove(id);
-                            } else {
-                              _keptIds.add(id);
-                            }
-                          }),
-                    onLongPress: widget.onJumpToPhoto == null
-                        ? null
-                        : () {
-                            Navigator.of(context).pop();
-                            widget.onJumpToPhoto!(id);
-                          },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: TaskUi.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: kept ? TaskUi.forest : TaskUi.hair,
-                          width: kept ? 2.2 : 1.2,
+    final media = widget.media;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        key: const Key('review-v4b-fast-pick-page'),
+        backgroundColor: TaskUi.darkBg,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: TaskUi.darkBg,
+                padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
+                child: SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.chevron_left_rounded, size: 26),
+                        label: const Text('返回'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: TaskUi.darkInk,
+                          minimumSize: const Size(0, TaskUi.minTouch),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
                         ),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: Container(
-                              color: TaskUi.stageDark,
-                              padding: const EdgeInsets.all(10),
+                      Expanded(
+                        child: Text(
+                          '快挑 · 共 $total 张',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: TaskUi.darkInk),
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('review-v4b-switch-single'),
+                        onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF7EE0A3),
+                          minimumSize: const Size(0, TaskUi.minTouch),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500),
+                        ),
+                        child: const Text('切到逐张'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 10),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF151917),
+                  border: Border(
+                    top: BorderSide(color: TaskUi.darkSep),
+                    bottom: BorderSide(color: TaskUi.darkSep),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        '点图切换留/不用 · 长按看大图',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 16.5, color: TaskUi.darkInk2),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '已留 $keptCount 张',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF7EE0A3),
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(TaskUi.gutter),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.9,
+                  ),
+                  itemCount: widget.photoIds.length,
+                  itemBuilder: (_, index) {
+                    final id = widget.photoIds[index];
+                    final kept = _keptIds.contains(id);
+                    final photo = _photosById[id];
+                    final species = photo?.displaySpecies?.trim();
+                    final caption = (species != null && species.isNotEmpty && species != '未知鸟种')
+                        ? '第 ${index + 1} 张 · $species'
+                        : '第 ${index + 1} 张';
+                    return InkWell(
+                      key: Key('review-v4b-fast-card-$id'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _saving
+                          ? null
+                          : () => setState(() {
+                              if (kept) {
+                                _keptIds.remove(id);
+                              } else {
+                                _keptIds.add(id);
+                              }
+                            }),
+                      onLongPress: widget.onJumpToPhoto == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              widget.onJumpToPhoto!(id);
+                            },
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF171B19),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: kept ? const Color(0xFF7EE0A3) : const Color(0x26FFFFFF),
+                            width: kept ? 2.2 : 1,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
                               child: Stack(
+                                fit: StackFit.expand,
                                 children: [
-                                  Center(
-                                    child: Text(
-                                      '#${index + 1}',
-                                      style: const TextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w800,
-                                        color: TaskUi.stageSub,
+                                  if (photo != null && media != null)
+                                    ProgressivePhotoImage(
+                                      photo: photo,
+                                      kind: MediaAssetKind.thumbnail,
+                                      loader: media.loader,
+                                      coordinator: media.coordinator,
+                                      deviceNamespace: media.deviceNamespace,
+                                      allowNetworkFallback: media.allowNetworkFallback,
+                                      fit: BoxFit.cover,
+                                      legacyCacheVariant: 'fast-pick-v5-thumb',
+                                      placeholderBuilder: (_) => const ColoredBox(color: Color(0xFF1E2320)),
+                                      failureBuilder: (_, _, _) => Center(
+                                        child: Text(
+                                          '#${index + 1}',
+                                          style: const TextStyle(
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.w700,
+                                            color: TaskUi.darkInk2,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    ColoredBox(
+                                      color: const Color(0xFF1C201E),
+                                      child: Center(
+                                        child: Text(
+                                          '#${index + 1}',
+                                          style: const TextStyle(
+                                            fontSize: 26,
+                                            fontWeight: FontWeight.w700,
+                                            color: TaskUi.darkInk2,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                  ),
                                   Positioned(
-                                    top: 0,
-                                    right: 0,
+                                    top: 8,
+                                    right: 8,
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
-                                        color: kept ? TaskUi.forest : Colors.black54,
+                                        color: kept ? TaskUi.brand : const Color(0xBF0D0F0E),
                                         borderRadius: BorderRadius.circular(99),
+                                        border: kept ? null : Border.all(color: const Color(0x40FFFFFF)),
                                       ),
                                       child: Text(
                                         kept ? '✓ 留下' : '不留',
                                         style: const TextStyle(
                                           fontSize: 15,
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w600,
                                           color: Colors.white,
                                         ),
                                       ),
@@ -405,87 +470,109 @@ class _FastPickV4bPageState extends State<FastPickV4bPage> {
                                 ],
                               ),
                             ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                              child: Text(
+                                caption,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: TaskUi.darkInk,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 10, TaskUi.gutter, 14),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF151917),
+                    border: Border(top: BorderSide(color: TaskUi.darkSep)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '未选的 $dropCount 张不留，原片不动',
+                        style: const TextStyle(fontSize: 16.5, color: TaskUi.darkInk2),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 54,
+                              child: OutlinedButton(
+                                key: const Key('review-v4b-fast-select-all'),
+                                onPressed: _saving
+                                    ? null
+                                    : () => setState(() {
+                                        if (keptCount == total) {
+                                          _keptIds.clear();
+                                        } else {
+                                          _keptIds.addAll(widget.photoIds);
+                                        }
+                                      }),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: TaskUi.darkInk,
+                                  side: const BorderSide(color: Color(0x38FFFFFF)),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500),
+                                ),
+                                child: Text(keptCount == total ? '全都不留' : '全选本页'),
+                              ),
+                            ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            child: Text(
-                              '第 ${index + 1} 张',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.ink),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: SizedBox(
+                              height: 54,
+                              child: FilledButton(
+                                key: const Key('review-v4b-fast-apply'),
+                                onPressed: _saving
+                                    ? null
+                                    : () async {
+                                        setState(() => _saving = true);
+                                        try {
+                                          final updates = <String, KeepState>{
+                                            for (final id in widget.photoIds)
+                                              id: _keptIds.contains(id) ? KeepState.keep : KeepState.discard,
+                                          };
+                                          await widget.onApplyDecisions(updates);
+                                          if (context.mounted) Navigator.of(context).pop();
+                                        } finally {
+                                          if (mounted) setState(() => _saving = false);
+                                        }
+                                      },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: TaskUi.brand,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  textStyle: const TextStyle(fontSize: 18.5, fontWeight: FontWeight.w600),
+                                ),
+                                child: Text(_saving ? '正在保存…' : '留已选 $keptCount 张'),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 10, TaskUi.gutter, 14),
-                decoration: const BoxDecoration(
-                  color: TaskUi.surface,
-                  border: Border(top: BorderSide(color: TaskUi.hair)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '未选的 $dropCount 张不留，原片不动',
-                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TaskV4bSecondaryButton(
-                            key: const Key('review-v4b-fast-select-all'),
-                            label: keptCount == total ? '全都不留' : '全选本页',
-                            onPressed: _saving
-                                ? null
-                                : () => setState(() {
-                                    if (keptCount == total) {
-                                      _keptIds.clear();
-                                    } else {
-                                      _keptIds.addAll(widget.photoIds);
-                                    }
-                                  }),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          flex: 2,
-                          child: TaskV4bPrimaryButton(
-                            key: const Key('review-v4b-fast-apply'),
-                            label: _saving ? '正在保存…' : '留已选 $keptCount 张',
-                            onPressed: _saving
-                                ? null
-                                : () async {
-                                    setState(() => _saving = true);
-                                    try {
-                                      final updates = <String, KeepState>{
-                                        for (final id in widget.photoIds)
-                                          id: _keptIds.contains(id) ? KeepState.keep : KeepState.discard,
-                                      };
-                                      await widget.onApplyDecisions(updates);
-                                      if (context.mounted) Navigator.of(context).pop();
-                                    } finally {
-                                      if (mounted) setState(() => _saving = false);
-                                    }
-                                  },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

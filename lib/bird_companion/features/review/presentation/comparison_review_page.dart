@@ -1,19 +1,18 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
-import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
-import 'package:aves/bird_companion/core/widgets/bird_navigation.dart';
 import 'package:aves/bird_companion/core/widgets/error_notice.dart';
-import 'package:aves/bird_companion/core/widgets/natural_backdrop.dart';
 import 'package:aves/bird_companion/core/widgets/bird_feedback.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/presentation/comparison_review_cubit.dart';
 import 'package:aves/bird_companion/features/review/presentation/review_media_context.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/comparison_review_actions.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/comparison_photo_pane.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class ComparisonReviewPage extends StatefulWidget {
@@ -65,27 +64,59 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
         _activeGroup?.batchId,
       )..load(_activeFileIds.take(2).toList()),
       child: Scaffold(
-        backgroundColor: AppColors.paper,
-        appBar: BirdSecondaryAppBar(
-          title: '照片对比',
-          subtitle: _displayGroupName(
-            _activeGroup?.groupName ?? _activeGroupId,
-          ),
-          helpTooltip: '对比说明',
-          onHelp: () => guardBirdNavigation(
-            context,
-            () => showDialog<void>(
-              context: context,
-              builder: (_) => const AlertDialog(
-                title: Text('如何对比？'),
-                content: Text('点击左右照片选中目标，可保留任意一张或同时保留两张。精选只作用于当前选中照片，不会取消另一张已有的保留状态。'),
-              ),
+        backgroundColor: TaskUi.darkBg,
+        appBar: AppBar(
+          backgroundColor: TaskUi.darkBg,
+          foregroundColor: TaskUi.darkInk,
+          surfaceTintColor: Colors.transparent,
+          systemOverlayStyle: SystemUiOverlayStyle.light,
+          elevation: 0,
+          leadingWidth: 100,
+          leading: TextButton.icon(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.chevron_left_rounded, size: 26),
+            label: const Text('返回'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.darkInk,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.only(left: 4),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
             ),
           ),
+          centerTitle: true,
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                '照片对比',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: TaskUi.darkInk),
+              ),
+              Text(
+                _displayGroupName(_activeGroup?.groupName ?? _activeGroupId),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14.5, color: TaskUi.darkInk2),
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: '对比说明',
+              onPressed: () => guardBirdNavigation(
+                context,
+                () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const AlertDialog(
+                    title: Text('如何对比？'),
+                    content: Text('点击左右照片选中目标，可保留任意一张或同时保留两张。精选只作用于当前选中照片，不会取消另一张已有的保留状态。'),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.help_outline_rounded, color: TaskUi.darkInk2),
+            ),
+          ],
         ),
-        body: NaturalBackdrop(
-          dense: true,
-          child: BlocConsumer<ComparisonReviewCubit, ComparisonReviewState>(
+        body: BlocConsumer<ComparisonReviewCubit, ComparisonReviewState>(
             listenWhen: (previous, current) => (previous.message != current.message && current.message != null) || (previous.error != current.error && current.error != null),
             listener: (context, state) {
               if (state.error != null) {
@@ -100,7 +131,7 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
               }
             },
             builder: (context, state) {
-              if (state.loading) return const Center(child: CircularProgressIndicator());
+              if (state.loading) return const Center(child: CircularProgressIndicator(color: Color(0xFF7EE0A3)));
               if (state.error != null && state.items.isEmpty) {
                 final message = UserMessageMapper.fromError(state.error!);
                 return ErrorNotice(
@@ -111,7 +142,11 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
                   ),
                 );
               }
-              if (state.items.length < 2) return const Center(child: Text('对比至少需要两张照片'));
+              if (state.items.length < 2) {
+                return const Center(
+                  child: Text('对比至少需要两张照片', style: TextStyle(color: TaskUi.darkInk2)),
+                );
+              }
               if (_selectedIndex >= state.items.length) {
                 _selectedIndex = 0;
               }
@@ -124,21 +159,18 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
                   builder: (context, constraints) => SingleChildScrollView(
                     child: Column(
                       children: [
-                        Text(
-                          _displayGroupName(_activeGroupId),
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.brandDark),
-                        ),
                         TextButton.icon(
                           onPressed: () => setState(() {
                             _syncZoom = !_syncZoom;
                             _transform.value = Matrix4.identity();
                           }),
-                          icon: Icon(_syncZoom ? Icons.check_circle_outline_rounded : Icons.link_off_rounded),
+                          style: TextButton.styleFrom(foregroundColor: const Color(0xFF8AD4A4)),
+                          icon: Icon(_syncZoom ? Icons.check_circle_outline_rounded : Icons.link_off_rounded, size: 18),
                           label: Text(_syncZoom ? '同步缩放已开启' : '已切换为独立缩放'),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         SizedBox(
-                          height: (constraints.maxWidth * 1.12).clamp(420.0, 490.0),
+                          height: (constraints.maxWidth * 1.12).clamp(400.0, 480.0),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Row(
@@ -204,6 +236,11 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     onPressed: state.saving || _groupIndex == 0 ? null : () => _moveGroup(context, -1),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: TaskUi.darkInk,
+                                      side: const BorderSide(color: Color(0x33FFFFFF)),
+                                      minimumSize: const Size(0, 48),
+                                    ),
                                     icon: const Icon(
                                       Icons.chevron_left_rounded,
                                     ),
@@ -217,14 +254,19 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
                                   child: Text(
                                     '${_groupIndex + 1} / ${_groups.length}',
                                     style: const TextStyle(
-                                      color: AppColors.inkMuted,
-                                      fontWeight: FontWeight.w700,
+                                      color: TaskUi.darkInk2,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ),
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     onPressed: state.saving || _groupIndex == _groups.length - 1 ? null : () => _moveGroup(context, 1),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: TaskUi.darkInk,
+                                      side: const BorderSide(color: Color(0x33FFFFFF)),
+                                      minimumSize: const Size(0, 48),
+                                    ),
                                     icon: const Icon(
                                       Icons.chevron_right_rounded,
                                     ),
@@ -241,7 +283,6 @@ class _ComparisonReviewPageState extends State<ComparisonReviewPage> {
                 ),
               );
             },
-          ),
         ),
       ),
     );
