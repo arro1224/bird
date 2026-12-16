@@ -41,7 +41,7 @@ class BirdSettingsSectionLabel extends StatelessWidget {
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
         color: SettingsTypography.heading,
         fontWeight: FontWeight.w700,
-        fontSize: 20,
+        fontSize: 22,
       ),
     ),
   );

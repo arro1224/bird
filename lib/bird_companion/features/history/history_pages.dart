@@ -104,10 +104,10 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
       data: Theme.of(context).copyWith(
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 52),
+            minimumSize: const Size(0, 56),
             backgroundColor: AppColors.forestPrimary,
             foregroundColor: Colors.white,
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
           ),
@@ -115,14 +115,14 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
         textButtonTheme: TextButtonThemeData(
           style: TextButton.styleFrom(
             minimumSize: const Size(48, 48),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           ),
         ),
         expansionTileTheme: const ExpansionTileThemeData(shape: Border(), collapsedShape: Border(), tilePadding: EdgeInsets.zero),
       ),
       child: BirdSettingsScaffold(
         title: title,
-        titleFontSize: large ? 19 : 22,
+        titleFontSize: large ? 21 : 24,
         actions: actions,
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 18), children: children),
         bottomNavigationBar: action == null
@@ -330,7 +330,10 @@ class _SelectState extends State<_Select> {
                         border: Border(bottom: BorderSide(width: 3, color: state.filter == tab.key ? AppColors.forestPrimary : Colors.transparent)),
                       ),
                       child: TextButton(
-                        style: TextButton.styleFrom(foregroundColor: state.filter == tab.key ? AppColors.forestPrimary : SettingsTypography.secondary),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          foregroundColor: state.filter == tab.key ? AppColors.forestPrimary : SettingsTypography.secondary,
+                        ),
                         onPressed: busy
                             ? null
                             : () {
@@ -348,7 +351,10 @@ class _SelectState extends State<_Select> {
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               children: [
-                TextButton(onPressed: active && items.any(_available) ? () => _select(items) : null, child: Text(state.hasMore ? '选中已显示的 ${items.where(_available).length} 条' : '全选（${items.where(_available).length}）')),
+                TextButton(
+                  onPressed: active && items.any(_available) ? () => _select(items) : null,
+                  child: Text(state.hasMore ? '选中已显示的 ${items.where(_available).length} 条' : '全选（${items.where(_available).length}）'),
+                ),
                 TextButton(onPressed: active && selected.isNotEmpty ? () => setState(selected.clear) : null, child: const Text('清空选择')),
               ],
             ),
@@ -378,12 +384,12 @@ class _SelectState extends State<_Select> {
                   subtitle: Wrap(
                     spacing: 10,
                     children: [
-                      Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 14, color: SettingsTypography.secondary)),
+                      Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 17, color: SettingsTypography.secondary)),
                       Text('${b.totalFiles} 张', style: SettingsTypography.caption),
                       if (exemptions.contains(b.id))
                         Text(
                           '已保护',
-                          style: _body.copyWith(fontSize: 15, color: AppColors.forestPrimary, fontWeight: FontWeight.bold),
+                          style: _body.copyWith(fontSize: 17, color: AppColors.forestPrimary, fontWeight: FontWeight.bold),
                         ),
                     ],
                   ),
@@ -442,9 +448,10 @@ class _Confirm extends StatefulWidget {
   final HistoryScope scope;
   final HistoryPlan plan;
   final Map<String, BatchSummary> records;
-  String label(String id) {
+  String label(String id, {required bool wrapDate}) {
     final b = records[id];
-    return b == null ? id : '${b.name} · ${_stamp(b.createdAt)}';
+    if (b == null) return id;
+    return wrapDate ? '${b.name}\n${_stamp(b.createdAt)}' : '${b.name} · ${_stamp(b.createdAt)}';
   }
 
   @override
@@ -500,6 +507,11 @@ class _ConfirmState extends State<_Confirm> {
   Widget build(BuildContext context) {
     final p = widget.plan, d = p.kind.deleting;
     final actionable = p.available.isNotEmpty && p.count > 0;
+    final readingWidth = MediaQuery.sizeOf(context).width - 32;
+    final unit = MediaQuery.textScalerOf(context).scale(18);
+    final wrapWarning = unit > 20 || readingWidth < unit * 15 + 32;
+    final wrapDate = readingWidth < unit * 18 + 32;
+    final compactConsent = unit > 20 || readingWidth < unit * 12 + 110;
     final title = !actionable
         ? (d ? '核对删除范围' : '核对清理范围')
         : d
@@ -527,17 +539,13 @@ class _ConfirmState extends State<_Confirm> {
             if (d) _notice('涉及 $photos 张照片、$marks 项人工标记') else if (estimate != null && estimate > 0) _notice('可腾出${bytesText(estimate)}'),
             const Divider(height: 28, color: AppColors.divider),
             if (d) ...[
-              _impact(Icons.warning_amber_rounded, '拍摄记录和人工标记删除后无法恢复', '', tone: _red),
+              _impact(Icons.warning_amber_rounded, wrapWarning ? '拍摄记录和人工标记\n删除后无法恢复' : '拍摄记录和人工标记删除后无法恢复', '', tone: _red),
               _notice('相机卡原片和硬盘照片不受影响。'),
               ExpansionTile(
                 key: const Key('delete-detail'),
                 title: const Text('删除详情', style: SettingsTypography.item),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _notice('识别结果和浏览图一并删除，复制摘要保留。'),
-                  _notice('其他手机未同步的修改将无法合并。'),
-                  if (estimate != null && estimate > 0) _notice('可腾出${bytesText(estimate)}'),
-                ],
+                children: [_notice('识别结果和浏览图一并删除，复制摘要保留。'), _notice('其他手机未同步的修改将无法合并。'), if (estimate != null && estimate > 0) _notice('可腾出${bytesText(estimate)}')],
               ),
             ] else ...[
               _impact(Icons.sd_card_outlined, '再放大查看可能要插回相机卡。', '', tone: _ochre),
@@ -553,7 +561,7 @@ class _ConfirmState extends State<_Confirm> {
                   '${p.blocked.length} 条暂不能处理',
                   style: _body.copyWith(color: _ochre, fontWeight: FontWeight.bold),
                 ),
-                children: [for (final r in p.blocked) _impact(Icons.pause_circle_outline, widget.label(r['project_id']), reasonText(r['reason'] ?? r['reason_code']), tone: _ochre)],
+                children: [for (final r in p.blocked) _impact(Icons.pause_circle_outline, widget.label(r['project_id'], wrapDate: wrapDate), reasonText(r['reason'] ?? r['reason_code']), tone: _ochre)],
               ),
               if (actionable)
                 CheckboxListTile(
@@ -569,7 +577,7 @@ class _ConfirmState extends State<_Confirm> {
                 contentPadding: EdgeInsets.zero,
                 value: exemptions,
                 onChanged: sending || invalid ? null : (v) => setState(() => exemptions = v == true),
-                secondary: const Icon(Icons.shield_outlined, color: _ochre),
+                secondary: compactConsent ? null : const Icon(Icons.shield_outlined, color: _ochre),
                 title: Text(
                   '本次也清理受保护的预览图',
                   style: _body.copyWith(color: _ochre, fontWeight: FontWeight.w600),

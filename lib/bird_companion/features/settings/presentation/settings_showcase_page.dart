@@ -241,10 +241,10 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
         ColoredBox(
           color: const Color(0xfff3f5ef),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
             child: Text(
               title,
-              style: const TextStyle(fontSize: 14, color: SettingsTypography.secondary, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 17, color: SettingsTypography.secondary, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -254,11 +254,11 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
             key: item.key,
             onTap: item.onTap,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 49),
+              constraints: const BoxConstraints(minHeight: 50),
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               child: Row(
                 children: [
-                  Icon(item.icon, size: 22, color: AppColors.forestPrimary),
+                  Icon(item.icon, size: 24, color: AppColors.forestPrimary),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
@@ -404,7 +404,7 @@ class SettingsDeviceCard extends StatelessWidget {
                       label: '正在连接设备',
                       child: const ExcludeSemantics(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))),
                     )
-                  : Text(_primaryActionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  : Text(_primaryActionLabel, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,7 +419,7 @@ class SettingsDeviceCard extends StatelessWidget {
                         children: [
                           Text(
                             overview.deviceName,
-                            style: const TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700, fontSize: 20, height: 1.3),
+                            style: const TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700, fontSize: 22, height: 1.3),
                           ),
                           const SizedBox(height: 5),
                           Row(
@@ -429,7 +429,7 @@ class SettingsDeviceCard extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   overview.statusLabel,
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _statusColor(overview.connectionKind)),
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: _statusColor(overview.connectionKind)),
                                 ),
                               ),
                             ],
@@ -496,7 +496,7 @@ class _PageTitle extends StatelessWidget {
       color: SettingsTypography.heading,
       fontWeight: FontWeight.w700,
       height: 1,
-      fontSize: 24,
+      fontSize: 26,
     ),
   );
 }

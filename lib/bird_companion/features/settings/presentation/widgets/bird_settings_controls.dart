@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 
 abstract final class BirdSettingsControlStyles {
   static final segmented = ButtonStyle(
-    textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
+    minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+    textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
     backgroundColor: WidgetStateProperty.resolveWith(
       (states) => states.contains(WidgetState.selected) ? AppColors.forestPrimary : AppColors.settingsSurface,
     ),
@@ -91,7 +93,7 @@ class BirdSettingsOutlineButton extends StatelessWidget {
         side: const BorderSide(color: AppColors.forestPrimary, width: 1.4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusCompact)),
       ),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
     ),
   );
 }

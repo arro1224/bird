@@ -167,8 +167,8 @@ class _StorageState extends State<_Storage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('${(usage * 100).round()}%', style: SettingsTypography.title.copyWith(fontSize: 22)),
-                              const Text('已用', style: TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
+                              Text('${(usage * 100).round()}%', style: SettingsTypography.title.copyWith(fontSize: 24)),
+                              const Text('已用', style: TextStyle(color: SettingsTypography.secondary, fontSize: 17)),
                             ],
                           ),
                         ),
@@ -182,8 +182,8 @@ class _StorageState extends State<_Storage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('$name · ${api.connected() ? "已连接" : "未连接"}', style: _body.copyWith(fontSize: 15)),
-                    Text(free == null ? '可用空间未知' : '可用 ${capacity(free)}', style: SettingsTypography.title.copyWith(fontSize: 24, height: 1.6)),
+                    Text('$name · ${api.connected() ? "已连接" : "未连接"}', style: _body.copyWith(fontSize: 17)),
+                    Text(free == null ? '可用空间未知' : '可用 ${capacity(free)}', style: SettingsTypography.title.copyWith(fontSize: 26, height: 1.6)),
                     if (total != null) Text('共 ${capacity(total)}', style: SettingsTypography.caption),
                   ],
                 ),
@@ -284,9 +284,9 @@ class _PolicyState extends State<_Policy> {
     if (enabled) _notice('清理期限（从上次放大查看算起）'),
     if (enabled)
       Wrap(
-        spacing: 10,
+        spacing: 7, runSpacing: 5,
         children: [
-          for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天'), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
+          for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天', style: const TextStyle(fontSize: 17)), labelPadding: const EdgeInsets.symmetric(horizontal: 5), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
         ],
       ),
     const SizedBox(height: 12),

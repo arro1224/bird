@@ -31,7 +31,7 @@ class DisplaySettingsPage extends StatelessWidget {
                 BirdSettingsRow(
                   title: '每行照片数',
                   trailing: SizedBox(
-                    width: 168,
+                    width: MediaQuery.textScalerOf(context).scale(17) > 19 ? 240 : 186,
                     child: SegmentedButton<int>(
                       showSelectedIcon: false,
                       style: BirdSettingsControlStyles.segmented,
@@ -94,7 +94,7 @@ class DisplaySettingsPage extends StatelessWidget {
                   title: '连拍缩略图大小',
                   showDivider: false,
                   trailing: SizedBox(
-                    width: 168,
+                    width: MediaQuery.textScalerOf(context).scale(17) > 19 ? 240 : 186,
                     child: SegmentedButton<BirdThumbnailSize>(
                       showSelectedIcon: false,
                       style: BirdSettingsControlStyles.segmented,

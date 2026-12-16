@@ -52,10 +52,13 @@ void main() {
         .style!;
     expect(rendered('设备详情').color, const Color(0xFF1C1C1E));
     expect(rendered('设备详情').fontWeight, FontWeight.w700);
-    expect(rendered('存储设备').fontSize, 17);
+    expect(rendered('设备详情').fontSize, 24);
+    expect(rendered('存储设备').fontSize, 20);
+    expect(rendered('可用 338 GB').fontSize, 17);
+    expect(Theme.of(tester.element(find.text('存储设备'))).textTheme.bodyMedium?.fontSize, 18);
     expect(rendered('存储设备').fontWeight, FontWeight.w500);
     expect(rendered('存储设备').color, const Color(0xFF202124));
-    expect(rendered('可用 338 GB').color, const Color(0xFF595D62));
+    expect(rendered('可用 338 GB').color, const Color(0xFF4D5257));
     expect(rendered('可用 338 GB').fontWeight, FontWeight.w400);
     for (final text in ['设备详情', '存储设备', '可用 338 GB']) {
       expect(rendered(text).fontFamily, 'NotoSansSCSettings');

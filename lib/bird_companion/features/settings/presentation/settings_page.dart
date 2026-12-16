@@ -195,7 +195,7 @@ class _DeviceHero extends StatelessWidget {
                       Text(
                         device?.name ?? '未连接拍鸟盒子',
                         style: const TextStyle(
-                          fontSize: 21,
+                          fontSize: 24,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -254,7 +254,7 @@ class _DeviceRow extends StatelessWidget {
         ),
         Text(
           value,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
       ],
     ),
@@ -273,7 +273,7 @@ class _SectionTitle extends StatelessWidget {
       '• $text',
       style: const TextStyle(
         color: AppColors.brand,
-        fontSize: 18,
+        fontSize: 20,
         fontWeight: FontWeight.w800,
       ),
     ),
@@ -322,13 +322,13 @@ class _SettingsTile extends StatelessWidget {
     enabled: enabled,
     minVerticalPadding: 10,
     leading: Icon(icon, color: enabled ? iconColor : AppColors.inkMuted),
-    title: Text(title, style: const TextStyle(fontSize: 17, height: 1.3)),
-    subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(fontSize: 15, height: 1.3)),
+    title: Text(title, style: const TextStyle(fontSize: 20, height: 1.3)),
+    subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(fontSize: 17, height: 1.3)),
     trailing: value == null
         ? const Icon(Icons.chevron_right)
         : Text(
             value!,
-            style: const TextStyle(color: AppColors.inkMuted, fontSize: 15),
+            style: const TextStyle(color: AppColors.inkMuted, fontSize: 17),
           ),
     onTap: onTap,
   );

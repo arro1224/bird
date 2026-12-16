@@ -261,7 +261,7 @@ class _DeviceCard extends StatelessWidget {
                       name,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.w700,
-                        fontSize: 18,
+                        fontSize: 20,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -269,7 +269,7 @@ class _DeviceCard extends StatelessWidget {
                       serial,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: SettingsTypography.secondary,
-                        fontSize: 16,
+                        fontSize: 18,
                       ),
                     ),
                   ],

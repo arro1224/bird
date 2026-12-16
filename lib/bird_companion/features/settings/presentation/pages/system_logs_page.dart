@@ -181,7 +181,7 @@ class _SectionCard extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   color: SettingsTypography.heading,
-                  fontSize: 20,
+                  fontSize: 22,
                   fontWeight: FontWeight.w700,
                 ),
               ),

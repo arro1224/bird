@@ -263,7 +263,7 @@ class _MetricRow extends StatelessWidget {
       value,
       style: TextStyle(
         color: value == '良好' ? AppColors.success : SettingsTypography.secondary,
-        fontSize: 15,
+        fontSize: 17,
       ),
     ),
     showDivider: showDivider,

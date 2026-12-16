@@ -1,6 +1,6 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
-import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart' show BirdChevron;
+import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart' show BirdChevron, BirdSettingsDropdownFrame;
 import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
@@ -67,7 +67,7 @@ class BirdSettingsRow extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, bounds) {
                   final largeText = MediaQuery.textScalerOf(context).scale(16) > 18;
-                  final stack = trailing != null && trailing is! Icon && trailing is! BirdChevron && trailing is! Switch && trailing is! Flexible && (largeText || bounds.maxWidth < 295 || trailing is SizedBox && bounds.maxWidth < 320);
+                  final stack = trailing != null && trailing is! Icon && trailing is! BirdChevron && trailing is! Switch && trailing is! Flexible && (largeText || bounds.maxWidth < 295 || (trailing is SizedBox || trailing is BirdSettingsDropdownFrame) && bounds.maxWidth < 355);
                   return Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,

@@ -30,7 +30,7 @@ class FaqDetailPage extends StatelessWidget {
             children: [
               const Text(
                 '先检查这些项目',
-                style: TextStyle(color: SettingsTypography.heading, fontSize: 18, fontWeight: FontWeight.w700),
+                style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(_answer(question), style: const TextStyle(color: SettingsTypography.secondary, height: 1.65)),
@@ -180,7 +180,7 @@ class UserGuidePage extends StatelessWidget {
             children: [
               const Text(
                 '快速开始',
-                style: TextStyle(color: SettingsTypography.heading, fontSize: 18, fontWeight: FontWeight.w700),
+                style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
               ),
               for (var i = 0; i < steps.length; i++)
                 Padding(

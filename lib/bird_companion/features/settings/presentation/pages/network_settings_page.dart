@@ -287,10 +287,10 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
 
   Widget _statusLine(IconData icon, String label, String value, {required bool online}) {
     final large = MediaQuery.textScalerOf(context).scale(16) > 18 || MediaQuery.sizeOf(context).width < 360;
-    final name = Text(label, style: const TextStyle(fontSize: 15, color: SettingsTypography.secondary));
+    final name = Text(label, style: const TextStyle(fontSize: 17, color: SettingsTypography.secondary));
     final detail = Text(
       value,
-      style: const TextStyle(fontSize: 16, color: SettingsTypography.ink, fontWeight: FontWeight.w600),
+      style: const TextStyle(fontSize: 18, color: SettingsTypography.ink, fontWeight: FontWeight.w600),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),

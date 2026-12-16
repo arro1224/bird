@@ -24,7 +24,7 @@ void main() {
       find.byKey(const Key('showcase-device-card')),
     );
     expect(deviceCardSize.height, lessThanOrEqualTo(130));
-    expect(_textStyle(tester, '连接设备').fontSize, 16);
+    expect(_textStyle(tester, '连接设备').fontSize, 18);
   });
 
   testWidgets('device secondary pages share the v1 background and centered top bar', (

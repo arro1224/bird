@@ -58,7 +58,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.xs),
+                  padding: EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
                   child: Row(
                     children: [
                       Icon(Icons.help_outline_rounded, color: AppColors.forestPrimary),
@@ -94,7 +94,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.xs),
+                  padding: EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
                   child: Row(
                     children: [
                       Icon(Icons.support_agent_rounded, color: AppColors.forestPrimary),
@@ -137,7 +137,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('工作日 9:00–18:00 在线支持', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      Text('工作日 9:00–18:00 在线支持', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       SizedBox(height: AppSpacing.xxs),
                       Text('我们随时为您提供帮助', style: TextStyle(color: SettingsTypography.secondary)),
                     ],

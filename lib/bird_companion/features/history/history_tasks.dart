@@ -133,7 +133,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
                       ? '已清理 $removed 张预览图'
                       : stateLabel,
                   textAlign: TextAlign.center,
-                  style: SettingsTypography.title.copyWith(fontSize: 22),
+                  style: SettingsTypography.title.copyWith(fontSize: 24),
                 ),
                 if (singleName != null) _notice(singleName.toString()),
                 if (settled && !kind.deleting && bytes != null && bytes > 0) _notice('已移除${bytesText(bytes)}'),

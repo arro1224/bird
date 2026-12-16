@@ -67,7 +67,7 @@ class CopyBackupSettingsPage extends StatelessWidget {
                     style: SettingsTypography.item,
                   ),
                   childrenPadding: EdgeInsets.only(bottom: 14),
-                  children: [Text('挑片标记会另存为 XMP 文件和 CSV 清单，不改相机卡原片。开启写入后，支持的 JPEG、HEIF、TIFF 副本也会带上标记。RAW 仅另存标记。', style: TextStyle(fontSize: 16, height: 1.5))],
+                  children: [Text('挑片标记会另存为 XMP 文件和 CSV 清单，不改相机卡原片。开启写入后，支持的 JPEG、HEIF、TIFF 副本也会带上标记。RAW 仅另存标记。', style: TextStyle(fontSize: 18, height: 1.5))],
                 ),
                 BirdSettingsRow(
                   title: '电量不足时提醒',
@@ -107,21 +107,21 @@ class CopyBackupSettingsPage extends StatelessWidget {
         children: [
           Text(
             '保留原始文件名',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 17, fontWeight: FontWeight.w700),
+            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
           ),
           SizedBox(height: AppSpacing.xs),
           Text('复制时不修改相机生成的文件名，避免与原始素材失去对应关系。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),
           SizedBox(height: AppSpacing.md),
           Text(
             '固定目录规则',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 17, fontWeight: FontWeight.w700),
+            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
           ),
           SizedBox(height: AppSpacing.xs),
           Text('目标盘写入 BirdBox/年/月/日/原始文件名，日期取自拍摄时间。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),
           SizedBox(height: AppSpacing.md),
           Text(
             '文件名限制',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 17, fontWeight: FontWeight.w700),
+            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
           ),
           SizedBox(height: AppSpacing.xs),
           Text('暂时不能自定义文件名。文件扩展名的大小写保持不变。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),

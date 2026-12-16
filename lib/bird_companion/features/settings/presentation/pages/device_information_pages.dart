@@ -242,7 +242,7 @@ class AboutBirdAppPage extends StatelessWidget {
                 ),
               ),
               SizedBox(height: AppSpacing.sm),
-              Text('拍鸟伴侣', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              Text('拍鸟伴侣', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
               AppBuildIdentityLabel(),
               SizedBox(height: AppSpacing.md),
             ],
@@ -299,7 +299,7 @@ class _AddStorageTargetPageState extends State<AddStorageTargetPage> {
                   child: Icon(Icons.add_rounded, size: 34, color: AppColors.forestPrimary),
                 ),
                 SizedBox(height: AppSpacing.sm),
-                Text('连接新的存储设备', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                Text('连接新的存储设备', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
                 Text(
                   '将移动硬盘或存储卡连接到拍鸟盒子\n系统会自动检测可用空间',
                   textAlign: TextAlign.center,
@@ -360,7 +360,7 @@ class _ArticleSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(color: SettingsTypography.heading, fontSize: 17, fontWeight: FontWeight.w700),
+          style: const TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(body, style: const TextStyle(color: SettingsTypography.secondary, height: 1.55)),

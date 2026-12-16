@@ -131,7 +131,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                   children: [
                     SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                     SizedBox(width: 8),
-                    Text('正在恢复设备…', style: TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
+                    Text('正在恢复设备…', style: TextStyle(color: SettingsTypography.secondary, fontSize: 17)),
                   ],
                 ),
               ),
@@ -309,7 +309,7 @@ class _DeviceRow extends StatelessWidget {
                       Icon(_kindIcon, size: 27, color: online ? AppColors.forestPrimary : AppColors.inkMuted),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
-                        child: Text(device.presentationName, style: SettingsTypography.item.copyWith(fontSize: 18)),
+                        child: Text(device.presentationName, style: SettingsTypography.item.copyWith(fontSize: 20)),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       const Icon(Icons.edit_outlined, size: 20, color: SettingsTypography.secondary),
@@ -377,7 +377,7 @@ class _DeviceRow extends StatelessWidget {
                   Flexible(
                     child: Text(
                       '看到「可以拔出」后再拔盘。',
-                      style: TextStyle(fontSize: 14, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xff894705)),
+                      style: TextStyle(fontSize: 17, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xff894705)),
                     ),
                   ),
                 ],
@@ -387,7 +387,7 @@ class _DeviceRow extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               const Text(
                 '当前无法复制到此设备。',
-                style: TextStyle(color: Color(0xffa33628), fontSize: 14),
+                style: TextStyle(color: Color(0xffa33628), fontSize: 17),
               ),
             ],
           ],
@@ -422,7 +422,7 @@ class _Badge extends StatelessWidget {
       text,
       style: TextStyle(
         color: foreground,
-        fontSize: 14,
+        fontSize: 17,
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -446,7 +446,7 @@ class _ErrorCard extends StatelessWidget {
           Expanded(
             child: Text(
               '${message.title}：${message.message}',
-              style: const TextStyle(color: AppColors.danger, fontSize: 13),
+              style: const TextStyle(color: AppColors.danger, fontSize: 16),
             ),
           ),
         ],

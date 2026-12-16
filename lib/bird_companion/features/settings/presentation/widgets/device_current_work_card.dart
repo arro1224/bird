@@ -100,7 +100,7 @@ class _CurrentWorkRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.forestDeep,
-                      fontSize: 16,
+                      fontSize: 18,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -110,7 +110,7 @@ class _CurrentWorkRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: AppColors.mutedInk,
-                      fontSize: 14,
+                      fontSize: 17,
                       height: 1.25,
                     ),
                   ),
@@ -133,7 +133,7 @@ class _CurrentWorkRow extends StatelessWidget {
                     badge!,
                     style: const TextStyle(
                       color: AppColors.forestDeep,
-                      fontSize: 13,
+                      fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
