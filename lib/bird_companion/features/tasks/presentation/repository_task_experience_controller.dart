@@ -177,6 +177,8 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   bool get hasMoreTasks => _hasMoreJobs;
   @override
   bool get loadingMoreTasks => _loadingMoreJobs;
+  @override
+  BatchSummary? get activeBatch => _currentProject;
   bool get homeInputsReady => _authorityReady;
 
   @override

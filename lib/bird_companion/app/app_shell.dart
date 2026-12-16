@@ -3,9 +3,6 @@ import 'package:aves/bird_companion/core/diagnostics/phone_diagnostic_widgets.da
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/app_router.dart';
 import 'package:aves/bird_companion/app/theme/bird_ui.dart';
-import 'package:aves/bird_companion/core/session/device_session.dart';
-import 'package:aves/bird_companion/core/session/device_session_cubit.dart';
-import 'package:aves/bird_companion/core/widgets/disconnected_banner.dart';
 import 'package:aves/bird_companion/core/widgets/bird_feedback.dart';
 import 'package:aves/bird_companion/core/widgets/lazy_indexed_stack.dart';
 import 'package:aves/bird_companion/core/widgets/tab_back_dispatch.dart';
@@ -14,7 +11,7 @@ import 'package:aves/bird_companion/features/settings/presentation/settings_expe
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_root.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/scheduler.dart';
 
 class BirdAppShell extends StatefulWidget {
   const BirdAppShell({super.key, this.initialIndex = 0, this.initialRoute, this.onGenerateRoute});
@@ -32,8 +29,12 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
   late final ValueNotifier<int> _selectedTab;
   late final ValueNotifier<AlbumFocusRequest?> _albumFocusRequest;
   int _albumFocusGeneration = 0;
-  var _bottomNavigationVisible = true;
+  final _tabRouteHidesBottomNav = <bool>[false, false, false];
+  var _manualBottomNavigationVisible = true;
   final _navigatorKeys = List.generate(3, (_) => GlobalKey<NavigatorState>());
+
+  bool get _bottomNavigationVisible =>
+      _manualBottomNavigationVisible && !_tabRouteHidesBottomNav[_selectedIndex];
 
   @override
   void initState() {
@@ -86,27 +87,15 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
         selectTab: _selectTab,
         openTabRoute: _openTabRoute,
         setBottomNavigationVisible: _setBottomNavigationVisible,
-        // The task tab's connection banner sits above its nested Scaffold.
-        // Consume the top inset here so both the banner and page stay below
-        // the status bar without applying the inset twice inside the page.
+        // V5: 任务页在未连接/断连态自带页内 K7 展台与离线快照重连入口，
+        // 顶部不再叠加全局 DisconnectedBanner，避免双条断连提示打架。
         child: SafeArea(
-          top: _selectedIndex == 1,
+          top: false,
           bottom: false,
           left: false,
           right: false,
           child: Column(
             children: [
-              if (_selectedIndex == 1)
-                BlocBuilder<DeviceSessionCubit, DeviceSessionState>(
-                  bloc: BirdCompanionScope.of(context).deviceSessionCubit,
-                  builder: (context, state) => DisconnectedBanner(
-                    isVerifying: state.isVerifying,
-                    message: state.message,
-                    isConnected: state.isConnected,
-                    lastUpdatedAt: state.lastUpdatedAt,
-                    onReconnect: () => openReconnectConnection(context),
-                  ),
-                ),
               Expanded(
                 child: LazyIndexedStack(
                   index: _selectedIndex,
@@ -116,7 +105,7 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
                     selectedTab: _selectedTab,
                     navigatorKey: _navigatorKeys[index],
                     onGenerateRoute: widget.onGenerateRoute,
-                    onChildRouteChanged: _setBottomNavigationVisible,
+                    onChildRouteChanged: (visible) => _setTabRouteBottomNavigationVisible(index, visible),
                     root: switch (index) {
                       0 => AlbumHomePage(
                         focusRequest: _albumFocusRequest,
@@ -160,8 +149,22 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
   }
 
   void _setBottomNavigationVisible(bool visible) {
-    if (_bottomNavigationVisible == visible || !mounted) return;
-    setState(() => _bottomNavigationVisible = visible);
+    if (_manualBottomNavigationVisible == visible || !mounted) return;
+    setState(() => _manualBottomNavigationVisible = visible);
+  }
+
+  void _setTabRouteBottomNavigationVisible(int tabIndex, bool visible) {
+    final hide = !visible;
+    if (_tabRouteHidesBottomNav[tabIndex] == hide || !mounted) return;
+    void apply() {
+      if (!mounted || _tabRouteHidesBottomNav[tabIndex] == hide) return;
+      setState(() => _tabRouteHidesBottomNav[tabIndex] = hide);
+    }
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
+    } else {
+      apply();
+    }
   }
 
   void _openAlbumRoot(String projectId) {
@@ -237,7 +240,12 @@ class _TabNavigator extends StatelessWidget {
             if (BirdCompanionScope.maybeOf(context) case final dependencies?) PhoneDiagnosticNavigationObserver(dependencies.phoneDiagnostics, surface: 'tab_$index'),
             if (onChildRouteChanged != null)
               _TabRouteVisibilityObserver(
-                enabled: index == 2,
+                hideAllChildRoutes: index == 2,
+                immersiveRouteNames: const {
+                  BirdRoutes.photoDetail,
+                  BirdRoutes.comparisonReview,
+                  'review/fast-pick',
+                },
                 onChanged: onChildRouteChanged!,
               ),
           ],
@@ -259,27 +267,66 @@ class _TabNavigator extends StatelessWidget {
 }
 
 class _TabRouteVisibilityObserver extends NavigatorObserver {
-  _TabRouteVisibilityObserver({required this.enabled, required this.onChanged});
+  _TabRouteVisibilityObserver({
+    required this.hideAllChildRoutes,
+    required this.immersiveRouteNames,
+    required this.onChanged,
+  });
 
-  final bool enabled;
+  final bool hideAllChildRoutes;
+  final Set<String> immersiveRouteNames;
   final ValueChanged<bool> onChanged;
+  final List<Route<dynamic>> _stack = <Route<dynamic>>[];
+
+  bool _shouldHide(Route<dynamic>? route) {
+    if (route == null || route.isFirst) return false;
+    if (hideAllChildRoutes) return true;
+    final name = route.settings.name;
+    return name != null && immersiveRouteNames.contains(name);
+  }
+
+  void _notify() {
+    final top = _stack.isEmpty ? null : _stack.last;
+    onChanged(!_shouldHide(top));
+  }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
-    if (enabled && previousRoute != null) onChanged(false);
+    if (previousRoute != null && _stack.isEmpty) _stack.add(previousRoute);
+    _stack.add(route);
+    _notify();
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
-    if (enabled && previousRoute?.isFirst == true) onChanged(true);
+    _stack.remove(route);
+    if (previousRoute != null && _stack.isEmpty) _stack.add(previousRoute);
+    _notify();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didRemove(route, previousRoute);
-    if (enabled && (previousRoute == null || previousRoute.isFirst)) onChanged(true);
+    _stack.remove(route);
+    _notify();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+    final idx = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (idx >= 0) {
+      if (newRoute != null) {
+        _stack[idx] = newRoute;
+      } else {
+        _stack.removeAt(idx);
+      }
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+    _notify();
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -35,9 +36,9 @@ class TaskDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
+    value: SystemUiOverlayStyle.dark,
     child: Scaffold(
-      backgroundColor: TaskUi.paper,
+      backgroundColor: TaskUi.canvas,
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) {
@@ -114,32 +115,62 @@ class TaskDetailPage extends StatelessWidget {
   Widget _missingView(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      TaskV4bStageHeader(
-        includeStatusBar: true,
-        showBird: false,
-        child: Row(
-          children: [
-            TaskV4bStageBackButton(onPressed: () => Navigator.of(context).maybePop()),
-            const Expanded(
-              child: Text(
-                '任务详情',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-              ),
-            ),
-            const SizedBox(width: 72),
-          ],
-        ),
-      ),
+      _taskDetailTopBar(context, title: '任务详情'),
+      const Divider(height: 1, thickness: 1, color: TaskUi.sep),
       Padding(
         padding: const EdgeInsets.all(TaskUi.gutter),
         child: Text(
           taskId == null ? '当前没有可显示的任务。' : '该任务已不在当前任务列表（可能已被删除或属于其他盒子）。请返回任务列表刷新。',
-          style: const TextStyle(fontSize: 17, color: TaskUi.muted, height: 1.5),
+          style: const TextStyle(fontSize: 15.5, color: TaskUi.ink2, height: 1.5),
         ),
       ),
     ],
   );
+
+  Widget _taskDetailTopBar(BuildContext context, {required String title, VoidCallback? onHelp}) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Container(
+      color: TaskUi.canvas,
+      padding: EdgeInsets.fromLTRB(4, topPad + 2, 4, 2),
+      child: SizedBox(
+        height: kToolbarHeight,
+        child: NavigationToolbar(
+          centerMiddle: true,
+          middleSpacing: 4,
+          leading: TextButton.icon(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.chevron_left_rounded, size: 26),
+            label: const Text('返回'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+          ),
+          middle: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink),
+          ),
+          trailing: onHelp == null
+              ? const SizedBox(width: 48)
+              : TextButton.icon(
+                  onPressed: onHelp,
+                  icon: const Icon(Icons.help_outline_rounded, size: 21),
+                  label: const Text('帮助'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: TaskUi.ink2,
+                    minimumSize: const Size(0, TaskUi.minTouch),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
 
   Widget _stageHeader(
     BuildContext context, {
@@ -150,10 +181,10 @@ class TaskDetailPage extends StatelessWidget {
     required bool running,
   }) {
     final accent = done
-        ? TaskUi.stageMint
+        ? TaskUi.brandInk
         : task.state == TaskRunState.failed
-        ? TaskUi.stageRose
-        : TaskUi.stageGold;
+        ? TaskUi.danger
+        : TaskUi.amber;
     final unit = task.type == TaskType.fullBackup ? '个文件' : '张';
     final ratio = task.total > 0
         ? (task.processed / task.total).clamp(0.0, 1.0)
@@ -166,96 +197,95 @@ class TaskDetailPage extends StatelessWidget {
         ? '/ ${_count(task.total)} $unit'
         : '$unit已处理';
 
-    return TaskV4bStageHeader(
-      includeStatusBar: true,
-      done: done,
-      showBird: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              TaskV4bStageBackButton(onPressed: () => Navigator.of(context).maybePop()),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-                ),
-              ),
-              TaskV4bStagePillButton(
-                icon: Icons.help_outline_rounded,
-                label: '帮助',
-                onPressed: () => showTaskV4bHelpSheet(
-                  context,
-                  onViewFiles: actionTask.availableActions.contains(TaskAction.exportLog)
-                      ? () => unawaited(_exportLog(context, actionTask))
-                      : null,
-                ),
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _taskDetailTopBar(
+          context,
+          title: title,
+          onHelp: () => showTaskV5HelpSheet(
+            context,
+            helpContext: task.type == TaskType.copy || task.type == TaskType.fullBackup
+                ? TaskV5HelpContext.copy
+                : TaskV5HelpContext.connected,
+            onViewFiles: actionTask.availableActions.contains(TaskAction.exportLog)
+                ? () => unawaited(_exportLog(context, actionTask))
+                : null,
           ),
-          const SizedBox(height: 16),
-          Row(
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 16, TaskUi.gutter, 18),
+          decoration: const BoxDecoration(
+            color: TaskUi.band,
+            border: Border(
+              top: BorderSide(color: TaskUi.sep, width: 1),
+              bottom: BorderSide(color: TaskUi.sep, width: 1),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                _stateLabel(task),
-                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: accent),
+              Row(
+                children: [
+                  Text(
+                    _stateLabel(task),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: accent),
+                  ),
+                  if (timeStr != null) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        timeStr,
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (timeStr != null) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    timeStr,
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+              const SizedBox(height: 8),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 6,
+                children: [
+                  Text(
+                    countText,
+                    style: const TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.w700,
+                      color: TaskUi.ink,
+                      height: 1.0,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      suffix,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+                    ),
+                  ),
+                ],
+              ),
+              if (running && task.total > 0) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 6,
+                    backgroundColor: TaskUi.sep,
+                    valueColor: const AlwaysStoppedAnimation<Color>(TaskUi.brand),
                   ),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 8,
-            children: [
-              Text(
-                countText,
-                style: const TextStyle(
-                  fontSize: 52,
-                  fontWeight: FontWeight.w800,
-                  color: TaskUi.stageText,
-                  height: 1.0,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  suffix,
-                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
-                ),
-              ),
-            ],
-          ),
-          if (running && task.total > 0) ...[
-            const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 7,
-                backgroundColor: Colors.white.withValues(alpha: .16),
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
-              ),
-            ),
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 

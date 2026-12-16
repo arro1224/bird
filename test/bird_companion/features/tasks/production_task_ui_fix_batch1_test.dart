@@ -37,7 +37,6 @@ void main() {
 
       expect(find.byKey(const Key('copy-flow-titlebar')), findsOneWidget);
       expect(find.text('存进硬盘'), findsOneWidget);
-      expect(find.text('选好盘和规则就能开始'), findsOneWidget);
       expect(
         tester.getCenter(find.byKey(const Key('copy-flow-title'))).dx,
         closeTo(160, 1),
@@ -64,8 +63,8 @@ void main() {
         ),
       );
 
-      expect(find.text('确认复制'), findsOneWidget);
-      expect(find.text('步骤 2 / 2 · 最后确认'), findsOneWidget);
+      expect(find.text('存进硬盘'), findsOneWidget);
+      expect(find.text('最后确认'), findsOneWidget);
       expect(
         tester.getCenter(find.byKey(const Key('copy-flow-title'))).dx,
         closeTo(160, 1),

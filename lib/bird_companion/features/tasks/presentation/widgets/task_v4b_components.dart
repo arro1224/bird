@@ -199,11 +199,11 @@ class TaskV4bPrimaryButton extends StatelessWidget {
         disabledBackgroundColor: TaskUi.forest.withValues(alpha: .45),
         disabledForegroundColor: Colors.white.withValues(alpha: .85),
         minimumSize: const Size(double.infinity, TaskUi.primaryButtonHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
         ),
-        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0.3),
       ),
       child: loading
           ? const SizedBox(
@@ -246,7 +246,7 @@ class TaskV4bSecondaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
         ),
-        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        textStyle: const TextStyle(fontSize: 18.5, fontWeight: FontWeight.w600),
       ),
       child: Text(label, textAlign: TextAlign.center),
     ),
@@ -368,13 +368,13 @@ class TaskV4bHairlineRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: 108,
+              width: 118,
               child: Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
-                  color: TaskUi.muted,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w500,
+                  color: TaskUi.ink2,
                 ),
               ),
             ),
@@ -389,20 +389,20 @@ class TaskV4bHairlineRow extends StatelessWidget {
                     value,
                     textAlign: actionLabel != null ? TextAlign.start : TextAlign.end,
                     style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
                       color: TaskUi.ink,
                     ),
                   ),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle!,
                       textAlign: actionLabel != null ? TextAlign.start : TextAlign.end,
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: TaskUi.muted,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w400,
+                        color: TaskUi.ink2,
                       ),
                     ),
                   ],
@@ -414,14 +414,14 @@ class TaskV4bHairlineRow extends StatelessWidget {
               OutlinedButton(
                 onPressed: onAction,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: TaskUi.forest,
-                  side: const BorderSide(color: TaskUi.forest, width: 1.3),
+                  foregroundColor: TaskUi.brandInk,
+                  side: const BorderSide(color: TaskUi.brandBorder, width: 1.2),
                   minimumSize: const Size(0, TaskUi.minTouch),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w600),
                 ),
                 child: Text(actionLabel!),
               ),

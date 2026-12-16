@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
 import 'package:flutter/material.dart';
 
 class TaskPageFrame extends StatelessWidget {
@@ -57,65 +58,73 @@ class TaskFlowHeader extends StatelessWidget {
     return Container(
       key: const Key('task-flow-header'),
       width: double.infinity,
-      color: TaskUi.stage,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      decoration: const BoxDecoration(
+        color: TaskUi.canvas,
+        border: Border(bottom: BorderSide(color: TaskUi.sep, width: 1)),
+      ),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              TextButton.icon(
+          SizedBox(
+            height: 48,
+            child: NavigationToolbar(
+              centerMiddle: true,
+              middleSpacing: 4,
+              leading: TextButton.icon(
                 key: backButtonKey,
                 onPressed: onBack,
                 icon: const Icon(Icons.chevron_left_rounded, size: 22),
                 label: const Text('返回'),
                 style: TextButton.styleFrom(
-                  foregroundColor: TaskUi.stageText,
-                  minimumSize: const Size(0, 44),
+                  foregroundColor: TaskUi.ink,
+                  minimumSize: const Size(0, TaskUi.minTouch),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
                 ),
               ),
-              const Spacer(),
-              if (hasActions)
-                IconTheme(
-                  data: const IconThemeData(color: TaskUi.stageText),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: actions!),
-                )
-              else
-                TaskV4bStagePillButton(
-                  icon: Icons.help_outline_rounded,
-                  label: '帮助',
-                  onPressed: () => showTaskV4bHelpSheet(context),
+              middle: Text(
+                title,
+                key: const Key('task-flow-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: TaskUi.ink,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
-            ],
+              ),
+              trailing: hasActions
+                  ? IconTheme(
+                      data: const IconThemeData(color: TaskUi.ink),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: actions!),
+                    )
+                  : TextButton.icon(
+                      onPressed: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.connected),
+                      icon: const Icon(Icons.help_outline_rounded, size: 19),
+                      label: const Text('帮助'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: TaskUi.ink2,
+                        minimumSize: const Size(0, TaskUi.minTouch),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+            ),
           ),
-          const SizedBox(height: 2),
-          Center(
-            child: Text(
-              title,
-              key: const Key('task-flow-title'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: TaskUi.stageText,
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+              child: Text(
+                subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: TaskUi.ink2, fontSize: 14, fontWeight: FontWeight.w500),
               ),
             ),
-          ),
-          if (subtitle != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              subtitle!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: TaskUi.stageSub, fontSize: 15.5, fontWeight: FontWeight.w600),
-            ),
-          ],
         ],
       ),
     );

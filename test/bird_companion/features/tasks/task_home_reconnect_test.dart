@@ -34,7 +34,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('还没连上盒子'), findsOneWidget);
+    expect(find.text('拍鸟盒子 K7 未连接'), findsOneWidget);
     final button = find.byKey(const Key('task-reconnect-button'));
     await tester.scrollUntilVisible(button, 200, scrollable: find.byType(Scrollable).first);
     await tester.ensureVisible(button);
@@ -62,7 +62,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('还没连上盒子'), findsOneWidget);
+    expect(find.text('拍鸟盒子 K7 未连接'), findsOneWidget);
     expect(find.byKey(const Key('task-reconnect-button')), findsNothing);
   });
 }

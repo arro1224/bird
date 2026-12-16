@@ -1,7 +1,7 @@
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -34,53 +34,49 @@ class _TaskHistoryV4bPageState extends State<TaskHistoryV4bPage> {
     value: SystemUiOverlayStyle.dark,
     child: Scaffold(
       key: const Key('task-history-v4b-page'),
-      backgroundColor: TaskUi.paper,
+      backgroundColor: TaskUi.canvas,
       appBar: AppBar(
-        backgroundColor: TaskUi.paper,
+        backgroundColor: TaskUi.canvas,
         foregroundColor: TaskUi.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        leadingWidth: 92,
+        leadingWidth: 100,
         leading: TextButton.icon(
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.chevron_left_rounded, size: 22),
+          icon: const Icon(Icons.chevron_left_rounded, size: 26),
           label: const Text('返回'),
           style: TextButton.styleFrom(
             foregroundColor: TaskUi.ink,
-            minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.only(left: 6),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            minimumSize: const Size(0, TaskUi.minTouch),
+            padding: const EdgeInsets.only(left: 4),
+            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
           ),
         ),
         centerTitle: true,
         title: const Text(
           '以前的任务',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: TaskUi.ink),
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink),
         ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: TaskUi.hair),
+          child: Divider(height: 1, thickness: 1, color: TaskUi.sep),
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: OutlinedButton.icon(
-                onPressed: () => showTaskV4bHelpSheet(
-                  context,
-                  onViewFiles: widget.onOpenCopyJobs,
-                ),
-                icon: const Icon(Icons.help_outline_rounded, size: 18, color: TaskUi.ink),
-                label: const Text('帮助'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: TaskUi.ink,
-                  backgroundColor: TaskUi.surface,
-                  side: const BorderSide(color: TaskUi.line, width: 1.2),
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
+            padding: const EdgeInsets.only(right: 4),
+            child: TextButton.icon(
+              onPressed: () => showTaskV5HelpSheet(
+                context,
+                helpContext: TaskV5HelpContext.connected,
+                onViewFiles: widget.onOpenCopyJobs,
+              ),
+              icon: const Icon(Icons.help_outline_rounded, size: 21, color: TaskUi.ink2),
+              label: const Text('帮助'),
+              style: TextButton.styleFrom(
+                foregroundColor: TaskUi.ink2,
+                minimumSize: const Size(0, TaskUi.minTouch),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
               ),
             ),
           ),
@@ -116,13 +112,37 @@ class _TaskHistoryV4bPageState extends State<TaskHistoryV4bPage> {
               children: [
                 if (visible.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 48),
-                    child: Center(
-                      child: Text(
-                        _onlyProblems ? '没有出过问题的任务' : '还没有完成过任务',
-                        key: const Key('task-list-empty'),
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                      ),
+                    padding: const EdgeInsets.fromLTRB(16, 72, 16, 48),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: const BoxDecoration(
+                            color: TaskUi.band,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.history_rounded,
+                            size: 32,
+                            color: TaskUi.ink3,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _onlyProblems ? '没有出过问题的任务' : '还没有完成过任务',
+                          key: const Key('task-list-empty'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: TaskUi.ink),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _onlyProblems ? '全部已完成记录均正常' : '挑完照片存入硬盘后，记录会留在这里',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 16.5, color: TaskUi.ink2, height: 1.45),
+                        ),
+                      ],
                     ),
                   )
                 else ...[
@@ -231,14 +251,14 @@ class _TaskHistoryV4bPageState extends State<TaskHistoryV4bPage> {
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: TaskUi.ink),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: TaskUi.ink),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         Text(
                           sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
+                          style: const TextStyle(fontSize: 16.5, color: TaskUi.ink2),
                         ),
                       ],
                     ),
@@ -259,7 +279,7 @@ class _TaskHistoryV4bPageState extends State<TaskHistoryV4bPage> {
                       const SizedBox(width: 6),
                       Text(
                         statusLabel,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: statusColor),
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: statusColor),
                       ),
                     ],
                   ),
@@ -306,7 +326,7 @@ class _DateHeading extends StatelessWidget {
     padding: const EdgeInsets.only(top: 18, bottom: 6),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.muted),
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: TaskUi.ink2),
     ),
   );
 }
@@ -321,10 +341,10 @@ class _HistoryFilterChip extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: 48,
     child: Material(
-      color: selected ? TaskUi.stage : TaskUi.surface,
+      color: selected ? TaskUi.brand : TaskUi.canvas,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
-        side: BorderSide(color: selected ? TaskUi.stage : TaskUi.hair, width: 1.2),
+        side: BorderSide(color: selected ? TaskUi.brand : TaskUi.sep, width: 1.2),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
@@ -333,9 +353,9 @@ class _HistoryFilterChip extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w800,
-              color: selected ? TaskUi.stageText : TaskUi.ink,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : TaskUi.ink,
             ),
           ),
         ),

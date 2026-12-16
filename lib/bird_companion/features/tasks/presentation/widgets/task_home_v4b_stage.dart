@@ -1,14 +1,19 @@
 import 'dart:async';
 
+import 'package:aves/bird_companion/core/models/batch_models.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_v4b_api_helpers.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_home_sections.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_stage_bodies.dart';
 import 'package:flutter/material.dart';
 
-/// 首页主舞台 10 态映射（V4B 01–10 屏）。
+/// 首页主舞台 10 态映射（V5 纯白去卡片化，沿用原状态机语义）。
 enum TaskHomeStageMode {
   offline,       // 01 未连接盒子
   idle,          // 02 待命
@@ -27,11 +32,13 @@ class TaskHomeStageSnapshot {
   const TaskHomeStageSnapshot({
     required this.mode,
     this.primaryTask,
+    this.activeBatch,
     this.pendingReviewCount = 0,
   });
 
   final TaskHomeStageMode mode;
   final TaskSummary? primaryTask;
+  final BatchSummary? activeBatch;
   final int pendingReviewCount;
 }
 
@@ -43,6 +50,7 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
     return const TaskHomeStageSnapshot(mode: TaskHomeStageMode.offline);
   }
   final tasks = controller.tasks;
+  final batch = controller.activeBatch;
   final running = tasks.where(
     (t) => t.state == TaskRunState.running || t.state == TaskRunState.queued,
   );
@@ -52,15 +60,16 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
     return TaskHomeStageSnapshot(
       mode: isCopy ? TaskHomeStageMode.copying : TaskHomeStageMode.organizing,
       primaryTask: first,
+      activeBatch: batch,
     );
   }
   final failed = tasks.where((t) => t.state == TaskRunState.failed);
   if (failed.isNotEmpty) {
-    return TaskHomeStageSnapshot(mode: TaskHomeStageMode.failed, primaryTask: failed.first);
+    return TaskHomeStageSnapshot(mode: TaskHomeStageMode.failed, primaryTask: failed.first, activeBatch: batch);
   }
   final paused = tasks.where((t) => t.state == TaskRunState.paused);
   if (paused.isNotEmpty) {
-    return TaskHomeStageSnapshot(mode: TaskHomeStageMode.paused, primaryTask: paused.first);
+    return TaskHomeStageSnapshot(mode: TaskHomeStageMode.paused, primaryTask: paused.first, activeBatch: batch);
   }
   final pendingCount = tasks.fold<int>(0, (sum, t) => sum + (t.pendingReviewCount ?? 0));
   if (pendingCount > 0) {
@@ -68,6 +77,7 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
     return TaskHomeStageSnapshot(
       mode: TaskHomeStageMode.needsReview,
       primaryTask: target,
+      activeBatch: batch,
       pendingReviewCount: pendingCount,
     );
   }
@@ -77,16 +87,41 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
       return TaskHomeStageSnapshot(
         mode: safeEjected ? TaskHomeStageMode.safeEjected : TaskHomeStageMode.allSaved,
         primaryTask: latestCompleted,
+        activeBatch: batch,
       );
     }
     if (latestCompleted.type == TaskType.aiAnalysis || latestCompleted.type == TaskType.importIndex) {
+      if (batch != null && batch.reviewCount > 0) {
+        return TaskHomeStageSnapshot(
+          mode: TaskHomeStageMode.needsReview,
+          primaryTask: latestCompleted,
+          activeBatch: batch,
+          pendingReviewCount: batch.reviewCount,
+        );
+      }
       return TaskHomeStageSnapshot(
         mode: TaskHomeStageMode.readyToCopy,
         primaryTask: latestCompleted,
+        activeBatch: batch,
       );
     }
   }
-  return const TaskHomeStageSnapshot(mode: TaskHomeStageMode.idle);
+  if (batch != null && batch.totalFiles > 0) {
+    if (batch.reviewCount > 0) {
+      return TaskHomeStageSnapshot(
+        mode: TaskHomeStageMode.needsReview,
+        activeBatch: batch,
+        pendingReviewCount: batch.reviewCount,
+      );
+    }
+    if (batch.analyzedCount > 0) {
+      return TaskHomeStageSnapshot(
+        mode: TaskHomeStageMode.readyToCopy,
+        activeBatch: batch,
+      );
+    }
+  }
+  return TaskHomeStageSnapshot(mode: TaskHomeStageMode.idle, activeBatch: batch);
 }
 
 class TaskHomeV4bStage extends StatefulWidget {
@@ -96,26 +131,36 @@ class TaskHomeV4bStage extends StatefulWidget {
     this.onReconnect,
     this.onOpenTask,
     this.onOpenPendingPhotos,
+    this.onOpenBatchReview,
+    this.onOpenBatchRecommended,
+    this.onOpenPreviewPhoto,
     this.onStartCopy,
     this.onCopyAllDirectly,
     this.onOpenGalleryForTask,
     this.onOpenSdCard,
     this.onControl,
     this.onSafeRemoveCompletedJob,
+    this.onOpenHelpCenter,
     this.defaultTargetStorage,
+    this.previewPhotos = const [],
   });
 
   final TaskExperienceController controller;
   final VoidCallback? onReconnect;
   final ValueChanged<TaskSummary>? onOpenTask;
   final ValueChanged<TaskSummary>? onOpenPendingPhotos;
+  final ValueChanged<String>? onOpenBatchReview;
+  final ValueChanged<String>? onOpenBatchRecommended;
+  final ValueChanged<PhotoSummary>? onOpenPreviewPhoto;
   final VoidCallback? onStartCopy;
   final VoidCallback? onCopyAllDirectly;
   final ValueChanged<TaskSummary>? onOpenGalleryForTask;
   final VoidCallback? onOpenSdCard;
   final Future<void> Function(String taskId, TaskAction action)? onControl;
   final Future<CopySafeRemoval> Function(String copyJobId)? onSafeRemoveCompletedJob;
+  final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
+  final List<PhotoSummary> previewPhotos;
 
   @override
   State<TaskHomeV4bStage> createState() => _TaskHomeV4bStageState();
@@ -134,6 +179,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
     super.dispose();
   }
 
+  /// B1 安全拔卡状态机：409/503 绝不切已安全断开；`keep_until` 到期自动重置。
   Future<void> _handleSafeEject(TaskSummary task) async {
     final handler = widget.onSafeRemoveCompletedJob;
     if (handler == null) {
@@ -206,576 +252,284 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
       _safeEjectExpiryTimer?.cancel();
     }
     final snap = resolveTaskHomeStage(widget.controller, safeEjected: _safeEjected);
-    final hasFocusCard = switch (snap.mode) {
-      TaskHomeStageMode.offline => widget.onReconnect != null,
-      TaskHomeStageMode.paused ||
-      TaskHomeStageMode.needsReview ||
-      TaskHomeStageMode.readyToCopy ||
-      TaskHomeStageMode.allSaved ||
-      TaskHomeStageMode.safeEjected ||
-      TaskHomeStageMode.failed => true,
-      TaskHomeStageMode.idle ||
-      TaskHomeStageMode.organizing ||
-      TaskHomeStageMode.copying => false,
-    };
-    final doneBg = snap.mode == TaskHomeStageMode.allSaved || snap.mode == TaskHomeStageMode.safeEjected;
+    final isOffline = snap.mode == TaskHomeStageMode.offline;
+    final active = snap.primaryTask;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TaskV4bStageHeader(
-          done: doneBg,
-          overlapBottom: hasFocusCard,
-          includeStatusBar: true,
-          heroBird: snap.mode == TaskHomeStageMode.idle,
-          showBird: snap.mode != TaskHomeStageMode.offline && snap.mode != TaskHomeStageMode.failed,
-          topBanner: snap.mode == TaskHomeStageMode.offline ? _offlineBanner(context) : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _topBar(context),
-              const SizedBox(height: 14),
-              _stageBody(context, snap),
-            ],
-          ),
-        ),
-        if (hasFocusCard) _focusCard(context, snap),
-      ],
-    );
-  }
-
-  Widget _offlineBanner(BuildContext context) {
-    final reconnecting = widget.controller.connectionState == TaskConnectionState.reconnecting;
-    final topPad = MediaQuery.paddingOf(context).top;
-    return Container(
-      key: const Key('task-v4b-offline-banner'),
-      color: TaskUi.offlineBanner,
-      padding: EdgeInsets.fromLTRB(16, topPad + 10, 16, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return ColoredBox(
+      color: TaskUi.canvas,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.error_outline_rounded, size: 19, color: TaskUi.stageText),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              reconnecting ? '正在重新连上盒子' : '还没连上盒子',
-              style: const TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w800,
-                color: TaskUi.stageText,
-              ),
+          TaskV5TopBar(
+            title: '任务',
+            backgroundColor: isOffline ? TaskUi.band : TaskUi.canvas,
+            onHelp: () => showTaskV5HelpSheet(
+              context,
+              helpContext: isOffline ? TaskV5HelpContext.offline : TaskV5HelpContext.connected,
+              onViewFiles: active != null && widget.onOpenTask != null ? () => widget.onOpenTask!(active) : null,
+              onRestartBatch: isOffline ? null : widget.onOpenSdCard,
+              onOpenHelpCenter: widget.onOpenHelpCenter,
             ),
           ),
+          if (isOffline)
+            TaskV5OfflineShowcase(
+              reconnecting: widget.controller.connectionState == TaskConnectionState.reconnecting,
+              hasCachedTasks: widget.controller.tasks.isNotEmpty,
+              onReconnect: widget.onReconnect,
+            )
+          else ...[
+            TaskV5TelemetryStrip(
+              connectedLabel: 'K7 已连',
+              connectedOk: true,
+              middleText: () {
+                final count = snap.activeBatch?.totalFiles ?? active?.total ?? 0;
+                return count > 0 ? '卡 ${formatTaskCount(count)} 张' : null;
+              }(),
+              storageText: formatV5StorageTelemetry(widget.defaultTargetStorage),
+              storageAlert: widget.defaultTargetStorage != null && !widget.defaultTargetStorage!.online,
+            ),
+            _connectedBody(snap),
+          ],
         ],
       ),
     );
   }
 
-  Widget _topBar(BuildContext context) {
-    final snap = resolveTaskHomeStage(widget.controller, safeEjected: _safeEjected);
-    final active = snap.primaryTask;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text(
-          '任务',
-          style: TextStyle(
-            fontSize: TaskUi.pageTitle,
-            fontWeight: FontWeight.w800,
-            color: TaskUi.stageText,
-            height: 1.1,
-          ),
-        ),
-        TaskV4bStagePillButton(
-          key: const Key('task-help-button'),
-          icon: Icons.help_outline_rounded,
-          label: '帮助',
-          onPressed: () => showTaskV4bHelpSheet(
-            context,
-            onViewFiles: active != null && widget.onOpenTask != null
-                ? () => widget.onOpenTask!(active)
-                : null,
-            onRestartBatch: widget.onOpenSdCard,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _eyebrow({
-    required String label,
-    required Color color,
-    IconData? icon,
-    String? rightText,
-    Key? labelKey,
-  }) => Row(
-    children: [
-      if (icon != null) ...[
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 6),
-      ],
-      Text(
-        label,
-        key: labelKey,
-        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: color),
-      ),
-      if (rightText != null && rightText.isNotEmpty) ...[
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            rightText,
-            textAlign: TextAlign.end,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: TaskUi.stageSub,
-            ),
-          ),
-        ),
-      ],
-    ],
-  );
-
-  Widget _stageBody(BuildContext context, TaskHomeStageSnapshot snap) {
+  Widget _connectedBody(TaskHomeStageSnapshot snap) {
     final task = snap.primaryTask;
-    final batchName = task?.sourceBatch?.trim();
-    final rightLabel = (batchName != null && batchName.isNotEmpty) ? batchName : '拍鸟盒子';
-
     return switch (snap.mode) {
-      TaskHomeStageMode.offline => _offlineStageBody(),
-      TaskHomeStageMode.idle => _idleStageBody(),
-      TaskHomeStageMode.organizing || TaskHomeStageMode.copying => _runningStageBody(
+      TaskHomeStageMode.idle => _idleBody(),
+      TaskHomeStageMode.organizing || TaskHomeStageMode.copying => _runningBody(
         task!,
         isCopy: snap.mode == TaskHomeStageMode.copying,
-        rightLabel: rightLabel,
       ),
-      TaskHomeStageMode.paused => _pausedStageBody(task!, rightLabel: rightLabel),
-      TaskHomeStageMode.needsReview => _needsReviewStageBody(snap.pendingReviewCount, rightLabel: rightLabel),
-      TaskHomeStageMode.readyToCopy => _readyToCopyStageBody(task!, rightLabel: rightLabel),
-      TaskHomeStageMode.allSaved => _doneStageBody(task!, ejected: false, rightLabel: rightLabel),
-      TaskHomeStageMode.safeEjected => _doneStageBody(task!, ejected: true, rightLabel: rightLabel),
-      TaskHomeStageMode.failed => _failedStageBody(task!, rightLabel: rightLabel),
+      TaskHomeStageMode.paused => _pausedBody(task!),
+      TaskHomeStageMode.needsReview => TaskV5NeedsReviewBody(
+        task: task,
+        activeBatch: snap.activeBatch,
+        pendingCount: snap.pendingReviewCount,
+        previewPhotos: widget.previewPhotos,
+        onOpenReview: task != null
+            ? (widget.onOpenPendingPhotos != null
+                  ? () => widget.onOpenPendingPhotos!(task)
+                  : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null))
+            : (snap.activeBatch != null && widget.onOpenBatchReview != null
+                  ? () => widget.onOpenBatchReview!(snap.activeBatch!.id)
+                  : null),
+        onOpenRecommended: () {
+          final bid = snap.activeBatch?.id ?? task?.sourceBatchId?.trim();
+          if (bid == null || bid.isEmpty || widget.onOpenBatchRecommended == null) return null;
+          return () => widget.onOpenBatchRecommended!(bid);
+        }(),
+        onOpenPreviewPhoto: widget.onOpenPreviewPhoto,
+        onCopyAllDirectly: widget.onCopyAllDirectly ?? widget.onStartCopy,
+      ),
+      TaskHomeStageMode.readyToCopy => _readyToCopyBody(task, snap.activeBatch),
+      TaskHomeStageMode.allSaved => _doneBody(task!, ejected: false),
+      TaskHomeStageMode.safeEjected => _doneBody(task!, ejected: true),
+      TaskHomeStageMode.failed => _failedBody(task!),
+      TaskHomeStageMode.offline => const SizedBox.shrink(),
     };
   }
 
-  Widget _offlineStageBody() {
-    final reconnecting = widget.controller.connectionState == TaskConnectionState.reconnecting;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _eyebrow(
-          label: reconnecting ? '重连中' : '已断开',
-          labelKey: const Key('task-connection-chip'),
-          color: TaskUi.stageRose,
-          rightText: '照片都在盒子里，没有丢',
-        ),
-        const SizedBox(height: 10),
-        Text(
-          reconnecting ? '正在重新连上盒子' : '请先连上盒子再整理',
-          style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: TaskUi.stageText, height: 1.2),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          '打开盒子电源，连上盒子无线网即可恢复',
-          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub, height: 1.4),
-        ),
-      ],
-    );
-  }
-
-  Widget _idleStageBody() {
+  Widget _idleBody() {
     final storage = widget.defaultTargetStorage;
-    final rightLabel = storage == null
-        ? '盒子已连好'
-        : storage.online
-        ? '${storage.label} 已连好'
-        : '${storage.label} 未连接';
-    final statusLine = storage != null && storage.online
-        ? (storage.availableBytes != null
-            ? '${storage.label} 剩 ${formatV4bStorageBytes(storage.availableBytes!)}，随时可存'
-            : '${storage.label} 已就绪，随时可存')
-        : '现在没有在运行的任务，随时可以开始';
-    return Column(
+    // 顶部三方状态细带已展示目标盘余量，正文不重复复读同一容量数值。
+    final storageLine = storage != null && storage.online
+        ? '${storage.label} 已就绪，插卡整理后随时可存'
+        : '现在没有在运行的任务，插上相机卡就能开始';
+    return Padding(
       key: const Key('task-empty-current'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _eyebrow(
-          label: '等你插卡',
-          labelKey: const Key('task-connection-chip'),
-          color: TaskUi.stageSub,
-          rightText: rightLabel,
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          '插上相机卡，自动整理',
-          style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: TaskUi.stageText, height: 1.2),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          '读卡、认鸟，盒子自己跑完',
-          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: Divider(height: 1, color: TaskUi.stageLine),
-        ),
-        Row(
-          children: [
-            const Icon(Icons.check_rounded, size: 19, color: TaskUi.stageMint),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                statusLine,
-                key: const Key('task-v4b-idle-storage-note'),
-                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.stageText),
-              ),
-            ),
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 20, TaskUi.gutter, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.sd_card_outlined, size: 18, color: TaskUi.brandInk),
+              SizedBox(width: 6),
+              Text('等你插卡', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.brandInk)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            '插上相机卡，自动整理',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.25),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            storageLine,
+            key: const Key('task-v4b-idle-storage-note'),
+            style: const TextStyle(fontSize: 15, color: TaskUi.ink2, height: 1.45),
+          ),
+          if (widget.onOpenSdCard != null) ...[
+            const SizedBox(height: 16),
+            TaskV4bPrimaryButton(label: '扫描相机卡', onPressed: widget.onOpenSdCard),
           ],
-        ),
-      ],
+          const SizedBox(height: 10),
+          const TaskV5SafetyAnchor(text: '只读不删改，相机卡原片不动'),
+        ],
+      ),
     );
   }
 
-  Widget _runningStageBody(
-    TaskSummary task, {
-    required bool isCopy,
-    required String rightLabel,
-  }) {
+  Widget _runningBody(TaskSummary task, {required bool isCopy}) {
+    final waiting = task.waitingForImport;
+    final finishing = task.isFinishing;
+    final stopping = task.pendingCancellation;
+    final activelyAdvancing = !waiting && !finishing && !stopping;
     final remaining = (task.total - task.processed).clamp(0, task.total);
     final ratio = task.total > 0
         ? (task.processed / task.total).clamp(0.0, 1.0)
         : (task.progressPercent / 100.0).clamp(0.0, 1.0);
-    final canPause = task.availableActions.contains(TaskAction.pause);
-    final canCancel = task.availableActions.contains(TaskAction.cancel);
-    final accent = isCopy ? TaskUi.stageGold : TaskUi.stageMint;
+    final canPause = task.availableActions.contains(TaskAction.pause) && !finishing && !stopping;
+    final canCancel = task.availableActions.contains(TaskAction.cancel) && !stopping;
+    final batchName = task.sourceBatch?.trim().isNotEmpty == true ? task.sourceBatch!.trim() : (isCopy ? '存进硬盘' : '整理照片');
 
     return InkWell(
       key: Key('task-running-stage-${task.id}'),
       onTap: widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _eyebrow(
-            label: isCopy ? '正在存硬盘' : '正在整理',
-            labelKey: const Key('task-current-title'),
-            color: accent,
-            icon: Icons.schedule_rounded,
-            rightText: rightLabel,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 6,
-            children: [
-              Text(
-                _fmtCount(task.processed),
-                style: const TextStyle(
-                  fontSize: 46,
-                  fontWeight: FontWeight.w800,
-                  color: TaskUi.stageText,
-                  height: 1.05,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  task.total > 0 ? '/ ${_fmtCount(task.total)} 张' : '张已完成',
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    color: TaskUi.stageSub,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            task.waitingForImport
-                ? '等待导入完成，盒子会自动接着认鸟'
-                : task.total > 0
-                ? '还剩 ${_fmtCount(remaining)} 张${task.remainingMinutes != null ? ' · 约 ${task.remainingMinutes} 分钟' : ''}'
-                : task.etaLabel,
-            key: const Key('task-current-status'),
-            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 7,
-              backgroundColor: Colors.white.withValues(alpha: .16),
-              valueColor: AlwaysStoppedAnimation<Color>(accent),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, color: TaskUi.stageLine),
-          ),
-          Row(
-            children: [
-              Icon(
-                isCopy ? Icons.error_outline_rounded : Icons.check_rounded,
-                size: 19,
-                color: accent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isCopy ? '不用盯着，但先别拔卡和硬盘' : '现在不用管，离开也会继续',
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    color: isCopy ? TaskUi.stageGold : TaskUi.stageText,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (canPause || canCancel) ...[
-            const SizedBox(height: 14),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
               children: [
-                if (canPause)
-                  Expanded(
-                    child: TaskV4bStageActionButton(
-                      key: Key('task-pause-${task.id}'),
-                      label: isCopy ? '暂停存入' : '暂停整理',
-                      onPressed: () => _triggerControl(task, TaskAction.pause),
-                    ),
+                Expanded(
+                  child: Text(
+                    batchName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: TaskUi.ink),
                   ),
-                if (canPause && canCancel) const SizedBox(width: 10),
-                if (canCancel)
-                  Expanded(
-                    child: TaskV4bStageActionButton(
-                      key: Key('task-cancel-${task.id}'),
-                      label: isCopy ? '取消存入' : '取消整理',
-                      onPressed: () => _triggerControl(task, TaskAction.cancel),
-                    ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.schedule_rounded, size: 16, color: isCopy ? TaskUi.amber : TaskUi.brandInk),
+                const SizedBox(width: 4),
+                Text(
+                  isCopy ? '正在存硬盘' : '正在整理',
+                  key: const Key('task-current-title'),
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: isCopy ? TaskUi.amber : TaskUi.brandInk,
                   ),
+                ),
               ],
             ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _pausedStageBody(TaskSummary task, {required String rightLabel}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _eyebrow(
-        label: '已暂停',
-        labelKey: const Key('task-connection-chip'),
-        color: TaskUi.stageGold,
-        icon: Icons.pause_rounded,
-        rightText: rightLabel,
-      ),
-      const SizedBox(height: 10),
-      Text(
-        task.type == TaskType.copy || task.type == TaskType.fullBackup ? '存入已暂停' : '整理已暂停',
-        style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        task.failureReason ?? '已完成 ${_fmtCount(task.processed)} 张都留着，接着跑不重来',
-        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub, height: 1.4),
-      ),
-    ],
-  );
-
-  Widget _needsReviewStageBody(int count, {required String rightLabel}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _eyebrow(
-        label: '要你动手',
-        labelKey: const Key('task-connection-chip'),
-        color: TaskUi.stageGold,
-        icon: Icons.error_outline_rounded,
-        rightText: rightLabel,
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 8,
-        children: [
-          Text(
-            _fmtCount(count),
-            style: const TextStyle(
-              fontSize: 52,
-              fontWeight: FontWeight.w800,
-              color: TaskUi.stageGold,
-              height: 1.0,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text(
-              '张拿不准',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 6),
-      const Text(
-        '挑完这批就能存进硬盘',
-        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub),
-      ),
-    ],
-  );
-
-  Widget _readyToCopyStageBody(TaskSummary task, {required String rightLabel}) {
-    final storage = widget.defaultTargetStorage;
-    final sub = storage != null && storage.online
-        ? '准备存进 ${storage.label}${storage.availableBytes != null ? ' · 剩 ${formatV4bStorageBytes(storage.availableBytes!)}' : ''}'
-        : '可以一键存进外置硬盘';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _eyebrow(
-          label: '可以存硬盘',
-          labelKey: const Key('task-connection-chip'),
-          color: TaskUi.stageMint,
-          icon: Icons.check_rounded,
-          rightText: storage != null && storage.online ? '$rightLabel · ${storage.label}' : rightLabel,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.end,
-          spacing: 8,
-          children: [
-            Text(
-              _fmtCount(task.processed > 0 ? task.processed : task.total),
-              style: const TextStyle(
-                fontSize: 48,
-                fontWeight: FontWeight.w800,
-                color: TaskUi.stageText,
-                height: 1.0,
-                fontFeatures: [FontFeature.tabularFigures()],
+            const SizedBox(height: 10),
+            if (activelyAdvancing) ...[
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 6,
+                children: [
+                  Text(
+                    formatTaskCount(task.processed),
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w700,
+                      color: TaskUi.ink,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Text(
+                    task.total > 0 ? '/ ${formatTaskCount(task.total)} 张' : '张已完成',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.ink2),
+                  ),
+                ],
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(bottom: 6),
-              child: Text(
-                '张已整理好',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+              const SizedBox(height: 4),
+              Text(
+                task.total > 0
+                    ? '还剩 ${formatTaskCount(remaining)} 张${task.remainingMinutes != null ? ' · 约 ${task.remainingMinutes} 分钟' : ''}'
+                    : task.etaLabel,
+                key: const Key('task-current-status'),
+                style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2),
               ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 6,
+                  backgroundColor: TaskUi.sep,
+                  color: TaskUi.brand,
+                ),
+              ),
+            ] else
+              Text(
+                waiting
+                    ? '等盒子把照片导入完，会自动开始识别'
+                    : stopping
+                    ? (task.roundCancellationState?.description ?? '正在安全停止，请等盒子回话')
+                    : '都处理完了，等盒子核对一遍',
+                key: const Key('task-current-status'),
+                style: const TextStyle(fontSize: 15.5, color: TaskUi.ink2, height: 1.45),
+              ),
+            if (canPause || canCancel) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  if (canPause)
+                    Expanded(
+                      child: TaskV4bSecondaryButton(
+                        key: Key('task-pause-${task.id}'),
+                        label: isCopy ? '暂停存入' : '暂停整理',
+                        onPressed: () => _triggerControl(task, TaskAction.pause),
+                      ),
+                    ),
+                  if (canPause && canCancel) const SizedBox(width: 10),
+                  if (canCancel)
+                    Expanded(
+                      child: TaskV4bSecondaryButton(
+                        key: Key('task-cancel-${task.id}'),
+                        label: isCopy ? '取消存入' : '取消整理',
+                        dangerSoft: true,
+                        onPressed: () => _triggerControl(task, TaskAction.cancel),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            TaskV5SafetyAnchor(
+              text: isCopy ? '可以离开页面，存完前先别拔卡和硬盘' : '整理只做分析标记，绝不修改相机卡原片',
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          sub,
-          key: const Key('task-v4b-ready-storage-sub'),
-          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: TaskUi.stageSub),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _doneStageBody(
-    TaskSummary task, {
-    required bool ejected,
-    required String rightLabel,
-  }) {
-    final total = task.total > 0 ? task.total : task.processed;
-    final kept = task.reviewedCount ?? task.processed;
-    final saved = task.processed;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _eyebrow(
-          label: ejected ? '已安全断开' : '已完成',
-          labelKey: const Key('task-connection-chip'),
-          color: TaskUi.stageMint,
-          icon: Icons.check_rounded,
-          rightText: rightLabel,
-        ),
-        const SizedBox(height: 10),
-        Text(
-          ejected ? '现在可以拔卡了' : '都存进硬盘了',
-          style: const TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 12),
-          child: Divider(height: 1, color: TaskUi.stageLine),
-        ),
-        Row(
-          children: [
-            _ledgerCell('拍了', _fmtCount(total), showBorder: false),
-            _ledgerCell('留下', _fmtCount(kept), showBorder: true),
-            _ledgerCell('进硬盘', _fmtCount(saved), showBorder: true),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _ledgerCell(String label, String value, {required bool showBorder}) => Expanded(
-    child: Container(
-      padding: EdgeInsets.only(left: showBorder ? 12 : 0),
-      decoration: showBorder
-          ? const BoxDecoration(border: Border(left: BorderSide(color: TaskUi.stageLine)))
-          : null,
+  Widget _pausedBody(TaskSummary task) {
+    final isCopy = task.type == TaskType.copy || task.type == TaskType.fullBackup;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.stageSub)),
+          const Row(
+            children: [
+              Icon(Icons.pause_circle_outline_rounded, size: 17, color: TaskUi.amber),
+              SizedBox(width: 6),
+              Text('已暂停', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.amber)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            isCopy ? '存入已暂停' : '整理已暂停',
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: TaskUi.ink),
+          ),
           const SizedBox(height: 4),
           Text(
-            value,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: TaskUi.stageText,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
+            task.failureReason ?? '已完成 ${formatTaskCount(task.processed)} 张都留着，继续后会接着做',
+            style: const TextStyle(fontSize: 15, color: TaskUi.ink2, height: 1.45),
           ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _failedStageBody(TaskSummary task, {required String rightLabel}) {
-    final failed = task.failedCount ?? 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _eyebrow(
-          label: '需要重试',
-          labelKey: const Key('task-connection-chip'),
-          color: TaskUi.stageGold,
-          icon: Icons.error_outline_rounded,
-          rightText: rightLabel,
-        ),
-        const SizedBox(height: 10),
-        Text(
-          failed > 0 ? '有 ${_fmtCount(failed)} 张没存进去' : '任务没能完成',
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-        ),
-      ],
-    );
-  }
-
-  Widget _focusCard(BuildContext context, TaskHomeStageSnapshot snap) {
-    final task = snap.primaryTask;
-    final Widget content = switch (snap.mode) {
-      TaskHomeStageMode.offline => TaskV4bPrimaryButton(
-        key: const Key('task-reconnect-button'),
-        label: '重新连接',
-        onPressed: widget.onReconnect,
-      ),
-      TaskHomeStageMode.paused => Column(
-        children: [
+          const SizedBox(height: 16),
           TaskV4bPrimaryButton(
-            key: Key('task-resume-${task!.id}'),
-            label: task.type == TaskType.copy || task.type == TaskType.fullBackup ? '继续存入' : '继续整理',
+            key: Key('task-resume-${task.id}'),
+            label: isCopy ? '继续存入' : '继续整理',
             onPressed: task.availableActions.contains(TaskAction.resume)
                 ? () => _triggerControl(task, TaskAction.resume)
                 : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
@@ -784,46 +538,91 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
             const SizedBox(height: 10),
             TaskV4bSecondaryButton(
               key: Key('task-cancel-${task.id}'),
-              label: task.type == TaskType.copy || task.type == TaskType.fullBackup ? '取消存入' : '取消整理',
+              label: isCopy ? '取消存入' : '取消整理',
               dangerSoft: true,
               onPressed: () => _triggerControl(task, TaskAction.cancel),
             ),
           ],
         ],
       ),
-      TaskHomeStageMode.needsReview => Column(
+    );
+  }
+
+  Widget _readyToCopyBody(TaskSummary? task, BatchSummary? batch) {
+    final storage = widget.defaultTargetStorage;
+    final sub = storage != null && storage.online
+        ? '准备存进 ${storage.label}${storage.availableBytes != null ? ' · 剩 ${formatV4bStorageBytes(storage.availableBytes!)}' : ''}'
+        : '可以一键存进外置硬盘';
+    final title = (batch?.name.trim().isNotEmpty == true)
+        ? batch!.name.trim()
+        : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
+    final readyCount = batch != null && batch.totalFiles > 0
+        ? (batch.keepCount > 0 ? batch.keepCount : batch.analyzedCount)
+        : ((task?.processed ?? 0) > 0 ? task!.processed : (task?.total ?? 0));
+    final batchId = batch?.id ?? task?.sourceBatchId?.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 14, TaskUi.gutter, 14),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            '可逐张挑片，也可以跳过直接全存',
-            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.ink),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: TaskUi.ink),
+                ),
+              ),
+              const Icon(Icons.check_circle_outline_rounded, size: 15, color: TaskUi.brandInk),
+              const SizedBox(width: 4),
+              const Text('可以存硬盘', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: TaskUi.brandInk)),
+            ],
           ),
-          const SizedBox(height: 12),
-          TaskV4bPrimaryButton(
-            key: Key('task-need-${task!.id}'),
-            label: '挑这 ${_fmtCount(snap.pendingReviewCount)} 张',
-            onPressed: widget.onOpenPendingPhotos != null
-                ? () => widget.onOpenPendingPhotos!(task)
-                : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+          const SizedBox(height: 8),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 6,
+            children: [
+              Text(
+                formatTaskCount(readyCount),
+                style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  color: TaskUi.ink,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const Text('张已整理好', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.ink2)),
+            ],
           ),
-          if (widget.onCopyAllDirectly != null || widget.onStartCopy != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            sub,
+            key: const Key('task-v4b-ready-storage-sub'),
+            style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2),
+          ),
+          if (widget.previewPhotos.isNotEmpty) ...[
             const SizedBox(height: 10),
-            TaskV4bSecondaryButton(
-              key: const Key('task-v4b-skip-review-copy-all'),
-              label: '跳过挑片，直接全存',
-              onPressed: widget.onCopyAllDirectly ?? widget.onStartCopy,
+            TaskV5PhotoMosaic(
+              photos: widget.previewPhotos,
+              totalCount: readyCount > 0 ? readyCount : null,
+              onTapPhoto: widget.onOpenPreviewPhoto,
+              onTapMore: batchId != null && batchId.isNotEmpty && widget.onOpenBatchReview != null
+                  ? () => widget.onOpenBatchReview!(batchId)
+                  : null,
             ),
           ],
-        ],
-      ),
-      TaskHomeStageMode.readyToCopy => Column(
-        children: [
+          const SizedBox(height: 14),
           TaskV4bPrimaryButton(
             key: const Key('task-v4b-start-copy'),
             label: '存进硬盘',
             onPressed: widget.onStartCopy ?? (widget.onOpenTask != null && task != null ? () => widget.onOpenTask!(task) : null),
           ),
-          if ((task != null && widget.onOpenGalleryForTask != null) || widget.onCopyAllDirectly != null) ...[
+          if ((task != null && widget.onOpenGalleryForTask != null) ||
+              (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null) ||
+              widget.onCopyAllDirectly != null) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -833,8 +632,15 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
                       label: '看挑好的',
                       onPressed: () => widget.onOpenGalleryForTask!(task),
                     ),
+                  )
+                else if (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null)
+                  Expanded(
+                    child: TaskV4bSecondaryButton(
+                      label: '看挑好的',
+                      onPressed: () => widget.onOpenBatchRecommended!(batchId),
+                    ),
                   ),
-                if (task != null && widget.onOpenGalleryForTask != null && widget.onCopyAllDirectly != null)
+                if (((task != null && widget.onOpenGalleryForTask != null) || (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null)) && widget.onCopyAllDirectly != null)
                   const SizedBox(width: 10),
                 if (widget.onCopyAllDirectly != null)
                   Expanded(
@@ -847,146 +653,171 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               ],
             ),
           ],
+          const SizedBox(height: 10),
+          const TaskV5SafetyAnchor(text: '相机卡原片不动，重名文件默认跳过'),
         ],
       ),
-      TaskHomeStageMode.allSaved => _doneFocusCard(task!, ejected: false),
-      TaskHomeStageMode.safeEjected => _doneFocusCard(task!, ejected: true),
-      TaskHomeStageMode.failed => _failedFocusCard(task!),
-      _ => const SizedBox.shrink(),
-    };
-    return TaskV4bFocusCard(child: content);
-  }
-
-  Widget _doneFocusCard(TaskSummary task, {required bool ejected}) {
-    final targetName = widget.defaultTargetStorage?.label ?? '外置盘';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!ejected) ...[
-          const Row(
-            children: [
-              Icon(Icons.check_rounded, size: 19, color: TaskUi.forest),
-              SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '核对过没少，点下方就能拔卡',
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.ink),
-                ),
-              ),
-            ],
-          ),
-          if (_safeRemoveError != null) ...[
-            const SizedBox(height: 10),
-            TaskV4bLeftAnchorError(
-              title: '先别拔卡',
-              detail: _safeRemoveError!,
-            ),
-          ],
-          const SizedBox(height: 12),
-          TaskV4bPrimaryButton(
-            key: const Key('task-v4b-safe-eject'),
-            label: _safeRemoving ? '正在安全断开…' : '安全拔卡',
-            loading: _safeRemoving,
-            onPressed: _safeRemoving ? null : () => unawaited(_handleSafeEject(task)),
-          ),
-        ] else ...[
-          Container(
-            key: const Key('task-v4b-safe-ejected-banner'),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: TaskUi.forestSoft,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: TaskUi.forestBorder, width: 1.2),
-            ),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 17,
-                  backgroundColor: TaskUi.forest,
-                  child: Icon(Icons.check_rounded, size: 20, color: Colors.white),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '相机卡和$targetName已断开',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: TaskUi.forest),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        '现在直接拔下即可，放心离开',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TaskV4bSecondaryButton(
-                label: '看照片',
-                onPressed: widget.onOpenGalleryForTask != null
-                    ? () => widget.onOpenGalleryForTask!(task)
-                    : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TaskV4bSecondaryButton(
-                label: '整理新卡',
-                onPressed: widget.onOpenSdCard,
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
-  Widget _failedFocusCard(TaskSummary task) {
+  Widget _doneBody(TaskSummary task, {required bool ejected}) {
+    final total = task.total > 0 ? task.total : task.processed;
+    final kept = task.reviewedCount ?? task.processed;
+    final saved = task.processed;
+    final targetName = widget.defaultTargetStorage?.label ?? '外置盘';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline_rounded, size: 17, color: TaskUi.brandInk),
+              const SizedBox(width: 6),
+              Text(
+                ejected ? '已安全断开' : '已完成',
+                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            ejected ? '现在可以拔卡了' : '都存进硬盘了',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: TaskUi.ink),
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              children: [
+                _ledgerCell('拍了', formatTaskCount(total)),
+                const VerticalDivider(width: 20, thickness: 1, color: TaskUi.sep),
+                _ledgerCell('留下', formatTaskCount(kept)),
+                const VerticalDivider(width: 20, thickness: 1, color: TaskUi.sep),
+                _ledgerCell('进硬盘', formatTaskCount(saved)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (!ejected) ...[
+            if (_safeRemoveError != null) ...[
+              TaskV4bLeftAnchorError(title: '先别拔卡', detail: _safeRemoveError!),
+              const SizedBox(height: 12),
+            ],
+            TaskV4bPrimaryButton(
+              key: const Key('task-v4b-safe-eject'),
+              label: _safeRemoving ? '正在安全断开…' : '安全拔卡',
+              loading: _safeRemoving,
+              onPressed: _safeRemoving ? null : () => unawaited(_handleSafeEject(task)),
+            ),
+          ] else
+            Container(
+              key: const Key('task-v4b-safe-ejected-banner'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: TaskUi.brandSoft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, size: 22, color: TaskUi.brand),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '相机卡和$targetName已断开',
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.brandInk),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '现在直接拔下即可，放心离开',
+                          style: TextStyle(fontSize: 14.5, color: TaskUi.ink2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TaskV4bSecondaryButton(
+                  label: '看照片',
+                  onPressed: widget.onOpenGalleryForTask != null
+                      ? () => widget.onOpenGalleryForTask!(task)
+                      : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TaskV4bSecondaryButton(label: '整理新卡', onPressed: widget.onOpenSdCard),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ledgerCell(String label, String value) => Expanded(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 14, color: TaskUi.ink3)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            color: TaskUi.ink,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _failedBody(TaskSummary task) {
     final failed = task.failedCount ?? 0;
     final done = (task.processed - failed).clamp(0, task.processed);
     final canRetry = task.availableActions.contains(TaskAction.retry);
     final title = task.failureReason?.trim().isNotEmpty == true ? task.failureReason! : '读取或写入时暂时中断了';
     final detail = task.total > 0
-        ? (failed > 0 ? '共 ${_fmtCount(task.total)} 张，仅这 ${_fmtCount(failed)} 张没完成。' : '共 ${_fmtCount(task.total)} 张，本次未能完成。')
+        ? (failed > 0 ? '共 ${formatTaskCount(task.total)} 张，仅这 ${formatTaskCount(failed)} 张没完成。' : '共 ${formatTaskCount(task.total)} 张，本次未能完成。')
         : '点下方查看详情或重试。';
-    final reassurance = done > 0 ? '其余 ${_fmtCount(done)} 张都在硬盘里，原片没丢' : '相机卡上的原片都在，没有丢';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TaskV4bLeftAnchorError(title: title, detail: detail, reassurance: reassurance),
-        const SizedBox(height: 14),
-        TaskV4bPrimaryButton(
-          key: Key('task-need-${task.id}'),
-          label: canRetry ? (failed > 0 ? '重试这 ${_fmtCount(failed)} 张' : '再试一次') : '查看原因',
-          onPressed: canRetry
-              ? () => _triggerControl(task, TaskAction.retry)
-              : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
-        ),
-        const SizedBox(height: 10),
-        TaskV4bSecondaryButton(
-          label: '查看详情',
-          onPressed: widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null,
-        ),
-      ],
+    final reassurance = done > 0 ? '其余 ${formatTaskCount(done)} 张都在硬盘里，原片没丢' : '相机卡上的原片都在，没有丢';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: TaskUi.dangerBand,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: TaskV4bLeftAnchorError(title: title, detail: detail, reassurance: reassurance),
+          ),
+          const SizedBox(height: 14),
+          TaskV4bPrimaryButton(
+            key: Key('task-need-${task.id}'),
+            label: canRetry ? (failed > 0 ? '重试这 ${formatTaskCount(failed)} 张' : '再试一次') : '查看原因',
+            onPressed: canRetry
+                ? () => _triggerControl(task, TaskAction.retry)
+                : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+          ),
+          const SizedBox(height: 10),
+          TaskV4bSecondaryButton(
+            label: '查看详情',
+            onPressed: widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null,
+          ),
+        ],
+      ),
     );
   }
-}
-
-String _fmtCount(int value) {
-  final digits = value.toString();
-  final buffer = StringBuffer();
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
-    buffer.write(digits[i]);
-  }
-  return buffer.toString();
 }

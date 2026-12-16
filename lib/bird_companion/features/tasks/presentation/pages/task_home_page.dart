@@ -1,26 +1,20 @@
 import 'dart:async';
 
 import 'package:aves/bird_companion/app/bird_route_args.dart';
-import 'package:aves/bird_companion/app/theme/app_colors.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_history_v4b_page.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_home_v4b_stage.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_home_sections.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_stage_bodies.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// 任务首页（大字版，四段结构）。
-///
-/// 自上而下回答四个问题：
-/// 1. 正在运行 —— 盒子此刻在干什么
-/// 2. 需要你处理 —— 有什么非我不可
-/// 3. 开始新的 —— 我想主动做什么
-/// 4. 以前的任务 —— 过去做过什么
-///
-/// 设计说明见 `doc/任务/1125_任务界面UI设计/02_适老化与只动视觉_说明`。
+/// 任务首页（V5 V3 纯白通栏去卡片化基线）。
 class TaskHomePage extends StatelessWidget {
   const TaskHomePage({
     super.key,
@@ -32,11 +26,15 @@ class TaskHomePage extends StatelessWidget {
     this.onCopyAllDirectly,
     this.onOpenCopyJobs,
     this.onOpenGallery,
+    this.onOpenGroupReview,
+    this.onOpenPreviewPhoto,
     this.onReconnect,
     this.onControl,
     this.copyRecoveryBanner,
     this.onSafeRemoveCompletedJob,
+    this.onOpenHelpCenter,
     this.defaultTargetStorage,
+    this.previewPhotos = const [],
   });
 
   final TaskExperienceController controller;
@@ -47,24 +45,27 @@ class TaskHomePage extends StatelessWidget {
   final VoidCallback? onCopyAllDirectly;
   final VoidCallback? onOpenCopyJobs;
   final ValueChanged<GalleryArgs>? onOpenGallery;
+  final ValueChanged<GroupReviewArgs>? onOpenGroupReview;
+  final ValueChanged<PhotoSummary>? onOpenPreviewPhoto;
   final VoidCallback? onReconnect;
   final Future<void> Function(String taskId, TaskAction action)? onControl;
   final Widget? copyRecoveryBanner;
   final Future<CopySafeRemoval> Function(String copyJobId)? onSafeRemoveCompletedJob;
+  final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
-
-  static const _sectionGap = SizedBox(height: TaskUi.sectionGap);
+  final List<PhotoSummary> previewPhotos;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
+    value: SystemUiOverlayStyle.dark,
     child: Scaffold(
       key: const Key('task-home-page'),
-      backgroundColor: TaskUi.paper,
+      backgroundColor: TaskUi.canvas,
       body: ListenableBuilder(
         listenable: controller,
         builder: (context, _) {
           final snap = resolveTaskHomeStage(controller);
+          final isOffline = snap.mode == TaskHomeStageMode.offline;
           final extraRunning = _runningTasks(controller.tasks)
               .where((t) => t.id != snap.primaryTask?.id)
               .toList(growable: false);
@@ -75,6 +76,7 @@ class TaskHomePage extends StatelessWidget {
           final extraNeeds = _needs()
               .where((item) => !stageCoversNeed || item.taskId != snap.primaryTask?.id)
               .toList(growable: false);
+
           return SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             child: Column(
@@ -85,42 +87,47 @@ class TaskHomePage extends StatelessWidget {
                   onReconnect: onReconnect,
                   onOpenTask: _openTask,
                   onOpenPendingPhotos: _openPendingPhotos,
+                  onOpenBatchReview: (batchId) {
+                    if (onOpenGroupReview != null) {
+                      onOpenGroupReview!(GroupReviewArgs(batchId));
+                    } else if (onOpenGallery != null) {
+                      onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(keepState: 'pending'), restoreSavedView: false));
+                    }
+                  },
+                  onOpenBatchRecommended: onOpenGallery == null
+                      ? null
+                      : (batchId) => onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(recommendedOnly: true), restoreSavedView: false)),
                   onStartCopy: () => _activateType(TaskType.copy),
                   onCopyAllDirectly: onCopyAllDirectly ?? () => _activateType(TaskType.copy),
                   onOpenGalleryForTask: _openTaskGallery,
                   onOpenSdCard: () => _activateType(TaskType.importIndex),
                   onControl: onControl,
                   onSafeRemoveCompletedJob: onSafeRemoveCompletedJob,
+                  onOpenHelpCenter: onOpenHelpCenter,
                   defaultTargetStorage: defaultTargetStorage,
+                  previewPhotos: previewPhotos,
+                  onOpenPreviewPhoto: onOpenPreviewPhoto,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (controller.error != null && controller.tasks.isNotEmpty) ...[
-                        _ReadStateNotice(
-                          lastConfirmedAt: controller.lastConfirmedAt,
-                          onRetry: controller.loading ? null : controller.refreshFromBox,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      if (extraRunning.isNotEmpty) ...[
-                        _runningSection(extraRunning),
-                        _sectionGap,
-                      ],
-                      if (extraNeeds.isNotEmpty) ...[
-                        _needsSection(extraNeeds),
-                        _sectionGap,
-                      ],
-                      if (snap.mode != TaskHomeStageMode.allSaved && snap.mode != TaskHomeStageMode.safeEjected) ...[
-                        _startSection(context, snap.mode),
-                        const SizedBox(height: 18),
-                      ],
-                      _historyEntryLink(context),
-                    ],
-                  ),
-                ),
+                if (isOffline) ...[
+                  _offlineSections(context),
+                ] else ...[
+                  if (controller.error != null && controller.tasks.isNotEmpty)
+                    _readStateBand(
+                      lastConfirmedAt: controller.lastConfirmedAt,
+                      onRetry: controller.loading ? null : controller.refreshFromBox,
+                    ),
+                  if (extraRunning.isNotEmpty) ...[
+                    const TaskV5BandGap(),
+                    _extraRunningSection(extraRunning),
+                  ],
+                  if (extraNeeds.isNotEmpty) ...[
+                    const TaskV5BandGap(),
+                    _extraNeedsSection(extraNeeds),
+                  ],
+                  const TaskV5BandGap(),
+                  _utilitySection(context, snap.mode),
+                ],
+                const SizedBox(height: 24),
               ],
             ),
           );
@@ -129,71 +136,261 @@ class TaskHomePage extends StatelessWidget {
     ),
   );
 
-  Widget _historyEntryLink(BuildContext context) {
-    final finished = controller.tasks
-        .where((t) => t.state == TaskRunState.completed || t.state == TaskRunState.cancelled || t.state == TaskRunState.failed)
-        .toList(growable: false);
+  // ---------------------------------------------------------------- 屏 1 未连接下方区块
+
+  Widget _offlineSections(BuildContext context) {
+    final finished = _finishedTasks(controller.tasks);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionLabelRow(label: '没有盒子也能用'),
+        TaskV5FlatRow(
+          key: const Key('task-v5-phone-bird-id'),
+          leading: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: TaskUi.brandSoft,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.photo_camera_outlined, size: 22, color: TaskUi.brandInk),
+          ),
+          title: '用手机识鸟',
+          subtitle: '挑一张手机里的鸟片认鸟种',
+          trailingText: '去试试',
+          showBottomDivider: false,
+          onTap: () => showTaskV5PhoneBirdIdSheet(context),
+        ),
+        const TaskV5BandGap(),
+        _SectionLabelRow(
+          label: '上次拍摄',
+          trailingLabel: finished.isNotEmpty ? '全部 ${finished.length} 次' : '全部',
+          trailingKey: const Key('task-history-entry-link'),
+          onTrailingTap: () => _openHistoryPage(context),
+        ),
+        if (finished.isEmpty)
+          const Padding(
+            key: Key('task-v5-recent-history'),
+            padding: EdgeInsets.fromLTRB(TaskUi.gutter, 4, TaskUi.gutter, 16),
+            child: Text(
+              '还没有历史拍摄记录。连上盒子挑完第一批鸟片后，会自动留在这里方便回看。',
+              style: TextStyle(fontSize: 14.5, color: TaskUi.ink2, height: 1.5),
+            ),
+          )
+        else
+          Column(
+            key: const Key('task-v5-recent-history'),
+            children: [
+              for (var i = 0; i < finished.take(2).length; i++)
+                _recentHistoryRow(finished[i], showDivider: i == 0 && finished.length > 1),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _recentHistoryRow(TaskSummary task, {required bool showDivider}) {
+    final failed = task.failedCount ?? 0;
+    final hasProblem = failed > 0 || task.state == TaskRunState.failed;
+    final title = task.type == TaskType.fullBackup
+        ? '备份整张卡'
+        : (task.sourceBatch?.trim().isNotEmpty == true ? task.sourceBatch!.trim() : _actionLabel(task.type));
+    final count = task.processed > 0 ? task.processed : task.total;
+    final unit = task.type == TaskType.fullBackup ? '个文件' : '张';
+    final datePart = task.finishedAt != null ? '${task.finishedAt!.toLocal().month}月${task.finishedAt!.toLocal().day}日 · ' : '';
+    return TaskV5FlatRow(
+      key: Key('task-recent-${task.id}'),
+      title: title,
+      subtitle: '$datePart${formatTaskCount(count)} $unit',
+      statusText: failed > 0
+          ? '$failed 个文件没存进去'
+          : (task.state == TaskRunState.failed ? '上次未能完成' : '已完成'),
+      statusIcon: hasProblem ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+      statusColor: hasProblem ? TaskUi.danger : TaskUi.brandInk,
+      showBottomDivider: showDivider,
+      onTap: () => _openTask(task),
+    );
+  }
+
+  // ---------------------------------------------------------------- 屏 2 下方工具与补充区块
+
+  Widget _utilitySection(BuildContext context, TaskHomeStageMode stageMode) {
+    final capabilities = controller.taskHomeCapabilities;
+    final importCap = capabilities.where((c) => c.type == TaskType.importIndex).firstOrNull;
+    final backupCap = capabilities.where((c) => c.type == TaskType.fullBackup).firstOrNull;
+    final syncCap = capabilities.where((c) => c.type == TaskType.sync).firstOrNull;
+    final showStartTools = stageMode != TaskHomeStageMode.allSaved && stageMode != TaskHomeStageMode.safeEjected;
+    // 设计稿屏 2（待挑片 / 待命）底部保持简洁：待挑片态只留「备份整张卡 + 以前的任务」，
+    // 待命态顶部已有「扫描相机卡」主按钮，不再重复堆一行「导入新照片」。
+    final showImportRow = showStartTools &&
+        importCap != null &&
+        stageMode != TaskHomeStageMode.needsReview &&
+        stageMode != TaskHomeStageMode.idle;
+    final finished = _finishedTasks(controller.tasks);
     final latest = finished.firstOrNull;
-    final subtitle = latest == null
-        ? '查看历史整理与存盘记录'
+    final historySub = latest == null
+        ? null
         : () {
             final name = latest.type == TaskType.fullBackup
                 ? '备份整张卡'
                 : (latest.sourceBatch?.trim().isNotEmpty == true ? latest.sourceBatch!.trim() : _actionLabel(latest.type));
             final count = latest.processed > 0 ? latest.processed : latest.total;
             final unit = latest.type == TaskType.fullBackup ? '个文件' : '张';
-            final tail = (latest.failedCount ?? 0) > 0
-                ? '${latest.failedCount} 张没存进去'
-                : '${_count(count)} $unit';
+            final tail = (latest.failedCount ?? 0) > 0 ? '${latest.failedCount} 张没存进去' : '${formatTaskCount(count)} $unit';
             return '$name · $tail';
           }();
-    return InkWell(
-      key: const Key('task-history-entry-link'),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => TaskHistoryV4bPage(
-            controller: controller,
-            onOpenTask: onOpenTask,
-            onOpenCurrentTask: onOpenCurrentTask,
-            onOpenCopyJobs: onOpenCopyJobs,
-            copyRecoveryBanner: copyRecoveryBanner,
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showImportRow)
+          TaskV5FlatRow(
+            key: const Key('task-action-importIndex'),
+            title: importCap.label?.trim().isNotEmpty == true ? importCap.label! : '导入新照片',
+            subtitle: importCap.enabled ? (importCap.hint ?? importCap.description) : (importCap.disabledReason ?? '当前暂不可用'),
+            trailingText: '去导入',
+            enabled: importCap.enabled,
+            disabledBadge: _shortReason(importCap.disabledReason),
+            onTap: () => _activateType(TaskType.importIndex),
+          ),
+        if (showStartTools && backupCap != null)
+          TaskV5FlatRow(
+            key: const Key('task-action-fullBackup'),
+            title: backupCap.label?.trim().isNotEmpty == true ? backupCap.label! : '备份整张卡',
+            subtitle: backupCap.enabled ? null : (backupCap.disabledReason ?? '当前暂不可用'),
+            trailingText: '去备份',
+            enabled: backupCap.enabled,
+            disabledBadge: _shortReason(backupCap.disabledReason),
+            onTap: () => _activateType(TaskType.fullBackup),
+          ),
+        if (syncCap != null && syncCap.enabled)
+          TaskV5FlatRow(
+            key: const Key('task-action-sync'),
+            title: syncCap.label?.trim().isNotEmpty == true ? syncCap.label! : '同步离线修改',
+            subtitle: syncCap.description,
+            trailingText: '去同步',
+            onTap: () => _activateType(TaskType.sync),
+          ),
+        if (_canShowDirectCopyAll(stageMode))
+          TaskV5FlatRow(
+            key: const Key('task-home-direct-copy-all'),
+            title: '跳过挑片，直接全存',
+            subtitle: '把当前这一批照片全部存进硬盘',
+            trailingText: '全存',
+            onTap: onCopyAllDirectly ?? () => _activateType(TaskType.copy),
+          ),
+        TaskV5FlatRow(
+          key: const Key('task-history-entry-link'),
+          title: '以前的任务',
+          subtitle: historySub,
+          trailingText: '全部',
+          showBottomDivider: false,
+          onTap: () => _openHistoryPage(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _extraRunningSection(List<TaskSummary> running) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _SectionLabelRow(label: '其余进行中'),
+      for (var i = 0; i < running.length; i++)
+        TaskV5FlatRow(
+          key: i == 0 ? const Key('task-current-card') : Key('task-running-${running[i].id}'),
+          title: _actionLabel(running[i].type),
+          subtitle: running[i].total > 0
+              ? '已完成 ${formatTaskCount(running[i].processed)} / ${formatTaskCount(running[i].total)} 张'
+              : running[i].etaLabel,
+          trailingText: '查看',
+          showBottomDivider: i != running.length - 1,
+          onTap: () => _openTask(running[i]),
+        ),
+    ],
+  );
+
+  Widget _extraNeedsSection(List<_NeedItem> needs) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _SectionLabelRow(label: '需要你处理'),
+      for (var i = 0; i < needs.length; i++)
+        TaskV5FlatRow(
+          key: Key('task-need-${needs[i].taskId}'),
+          title: needs[i].title,
+          subtitle: needs[i].subtitle,
+          trailingText: needs[i].actionLabel,
+          statusColor: needs[i].hot ? TaskUi.amber : TaskUi.ink2,
+          showBottomDivider: i != needs.length - 1,
+          onTap: needs[i].onTap,
+        ),
+    ],
+  );
+
+  Widget _readStateBand({required DateTime? lastConfirmedAt, VoidCallback? onRetry}) => Container(
+    key: const Key('task-read-state-notice'),
+    padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 12, 8, 12),
+    decoration: const BoxDecoration(
+      color: TaskUi.amberBand,
+      border: Border(bottom: BorderSide(color: TaskUi.sep, width: 1)),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.cloud_off_rounded, color: TaskUi.amber, size: 19),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '读取失败，下面是上次确认的状态',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: TaskUi.amber),
+              ),
+              Text(
+                lastConfirmedAt == null
+                    ? '盒子上的任务可能已经变化，原片安全。'
+                    : '${_formatTime(lastConfirmedAt)} 读取的，盒子上的任务可能已经变化。',
+                style: const TextStyle(fontSize: 14, color: TaskUi.ink2),
+              ),
+            ],
           ),
         ),
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: TaskUi.hair, width: 1)),
+        TextButton(
+          key: const Key('task-read-state-retry'),
+          onPressed: onRetry,
+          style: TextButton.styleFrom(
+            foregroundColor: TaskUi.brandInk,
+            minimumSize: const Size(0, TaskUi.minTouch),
+            textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          ),
+          child: const Text('重新读取'),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '以前的任务',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: TaskUi.ink),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              '查看 ›',
-              style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.forest),
-            ),
-          ],
+      ],
+    ),
+  );
+
+  // ---------------------------------------------------------------- 路由与辅助逻辑
+
+  void _openHistoryPage(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TaskHistoryV4bPage(
+          controller: controller,
+          onOpenTask: onOpenTask,
+          onOpenCurrentTask: onOpenCurrentTask,
+          onOpenCopyJobs: onOpenCopyJobs,
+          copyRecoveryBanner: copyRecoveryBanner,
         ),
       ),
     );
+  }
+
+  void _openTask(TaskSummary task) {
+    final open = onOpenTask;
+    if (open != null) {
+      open(task.id);
+      return;
+    }
+    if (task.id == controller.currentTaskOrNull?.id) onOpenCurrentTask?.call();
   }
 
   void _openTaskGallery(TaskSummary task) {
@@ -206,214 +403,31 @@ class TaskHomePage extends StatelessWidget {
     openGallery(GalleryArgs(batchId, restoreSavedView: false));
   }
 
-  // ---------------------------------------------------------------- running
-
-  Widget _runningSection(List<TaskSummary> running) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _SectionHeader(label: '其余进行中', count: running.length),
-      const SizedBox(height: 12),
-      for (final task in running) ...[
-        _RunningCard(task: task, onOpen: () => _openTask(task), onControl: onControl, controller: controller),
-        if (task != running.last) const SizedBox(height: TaskUi.cardGap),
-      ],
-    ],
-  );
-
-  void _openTask(TaskSummary task) {
-    final open = onOpenTask;
-    if (open != null) {
-      open(task.id);
-      return;
-    }
-    if (task.id == controller.currentTaskOrNull?.id) onOpenCurrentTask?.call();
-  }
-
-  /// 「N 个文件还没定」直接进那批照片，并按「未标记」过滤；没有入口参数时退回任务详情。
+  /// 一期优先路由至现有 `/group-review`；未传 `onOpenGroupReview` 时兼容走 `onOpenGallery`；无批次号退回任务详情。
   void _openPendingPhotos(TaskSummary task) {
-    final openGallery = onOpenGallery;
     final batchId = task.sourceBatchId?.trim();
-    if (openGallery == null || batchId == null || batchId.isEmpty) {
+    if (batchId == null || batchId.isEmpty) {
       _openTask(task);
       return;
     }
-    openGallery(
-      GalleryArgs(
-        batchId,
-        pendingCount: task.pendingReviewCount,
-        initialQuery: const PhotoQuery(keepState: 'pending'),
-        restoreSavedView: false,
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------- needs
-
-  Widget _needsSection(List<_NeedItem> needs) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionHeader(label: '需要你处理', count: needs.length, hot: true),
-        const SizedBox(height: 12),
-        Container(
-          decoration: TaskUi.cardDecoration,
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var index = 0; index < needs.length; index++) ...[
-                _NeedRow(item: needs[index]),
-                if (index != needs.length - 1) const Divider(height: 1.5, thickness: 1.5, color: Color(0xE6E1DBCC)),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  List<_NeedItem> _needs() {
-    final items = <_NeedItem>[];
-    final tasks = controller.tasks;
-
-    for (final task in tasks.where((task) => task.state == TaskRunState.failed)) {
-      final failed = task.failedCount ?? 0;
-      final done = task.processed - failed;
-      final reason = task.failureReason ?? '点开看看原因';
-      items.add(
-        _NeedItem(
-          taskId: task.id,
-          icon: Icons.error_outline_rounded,
-          hot: true,
-          title: failed > 0 ? '$failed 张没成功' : '${_actionLabel(task.type)}失败',
-          // 先说为什么，再补一句"已经做完的没丢"——老人最担心这个（07 规范 §2 第 3 段）。
-          subtitle: done > 0 ? '$reason，已经做完的 $done 张没丢' : reason,
-          actionLabel: '查看原因',
-          onTap: () => _openTask(task),
+    final openGroupReview = onOpenGroupReview;
+    if (openGroupReview != null) {
+      openGroupReview(GroupReviewArgs(batchId));
+      return;
+    }
+    final openGallery = onOpenGallery;
+    if (openGallery != null) {
+      openGallery(
+        GalleryArgs(
+          batchId,
+          pendingCount: task.pendingReviewCount,
+          initialQuery: const PhotoQuery(keepState: 'pending'),
+          restoreSavedView: false,
         ),
       );
+      return;
     }
-
-    final pendingReview = tasks.fold<int>(0, (sum, task) => sum + (task.pendingReviewCount ?? 0));
-    if (pendingReview > 0) {
-      final target = tasks.firstWhere(
-        (task) => (task.pendingReviewCount ?? 0) > 0,
-        orElse: () => tasks.first,
-      );
-      items.add(
-        _NeedItem(
-          taskId: target.id,
-          icon: Icons.photo_library_outlined,
-          hot: true,
-          title: '$pendingReview 个文件还没定',
-          subtitle: '定了才会复制',
-          actionLabel: '查看这 $pendingReview 个文件',
-          // 直接落到这批照片，并用「未标记」筛子，省掉用户在相册里自己找。
-          onTap: () => _openPendingPhotos(target),
-        ),
-      );
-    }
-
-    for (final task in tasks.where((task) => task.state == TaskRunState.paused)) {
-      items.add(
-        _NeedItem(
-          taskId: task.id,
-          icon: Icons.pause_circle_outline_rounded,
-          hot: false,
-          title: '${_actionLabel(task.type)}暂停了',
-          // 有原因就写原因（例如盘被拔了），没有才写"继续后会接着做"。
-          subtitle: task.failureReason ?? '继续后会接着做',
-          actionLabel: '继续',
-          onTap: () {
-            final control = onControl;
-            if (control != null) {
-              unawaited(control(task.id, TaskAction.resume));
-            } else {
-              controller.performAction(task.id, TaskAction.resume);
-            }
-          },
-        ),
-      );
-    }
-
-    // 不截断：被截掉的暂停任务在「以前的任务」里也看不到，等于凭空消失。
-    return items;
-  }
-
-  // ---------------------------------------------------------------- start
-
-  Widget _startSection(BuildContext context, TaskHomeStageMode stageMode) {
-    final capabilities = controller.taskHomeCapabilities;
-    // V4B 设计稿：首页只放 2 张并排手账板（导入新照片 / 备份整张卡）；
-    // 识别与存盘均由主舞台自然接力，不再作为并列格子平铺。
-    final primaryTypes = [TaskType.importIndex, TaskType.fullBackup];
-    final tiles = <TaskHomeActionCapability>[
-      for (final type in primaryTypes)
-        ...capabilities.where((item) => item.type == type),
-    ];
-    if (tiles.length < 2) {
-      for (final item in capabilities) {
-        if (item.type != TaskType.sync && !tiles.any((t) => t.type == item.type)) {
-          tiles.add(item);
-          if (tiles.length == 2) break;
-        }
-      }
-    }
-    final sync = capabilities.where((item) => item.type == TaskType.sync).firstOrNull;
-    final rightHint = switch (stageMode) {
-      TaskHomeStageMode.offline => '连上盒子可用',
-      TaskHomeStageMode.organizing => '忙完可用',
-      TaskHomeStageMode.copying => '存完可用',
-      TaskHomeStageMode.paused => '取消后可用',
-      _ => null,
-    };
-    final sectionTitle = stageMode == TaskHomeStageMode.idle ? '手动开始' : '开始新的';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(child: _SectionHeader(label: sectionTitle)),
-            if (rightHint != null)
-              Text(
-                rightHint,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1);
-            final singleColumn = constraints.maxWidth < 320 || scale >= 1.4;
-            final tileExtent = scale >= 1.4 ? 176.0 : (scale >= 1.2 ? 140.0 : 122.0);
-            return GridView.builder(
-              key: const Key('task-action-grid'),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: singleColumn ? 1 : 2,
-                mainAxisExtent: tileExtent,
-                crossAxisSpacing: TaskUi.cardGap,
-                mainAxisSpacing: TaskUi.cardGap,
-              ),
-              itemCount: tiles.length,
-              itemBuilder: (context, index) => _StartTile(
-                capability: tiles[index],
-                onTap: () => _activateType(tiles[index].type),
-              ),
-            );
-          },
-        ),
-        if (sync != null && sync.enabled) ...[
-          const SizedBox(height: TaskUi.cardGap),
-          _SyncRow(capability: sync, onTap: () => _activateType(TaskType.sync)),
-        ],
-        if (_canShowDirectCopyAll(stageMode)) ...[
-          const SizedBox(height: 14),
-          _directCopyAllRow(),
-        ],
-      ],
-    );
+    _openTask(task);
   }
 
   bool _canShowDirectCopyAll(TaskHomeStageMode mode) {
@@ -430,42 +444,6 @@ class TaskHomePage extends StatelessWidget {
     return onCopyAllDirectly != null || (copyCap?.enabled == true);
   }
 
-  Widget _directCopyAllRow() => InkWell(
-    key: const Key('task-home-direct-copy-all'),
-    onTap: onCopyAllDirectly ?? () => _activateType(TaskType.copy),
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: TaskUi.hair, width: 1)),
-      ),
-      child: const Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '跳过挑片，直接全存',
-                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800, color: TaskUi.ink),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  '把当前这一批照片全部存进硬盘',
-                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: 10),
-          Text(
-            '全存 ›',
-            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: TaskUi.forest),
-          ),
-        ],
-      ),
-    ),
-  );
-
   void _activateType(TaskType type) {
     final capability = controller.taskHomeCapabilities.where((item) => item.type == type).firstOrNull;
     if (capability?.enabled != true) return;
@@ -475,540 +453,152 @@ class TaskHomePage extends StatelessWidget {
     }
     onStartTask?.call(type);
   }
+
+  List<_NeedItem> _needs() {
+    final items = <_NeedItem>[];
+    final tasks = controller.tasks;
+    for (final task in tasks.where((task) => task.state == TaskRunState.failed)) {
+      final failed = task.failedCount ?? 0;
+      final done = task.processed - failed;
+      final reason = task.failureReason ?? '点开看看原因';
+      items.add(
+        _NeedItem(
+          taskId: task.id,
+          hot: true,
+          title: failed > 0 ? '$failed 张没成功' : '${_actionLabel(task.type)}失败',
+          subtitle: done > 0 ? '$reason，已经做完的 $done 张没丢' : reason,
+          actionLabel: '查看原因',
+          onTap: () => _openTask(task),
+        ),
+      );
+    }
+    final pendingReview = tasks.fold<int>(0, (sum, task) => sum + (task.pendingReviewCount ?? 0));
+    if (pendingReview > 0) {
+      final target = tasks.firstWhere((task) => (task.pendingReviewCount ?? 0) > 0, orElse: () => tasks.first);
+      items.add(
+        _NeedItem(
+          taskId: target.id,
+          hot: true,
+          title: '$pendingReview 个文件还没定',
+          subtitle: '定了才会复制',
+          actionLabel: '去挑片',
+          onTap: () => _openPendingPhotos(target),
+        ),
+      );
+    }
+    for (final task in tasks.where((task) => task.state == TaskRunState.paused)) {
+      items.add(
+        _NeedItem(
+          taskId: task.id,
+          hot: false,
+          title: '${_actionLabel(task.type)}暂停了',
+          subtitle: task.failureReason ?? '继续后会接着做',
+          actionLabel: '继续',
+          onTap: () {
+            final control = onControl;
+            if (control != null) {
+              unawaited(control(task.id, TaskAction.resume));
+            } else {
+              controller.performAction(task.id, TaskAction.resume);
+            }
+          },
+        ),
+      );
+    }
+    return items;
+  }
+
+  static List<TaskSummary> _runningTasks(List<TaskSummary> tasks) =>
+      tasks.where((t) => t.state == TaskRunState.running || t.state == TaskRunState.queued).toList(growable: false);
+
+  static List<TaskSummary> _finishedTasks(List<TaskSummary> tasks) => tasks
+      .where((t) => t.state == TaskRunState.completed || t.state == TaskRunState.cancelled || t.state == TaskRunState.failed)
+      .toList(growable: false);
+
+  static String _actionLabel(TaskType type) => switch (type) {
+    TaskType.importIndex => '导入新照片',
+    TaskType.aiAnalysis => '分析照片',
+    TaskType.copy => '存进硬盘',
+    TaskType.fullBackup => '备份整张卡',
+    TaskType.sync => '同步修改',
+  };
+
+  static String? _shortReason(String? reason) {
+    if (reason == null || reason.trim().isEmpty) return '暂不可用';
+    final text = reason.trim();
+    if (text.contains('未连接') || text.contains('断开')) return '未连盒子';
+    if (text.contains('卡')) return '没插卡';
+    if (text.contains('进行中') || text.contains('占用')) return '正忙';
+    return text.length <= 6 ? text : '暂不可用';
+  }
+
+  static String _formatTime(DateTime value) {
+    final local = value.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
 }
 
-// ================================================================== widgets
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label, this.count, this.hot = false});
-
-  final String label;
-  final int? count;
-  final bool hot;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Text(label, style: TaskUi.sectionLabel),
-      if (count != null) ...[
-        const SizedBox(width: 9),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: hot ? AppColors.amberLight : const Color(0x8CD8DDCF),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: hot ? const Color(0xFF7E4E0C) : TaskUi.secondaryInk,
-            ),
-          ),
-        ),
-      ],
-    ],
-  );
-}
-
-/// 读取失败时明确「下面不是实时状态」，并保留重试入口；不清空已知任务。
-class _ReadStateNotice extends StatelessWidget {
-  const _ReadStateNotice({required this.lastConfirmedAt, this.onRetry});
-
-  final DateTime? lastConfirmedAt;
-  final Future<void> Function()? onRetry;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    key: const Key('task-read-state-notice'),
-    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-    decoration: BoxDecoration(
-      color: AppColors.amberLight,
-      borderRadius: BorderRadius.circular(TaskUi.buttonRadius),
-      border: Border.all(color: const Color(0x80C57A18), width: 1.5),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.cloud_off_rounded, color: Color(0xFF7E4E0C), size: 22),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '读取失败，下面是上次确认的状态',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: Color(0xFF7E4E0C), height: 1.3),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                lastConfirmedAt == null
-                    ? '盒子上的任务可能已经变化，可以再读一次。'
-                    : '${_formatTime(lastConfirmedAt!)} 读取的，盒子上的任务可能已经变化。',
-                style: const TextStyle(fontSize: 13.5, color: TaskUi.secondaryInk, height: 1.4),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        TextButton(
-          key: const Key('task-read-state-retry'),
-          onPressed: onRetry,
-          child: const Text('重新读取', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-        ),
-      ],
-    ),
-  );
-}
-
-class _RunningCard extends StatelessWidget {
-  const _RunningCard({
-    required this.task,
-    required this.onOpen,
-    required this.controller,
-    this.onControl,
+class _SectionLabelRow extends StatelessWidget {
+  const _SectionLabelRow({
+    required this.label,
+    this.trailingLabel,
+    this.trailingKey,
+    this.onTrailingTap,
   });
 
-  final TaskSummary task;
-  final VoidCallback onOpen;
-  final TaskExperienceController controller;
-  final Future<void> Function(String taskId, TaskAction action)? onControl;
-
-  @override
-  Widget build(BuildContext context) {
-    final waiting = task.waitingForImport;
-    final finishing = task.isFinishing;
-    return GestureDetector(
-      key: const Key('task-current-card'),
-      onTap: onOpen,
-      child: Container(
-        padding: const EdgeInsets.all(TaskUi.cardPadding),
-        decoration: TaskUi.cardDecoration,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(_typeIcon(task.type), color: AppColors.forestPrimary, size: 26),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _actionLabel(task.type),
-                    key: const Key('task-current-title'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TaskUi.headline,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _StatusChip(task: task),
-              ],
-            ),
-            const SizedBox(height: 7),
-            Text(
-              task.sourceBatch ?? _fallbackMeta(task.type),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TaskUi.captionText,
-            ),
-            const SizedBox(height: 12),
-            if (waiting || finishing || task.pendingCancellation)
-              Text(
-                waiting
-                    ? '盒子正在导入照片，完成后自动开始识别。'
-                    : task.pendingCancellation
-                    ? (task.roundCancellationState?.description ?? (task.roundStopping ? '盒子正在安全停止本轮处理。' : '停止结果待确认，请核对原任务。'))
-                    : '已经处理完，等盒子核对结果。',
-                style: TaskUi.bodyText,
-              )
-            else ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          const TextSpan(text: '已完成 '),
-                          TextSpan(
-                            text: _count(task.processed),
-                            style: const TextStyle(
-                              fontSize: TaskUi.numberLarge,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.forestPrimary,
-                            ),
-                          ),
-                          const TextSpan(text: ' 张'),
-                        ],
-                      ),
-                      style: TaskUi.bodyText,
-                    ),
-                  ),
-                  Text(
-                    '还剩 ${_count((task.total - task.processed).clamp(0, task.total))} 张',
-                    style: const TextStyle(fontSize: TaskUi.bodySmall, fontWeight: FontWeight.w600, color: TaskUi.secondaryInk),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: LinearProgressIndicator(
-                  value: (task.progressPercent / 100).clamp(0, 1),
-                  minHeight: 9,
-                  color: AppColors.forestPrimary,
-                  backgroundColor: AppColors.divider,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    task.etaLabel,
-                    key: const Key('task-current-eta'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TaskUi.captionText,
-                  ),
-                ),
-                if (task.availableActions.contains(TaskAction.pause) && !finishing && !task.pendingCancellation)
-                  _GhostButton(
-                    key: const Key('task-current-pause'),
-                    label: '暂停',
-                    onPressed: () {
-                      final control = onControl;
-                      if (control != null) {
-                        unawaited(control(task.id, TaskAction.pause));
-                      } else {
-                        controller.performAction(task.id, TaskAction.pause);
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _fallbackMeta(TaskType type) => switch (type) {
-    TaskType.importIndex => '相机卡',
-    TaskType.aiAnalysis => '当前批次',
-    TaskType.copy => '复制到目标盘',
-    TaskType.fullBackup => '整张卡',
-    TaskType.sync => '本地与盒子',
-  };
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.task});
-
-  final TaskSummary task;
-
-  @override
-  Widget build(BuildContext context) {
-    final (String label, Color background, Color foreground) = switch (task) {
-      _ when task.waitingForImport => ('等待导入完成', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ when task.pendingCancellation => (task.roundCancellationState?.label ?? (task.roundStopping ? '正在停止' : '待确认'), const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ when task.isFinishing => ('收尾中', AppColors.forestSoft, AppColors.forestPrimary),
-      _ when task.state == TaskRunState.failed => (
-        (task.failedCount ?? 0) > 0 ? '有 ${task.failedCount} 张没成功' : '失败',
-        AppColors.dangerSoft,
-        AppColors.danger,
-      ),
-      _ when task.state == TaskRunState.paused => ('已暂停', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ when task.state == TaskRunState.completed => ('已完成', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ when task.state == TaskRunState.cancelled => ('已取消', const Color(0x8CD8DDCF), TaskUi.secondaryInk),
-      _ => ('进行中', AppColors.forestSoft, AppColors.forestPrimary),
-    };
-    return Container(
-      key: const Key('task-current-status'),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(9)),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.clip,
-        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: foreground),
-      ),
-    );
-  }
-}
-
-class _NeedRow extends StatelessWidget {
-  const _NeedRow({required this.item});
-
-  final _NeedItem item;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    key: Key('task-need-${item.taskId}'),
-    onTap: item.onTap,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: item.hot ? AppColors.amberLight : const Color(0xE6DDE8D4),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(item.icon, size: 19, color: item.hot ? const Color(0xFF7E4E0C) : AppColors.forestPrimary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TaskUi.headline),
-                const SizedBox(height: 2),
-                Text(item.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TaskUi.captionText),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 190),
-              child: _GhostButton(label: item.actionLabel, onPressed: item.onTap),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _StartTile extends StatelessWidget {
-  const _StartTile({required this.capability, required this.onTap});
-
-  final TaskHomeActionCapability capability;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = capability.enabled;
-    return InkWell(
-      key: Key('task-action-${capability.type.name}'),
-      borderRadius: BorderRadius.circular(TaskUi.tileRadius),
-      onTap: enabled ? onTap : null,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
-        decoration: BoxDecoration(
-          color: enabled ? TaskUi.surface : TaskUi.paperDeep.withValues(alpha: .72),
-          borderRadius: BorderRadius.circular(TaskUi.tileRadius),
-          border: Border.all(color: enabled ? TaskUi.hair : TaskUi.line.withValues(alpha: .7), width: 1.3),
-          boxShadow: enabled ? const [BoxShadow(color: Color(0x0A172721), blurRadius: 10, offset: Offset(0, 3))] : null,
-        ),
-        child: Stack(
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  _typeIcon(capability.type),
-                  size: 24,
-                  color: enabled ? TaskUi.forest : TaskUi.muted,
-                ),
-                const SizedBox(height: 9),
-                Text(
-                  _v4bTileTitle(capability.type),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: enabled ? TaskUi.ink : TaskUi.muted,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  _tileHint(capability.type),
-                  key: Key('task-action-reason-${capability.type.name}'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
-                ),
-              ],
-            ),
-            if (!enabled)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Text(
-                  _shortReason(capability.disabledReason) ?? '暂不可用',
-                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: TaskUi.muted),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _v4bTileTitle(TaskType type) => switch (type) {
-    TaskType.importIndex => '导入新照片',
-    TaskType.fullBackup => '备份整张卡',
-    _ => _actionLabel(type),
-  };
-
-  static String _tileHint(TaskType type) => switch (type) {
-    TaskType.importIndex => '手动读这张卡',
-    TaskType.aiAnalysis => '认鸟并挑出好片',
-    TaskType.copy => '把这一批存进硬盘',
-    TaskType.fullBackup => '原样全留底',
-    TaskType.sync => '同步本地修改',
-  };
-
-  /// 卡片上只放 4–5 个字的短理由；完整解释在详情页或点击之后。
-  static String? _shortReason(String? reason) {
-    if (reason == null || reason.trim().isEmpty) return null;
-    final value = reason.trim();
-    if (value.contains('连接')) return '未连接';
-    if (value.contains('存储卡') || value.contains('相机')) return '没插卡';
-    if (value.contains('批次')) return '无批次';
-    if (value.contains('正在') || value.contains('执行')) return '处理中';
-    if (value.contains('占用') || value.contains('使用')) return '占用中';
-    if (value.contains('不支持')) return '不支持';
-    if (value.contains('同步')) return '无待同步';
-    return '暂不可用';
-  }
-}
-
-class _SyncRow extends StatelessWidget {
-  const _SyncRow({required this.capability, required this.onTap});
-
-  final TaskHomeActionCapability capability;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    key: const Key('task-action-sync'),
-    onTap: capability.enabled ? onTap : null,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
-      decoration: const BoxDecoration(
-        border: Border(
-          top: BorderSide(color: TaskUi.hair, width: 1),
-          bottom: BorderSide(color: TaskUi.hair, width: 1),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.sync_rounded,
-            size: 19,
-            color: capability.enabled ? TaskUi.forest : TaskUi.muted,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              capability.enabled ? '有修改还没同步' : '没有待同步的修改',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.ink),
-            ),
-          ),
-          Flexible(
-            child: Text(
-              capability.enabled ? '立即同步 ›' : '暂不可用',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: capability.enabled ? TaskUi.forest : TaskUi.muted,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _GhostButton extends StatelessWidget {
-  const _GhostButton({super.key, required this.label, required this.onPressed});
-
   final String label;
-  final VoidCallback? onPressed;
+  final String? trailingLabel;
+  final Key? trailingKey;
+  final VoidCallback? onTrailingTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: TaskUi.secondaryButtonHeight,
-    child: OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.forestPrimary,
-        side: const BorderSide(color: Color(0x73194E2A), width: 1.5),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
-        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
-      ),
-      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 14, 8, 2),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.ink3),
+          ),
+        ),
+        if (trailingLabel != null && onTrailingTap != null)
+          TextButton(
+            key: trailingKey,
+            onPressed: onTrailingTap,
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.brandInk,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(trailingLabel!),
+                const Icon(Icons.chevron_right_rounded, size: 17),
+              ],
+            ),
+          ),
+      ],
     ),
   );
 }
-
-// ================================================================== helpers
-
-List<TaskSummary> _runningTasks(List<TaskSummary> tasks) => tasks.where((task) => task.state == TaskRunState.running || task.state == TaskRunState.queued).toList(growable: false);
-
-String _actionLabel(TaskType type) => switch (type) {
-  TaskType.importIndex => '导入照片',
-  TaskType.aiAnalysis => '分析照片',
-  TaskType.copy => '复制照片',
-  TaskType.fullBackup => '备份整卡',
-  TaskType.sync => '同步',
-};
-
-String _formatTime(DateTime value) {
-  final local = value.toLocal();
-  String two(int part) => part.toString().padLeft(2, '0');
-  return '${local.month}月${local.day}日 ${two(local.hour)}:${two(local.minute)}';
-}
-
-String _count(int value) {
-  final digits = value.toString();
-  final buffer = StringBuffer();
-  for (var index = 0; index < digits.length; index++) {
-    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write(',');
-    buffer.write(digits[index]);
-  }
-  return buffer.toString();
-}
-
-IconData _typeIcon(TaskType type) => switch (type) {
-  TaskType.importIndex => Icons.sd_card_outlined,
-  TaskType.aiAnalysis => Icons.image_search_outlined,
-  TaskType.copy => Icons.copy_all_outlined,
-  TaskType.fullBackup => Icons.backup_outlined,
-  TaskType.sync => Icons.sync_rounded,
-};
 
 class _NeedItem {
   const _NeedItem({
     required this.taskId,
-    required this.icon,
+    required this.hot,
     required this.title,
     required this.subtitle,
     required this.actionLabel,
     required this.onTap,
-    this.hot = false,
   });
 
   final String taskId;
-  final IconData icon;
+  final bool hot;
   final String title;
   final String subtitle;
   final String actionLabel;
   final VoidCallback onTap;
-  final bool hot;
 }
