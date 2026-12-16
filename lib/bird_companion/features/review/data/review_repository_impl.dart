@@ -5,6 +5,7 @@ import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/review/data/review_api.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/domain/review_save_receipt.dart';
+import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 import 'package:aves/bird_companion/core/network/connectivity_monitor.dart';
 import 'package:aves/bird_companion/core/storage/pending_operation_store.dart';
@@ -13,7 +14,7 @@ import 'package:aves/bird_companion/core/storage/local_cache.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/core/sync/sync_coordinator.dart';
 
-class ReviewRepositoryImpl implements ReviewRepository, RemoteReviewConflictResolver, AuthoritativeReviewWriter, SyncedReviewReceiptConsumer, AiSpeciesRestorer {
+class ReviewRepositoryImpl implements ReviewRepository, PhotoHistoryReader, RemoteReviewConflictResolver, AuthoritativeReviewWriter, SyncedReviewReceiptConsumer, AiSpeciesRestorer, PhotoUndoWriter {
   ReviewRepositoryImpl(
     this._api,
     this._connectivity,
@@ -90,6 +91,127 @@ class ReviewRepositoryImpl implements ReviewRepository, RemoteReviewConflictReso
         ),
       );
     }
+  }
+
+  @override
+  Future<List<VersionHistory>> photoHistory(String fileId) async {
+    final namespace = _cacheNamespace();
+    final generation = _api.sessionGeneration;
+    final rows = await _api.history(fileId);
+    _ensureNamespace(namespace);
+    if (_api.sessionGeneration != generation) throw const SyncDeferred();
+    return rows;
+  }
+
+  @override
+  Future<int?> currentPhotoVersion(String fileId) async {
+    final namespace = _cacheNamespace();
+    final generation = _api.sessionGeneration;
+    final version = await _api.photoVersion(fileId);
+    _ensureNamespace(namespace);
+    if (_api.sessionGeneration != generation) throw const SyncDeferred();
+    return version;
+  }
+
+  String _photoUndoKey(String namespace, String? projectId, String fileId) => 'album:review-undo:${Uri.encodeComponent(namespace)}:${Uri.encodeComponent(projectId ?? '')}:${Uri.encodeComponent(fileId)}';
+
+  @override
+  ReviewUndoEntry? recentPhotoUndo(String fileId, {String? projectId}) {
+    try {
+      final raw = _cache.read<Map>(_photoUndoKey(_cacheNamespace(), projectId, fileId));
+      if (raw == null) return null;
+      final entry = ReviewUndoEntry.fromJson(Map<String, dynamic>.from(raw));
+      final version = entry.after.version;
+      return entry.after.fileId == fileId && version != null && entry.matchesVersion(version) ? entry : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _rememberPhotoUndo(String namespace, String? projectId, UserDecision? before, UserDecision after) async {
+    if (before == null || after.version == null) return;
+    final entry = ReviewUndoEntry(before: before, after: after, confirmed: true);
+    if (!entry.matchesVersion(after.version!)) return;
+    try {
+      _ensureNamespace(namespace);
+      await _cache.write(_photoUndoKey(namespace, projectId, after.fileId), entry.toJson());
+    } catch (_) {
+      // The current detail can still use its confirmed receipt if cache storage fails.
+    }
+  }
+
+  @override
+  bool hasPendingPhotoWrites(String fileId, {String? projectId}) => _pending.readAll().any(
+    (item) => item.deviceId == _activeDeviceId && item.isReviewEdit && (item.remainingFileIds.contains(fileId) || projectId != null && item.projectId == projectId),
+  );
+
+  @override
+  Future<ReviewSaveReceipt> undoConfirmedReview(ReviewUndoEntry entry, {String? projectId}) async {
+    final device = _activeDeviceId;
+    final namespace = _cacheNamespace();
+    final generation = _api.sessionGeneration;
+    final version = entry.after.version;
+    final fileId = entry.after.fileId;
+    if (device == null || version == null || !entry.matchesVersion(version)) throw const ReviewUndoUnavailable('缺少这项修改的确认记录');
+
+    void checkSession() {
+      _ensureNamespace(namespace);
+      if (_activeDeviceId != device || _api.sessionGeneration != generation) throw const ReviewUndoUnavailable('盒子连接已变化，请重新打开修改记录');
+    }
+
+    return _pending.serializeProjectGuarded(device, projectId, () async {
+      if (!await _businessAvailable()) throw const ReviewUndoUnavailable('连接原盒子后才能撤销');
+      checkSession();
+      if (hasPendingPhotoWrites(fileId, projectId: projectId)) throw const ReviewUndoUnavailable('请先处理待同步的照片修改');
+      final fresh = await _api.detail(fileId);
+      checkSession();
+      final current = fresh.decision;
+      if (fresh.photo.summary.id != fileId || fresh.photo.summary.version != version || current?.version != version || UserDecisionPatch.diff(entry.after, current!).hasChanges) {
+        throw const ReviewUndoUnavailable('照片已有新的修改，请重新核对修改记录');
+      }
+
+      final desired = UserDecision.fromJson({...entry.before.toJson(), 'version': version, 'updated_at': DateTime.now().toIso8601String()});
+      final patch = UserDecisionPatch.diff(current, desired);
+      final now = DateTime.now();
+      final operation = PendingOperation(
+        id: 'review-undo-$fileId-${now.microsecondsSinceEpoch}',
+        type: PendingOperationType.updateReview,
+        payload: patch.toJson(),
+        createdAt: now,
+        version: version,
+        deviceId: device,
+        projectId: projectId,
+        fileId: fileId,
+        schemaVersion: 3,
+        versionScope: 'photo',
+      );
+      await _pending.save(operation);
+      try {
+        checkSession();
+        if (_pending.hasPredecessor(operation)) throw const ReviewUndoUnavailable('请先处理待同步的照片修改');
+        final photo = await _sendReview(operation, namespace, patch: patch);
+        checkSession();
+        final accepted = _decisionWithAuthoritativePhoto(desired, photo);
+        if (accepted.version != version + 1 || UserDecisionPatch.diff(desired, accepted).hasChanges) throw const ReviewUndoUnavailable('暂时无法确认撤销结果');
+        await _acceptAuthoritativeDecision(accepted, strict: true);
+        _publishDecisionChanged(deviceId: device, projectId: projectId, fileId: fileId, beforeKeepState: current.keepState, afterKeepState: accepted.keepState, authoritativeVersion: accepted.version, queued: false);
+        await _pending.remove(operation.id);
+        try {
+          await _cache.remove(_photoUndoKey(namespace, projectId, fileId));
+        } catch (_) {
+          // Any retained inverse is tied to the superseded photo version.
+        }
+        return ReviewSaveReceipt(authoritativeDecision: accepted, authoritativePhoto: _photoWithDecision(photo, accepted));
+      } catch (error) {
+        final retained = _pending.read(operation.id);
+        if (retained?.requestSent == true && !(error is ApiException && error.statusCode == 409 && retained?.reviewReceipt == null)) {
+          return const ReviewSaveReceipt(result: ReviewSaveResult(queued: true, message: '撤销结果待确认，原请求已保留'));
+        }
+        await _pending.remove(operation.id);
+        if (error is ApiException && error.statusCode == 409) throw const ReviewUndoUnavailable('照片已有新的修改，请重新核对修改记录');
+        rethrow;
+      }
+    });
   }
 
   @override
@@ -203,6 +325,7 @@ class ReviewRepositoryImpl implements ReviewRepository, RemoteReviewConflictReso
       _ensureNamespace(namespace);
       final accepted = _decisionWithAuthoritativePhoto(v, photo);
       await _acceptAuthoritativeDecision(accepted, strict: true);
+      await _rememberPhotoUndo(namespace, projectId, previous, accepted);
       _publishDecisionChanged(
         deviceId: deviceId,
         projectId: projectId,

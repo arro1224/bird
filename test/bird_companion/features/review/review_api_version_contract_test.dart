@@ -5,6 +5,21 @@ import 'package:aves/bird_companion/features/review/data/review_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('photo history retains explicit event IDs and does not replace missing dates', () async {
+    final rows = await ReviewApi(
+      _HistoryClient({
+        'items': [
+          {'version': 5, 'source': 'app', 'summary': '设为精选', 'operation_id': 'op-5', 'event_id': 'event-5', 'updated_at': 'invalid'},
+        ],
+      }),
+    ).history('photo-7');
+    expect(rows.single.operationId, 'op-5');
+    expect(rows.single.eventId, 'event-5');
+    expect(rows.single.updatedAt, isNull);
+    expect(VersionHistory.fromJson(rows.single.toJson()), rows.single);
+    await expectLater(ReviewApi(_HistoryClient({})).history('photo-7'), throwsA(isA<ProtocolCompatibilityException>()));
+  });
+
   for (final tags in <List<String>?>[
     ['湿地', '水鸟'],
     [],
@@ -75,6 +90,18 @@ void main() {
     expect(photo.keepState, 'keep');
     expect(photo.version, 4);
   });
+}
+
+class _HistoryClient extends ApiClient {
+  _HistoryClient(this.response);
+
+  final Map<String, dynamic> response;
+
+  @override
+  Future<Map<String, dynamic>> get(String path, {Map<String, dynamic>? queryParameters, Map<String, String>? headers}) async {
+    expect(path, '/api/v1/files/photo-7/history');
+    return response;
+  }
 }
 
 class _BatchTagDetailClient extends ApiClient {

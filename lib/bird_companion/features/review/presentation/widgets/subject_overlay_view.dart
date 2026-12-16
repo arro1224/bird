@@ -13,6 +13,7 @@ class SubjectOverlayView extends StatelessWidget {
     required this.subjects,
     this.onPrevious,
     this.onNext,
+    this.onEnlarge,
     this.navigationEnabled = true,
     this.mediaAssetLoader,
     this.mediaAssetCoordinator,
@@ -20,7 +21,7 @@ class SubjectOverlayView extends StatelessWidget {
     this.allowNetworkFallback = true,
     this.borderRadius = 26,
     this.height,
-    this.darkroom = false,
+    this.enlargeAtTop = false,
     this.transformationController,
     this.zoomEnabled = false,
   });
@@ -29,6 +30,7 @@ class SubjectOverlayView extends StatelessWidget {
   final List<SubjectBox> subjects;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
+  final VoidCallback? onEnlarge;
   final bool navigationEnabled;
   final MediaAssetLoader? mediaAssetLoader;
   final MediaAssetCoordinator? mediaAssetCoordinator;
@@ -36,7 +38,7 @@ class SubjectOverlayView extends StatelessWidget {
   final bool allowNetworkFallback;
   final double borderRadius;
   final double? height;
-  final bool darkroom;
+  final bool enlargeAtTop;
   final TransformationController? transformationController;
   final bool zoomEnabled;
 
@@ -45,11 +47,11 @@ class SubjectOverlayView extends StatelessWidget {
     builder: (context, constraints) {
       // Keep the approved near-square review viewport on every camera format.
       // The original dimensions still drive cache decoding below.
-      final naturalHeight = constraints.maxWidth / (darkroom ? 1.05 : 1.22);
+      final naturalHeight = constraints.maxWidth / 1.22;
       // Do not use the original camera resolution as physical widget height.
       // A capped responsive preview keeps the review controls reachable on a
       // 390×844 phone as well as on larger Android screens.
-      final resolvedHeight = height ?? naturalHeight.clamp(240.0, darkroom ? 400.0 : 360.0);
+      final resolvedHeight = height ?? naturalHeight.clamp(240.0, 360.0);
       final mediaLayer = Stack(
         fit: StackFit.expand,
         children: [
@@ -66,10 +68,10 @@ class SubjectOverlayView extends StatelessWidget {
             cacheHeight: (resolvedHeight * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(240, 1080),
             legacyCacheVariant: 'preview',
             missingBuilder: (_) => ColoredBox(
-              color: darkroom ? const Color(0xFF050706) : const Color(0xff24352d),
+              color: AppColors.mist,
             ),
             placeholderBuilder: (_) => ColoredBox(
-              color: darkroom ? const Color(0xFF101412) : const Color(0xffdfe7d8),
+              color: AppColors.brandLight,
               child: const Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
@@ -117,7 +119,6 @@ class SubjectOverlayView extends StatelessWidget {
                     icon: Icons.chevron_left_rounded,
                     tooltip: '上一张',
                     enabled: navigationEnabled,
-                    darkroom: darkroom,
                     onPressed: onPrevious!,
                   ),
                 ),
@@ -132,9 +133,20 @@ class SubjectOverlayView extends StatelessWidget {
                     icon: Icons.chevron_right_rounded,
                     tooltip: '下一张',
                     enabled: navigationEnabled,
-                    darkroom: darkroom,
                     onPressed: onNext!,
                   ),
+                ),
+              ),
+            if (onEnlarge != null)
+              Positioned(
+                right: 8,
+                top: enlargeAtTop ? 8 : null,
+                bottom: enlargeAtTop ? null : 6,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('photo-enlarge'),
+                  onPressed: onEnlarge,
+                  icon: const Icon(Icons.fullscreen, size: 18),
+                  label: const Text('查看大图'),
                 ),
               ),
           ],
@@ -155,29 +167,25 @@ class _PhotoNavigationButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.enabled,
-    required this.darkroom,
     required this.onPressed,
   });
 
   final IconData icon;
   final String tooltip;
   final bool enabled;
-  final bool darkroom;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: darkroom
-          ? const Color(0xFF0D0F0E).withValues(alpha: enabled ? .48 : .22)
-          : AppColors.paperStrong.withValues(alpha: enabled ? .52 : .30),
+      color: AppColors.paperStrong.withValues(alpha: enabled ? .52 : .30),
       shape: BoxShape.circle,
     ),
     child: IconButton(
       tooltip: tooltip,
       onPressed: enabled ? onPressed : null,
-      color: darkroom ? Colors.white.withValues(alpha: .90) : AppColors.inkMuted,
-      disabledColor: darkroom ? Colors.white.withValues(alpha: .36) : AppColors.inkMuted.withValues(alpha: .42),
+      color: AppColors.inkMuted,
+      disabledColor: AppColors.inkMuted.withValues(alpha: .42),
       iconSize: 40,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 52, height: 52),

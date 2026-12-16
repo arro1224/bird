@@ -105,8 +105,11 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
   }
 
   bool _loadInFlight = false;
-  void invalidateUndoForExternalChange() {
-    if (!isClosed && state.undoEntry != null) _emitIfOpen(state.copyWith(clearUndo: true));
+  void invalidateUndoForExternalChange({int? photoVersion}) {
+    final entry = state.undoEntry;
+    if (isClosed || entry == null) return;
+    final version = entry.after.version;
+    if (version == null || photoVersion == null || photoVersion >= version) _emitIfOpen(state.copyWith(clearUndo: true));
   }
 
   Future<void> load(String id, {bool preserveDetail = false}) async {
@@ -197,7 +200,7 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
         return;
       }
       final accepted = receipt.authoritativeDecision ?? decision;
-      final undo = ReviewUndoEntry(before: previous, after: accepted);
+      final undo = ReviewUndoEntry(before: previous, after: accepted, confirmed: !receipt.queued && receipt.authoritativePhoto != null);
       final updated = await _detailAfterSave(receipt, accepted);
       _emitIfOpen(
         state.copyWith(
@@ -255,6 +258,30 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
     }
   }
 
+  Future<String> undoConfirmed(ReviewUndoEntry entry) async {
+    final repository = _repository;
+    if (isClosed || !_currentOwner || state.loading || state.saving || state.conflict || state.detail?.photo.summary.id != entry.after.fileId || repository is! PhotoUndoWriter) {
+      throw const ReviewUndoUnavailable('最近修改已变化，请重新核对修改记录');
+    }
+    final writer = repository as PhotoUndoWriter;
+    if (state.undoEntry != entry && writer.recentPhotoUndo(entry.after.fileId, projectId: projectId) != entry) throw const ReviewUndoUnavailable('缺少这项修改的确认记录');
+    _emitIfOpen(state.copyWith(saving: true));
+    try {
+      final receipt = await writer.undoConfirmedReview(entry, projectId: projectId);
+      final accepted = receipt.authoritativeDecision;
+      if (accepted != null) {
+        final updated = await _detailAfterSave(receipt, accepted);
+        _emitIfOpen(state.copyWith(detail: updated, saving: false, clearUndo: true));
+        return '已撤销最近一次修改';
+      }
+      _emitIfOpen(state.copyWith(saving: false, clearUndo: receipt.queued));
+      return receipt.message ?? '暂时无法确认撤销结果';
+    } catch (_) {
+      _emitIfOpen(state.copyWith(saving: false));
+      rethrow;
+    }
+  }
+
   Future<void> restoreAiSpecies() async {
     final detail = state.detail;
     final current = detail?.decision;
@@ -279,7 +306,7 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
           saving: false,
           message: receipt.queued ? receipt.message : '已恢复 AI 鸟种，其他审阅信息保持不变',
           messageIsError: false,
-          undoEntry: ReviewUndoEntry(before: current, after: accepted),
+          undoEntry: ReviewUndoEntry(before: current, after: accepted, confirmed: !receipt.queued && receipt.authoritativePhoto != null),
         ),
       );
     } catch (error) {

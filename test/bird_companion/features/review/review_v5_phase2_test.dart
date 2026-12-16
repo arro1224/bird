@@ -1,4 +1,5 @@
 import 'package:aves/bird_companion/app/app_dependencies.dart';
+import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
@@ -7,6 +8,7 @@ import 'package:aves/bird_companion/features/review/data/review_checkpoint_store
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/presentation/group_review_page.dart';
 import 'package:aves/bird_companion/features/review/presentation/photo_detail_page.dart';
+import 'package:aves/bird_companion/features/review/presentation/widgets/review_v5_darkroom_widgets.dart';
 import 'package:aves/bird_companion/features/settings/data/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,7 +59,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('屏 4 暗室挑片：胶片条、眼部放大、滑动 2 次收敛与 1.35x 无溢出', (tester) async {
+  testWidgets('单张挑片使用方案 C 配色，并支持胶片条、眼部放大与 1.35x 字号', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final repo = _V5ReviewRepository();
@@ -77,9 +79,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('不用这张'), findsOneWidget);
-    expect(find.text('稍后再定'), findsOneWidget);
-    expect(find.text('留这张'), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, AppColors.paper);
+    final decisionCard = find.descendant(of: find.byType(PhotoDetailDecisionBar), matching: find.byType(Card));
+    expect(tester.widget<Card>(decisionCard).color, AppColors.paperStrong);
+    expect(find.text('弃用'), findsOneWidget);
+    expect(find.text('待定'), findsOneWidget);
+    expect(find.text('保留'), findsOneWidget);
     expect(find.text('同组 3 张 · 左右滑切换'), findsOneWidget);
 
     // 眼部放大与恢复全图切换

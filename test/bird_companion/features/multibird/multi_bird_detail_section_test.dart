@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:aves/bird_companion/core/models/photo_models.dart';
@@ -16,17 +17,23 @@ const detailPhoto = PhotoDetail(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Uint8List image;
+  late Uint8List portrait;
   setUpAll(() async {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.drawRect(const Rect.fromLTWH(0, 0, 300, 200), Paint()..color = const Color(0xff91a27c));
-    final decoded = await recorder.endRecording().toImage(300, 200);
-    image = (await decoded.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-    decoded.dispose();
+    Future<Uint8List> makeImage(int width, int height) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()), Paint()..color = const Color(0xff91a27c));
+      final decoded = await recorder.endRecording().toImage(width, height);
+      final bytes = (await decoded.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      decoded.dispose();
+      return bytes;
+    }
+
+    image = await makeImage(300, 200);
+    portrait = await makeImage(200, 300);
   });
-  MultiBirdImageBuilder builder() =>
+  MultiBirdImageBuilder builder(Uint8List bytes) =>
       (fit, ready) => Image.memory(
-        image,
+        bytes,
         fit: fit,
         frameBuilder: (context, child, frame, sync) {
           if (sync || frame != null) {
@@ -37,7 +44,8 @@ void main() {
           return child;
         },
       );
-  Future<void> pump(WidgetTester tester, DetailReadRepository repo, {double width = 390, double scale = 1, VoidCallback? onPhotoAction}) async {
+  Future<void> pump(WidgetTester tester, DetailReadRepository repo, {double width = 390, double scale = 1, VoidCallback? onPhotoAction, Uint8List? bytes, Stream<void>? refreshes}) async {
+    final preview = bytes ?? image;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 850);
     addTearDown(tester.view.resetPhysicalSize);
@@ -59,7 +67,8 @@ void main() {
                 projectId: 'test-project',
                 photo: detailPhoto,
                 photoVersion: 12,
-                imageBuilder: builder(),
+                imageBuilder: builder(preview),
+                refreshes: refreshes,
                 legacyContent: const Text('旧详情内容'),
                 photoActions: Wrap(
                   children: [
@@ -74,9 +83,18 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(() => precacheImage(MemoryImage(image), tester.element(find.byType(MultiBirdDetailSection))));
+    await tester.runAsync(() => precacheImage(MemoryImage(preview), tester.element(find.byType(MultiBirdDetailSection))));
     await tester.pumpAndSettle();
   }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  MultiBirdPhotoCanvas inspection(WidgetTester tester) => tester.widget<MultiBirdPhotoCanvas>(find.byType(MultiBirdPhotoCanvas));
 
   testWidgets('selecting frame and number changes the current bird while photo actions remain photo scoped', (tester) async {
     final repo = DetailReadRepository();
@@ -118,14 +136,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('multibird-selector-$id')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('multibird-view-candidates')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('multibird-view-candidates')));
-    await tester.pumpAndSettle();
-    expect(find.text('AI 原始鸟种候选 · 2 号鸟'), findsOneWidget);
+    expect(find.text('查看候选'), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('multibird-metrics-link')));
+    expect(find.text('详细指标'), findsOneWidget);
+    expect(find.text('第 2 只鸟'), findsOneWidget);
+    await tap(tester, find.text('识别明细'));
+    expect(find.text('盒子给出的把握程度'), findsOneWidget);
     expect(find.text('绿鹭'), findsOneWidget);
     expect(find.text('中白鹭'), findsNothing);
-    expect(find.text('评分信息待确认'), findsOneWidget);
+    expect(find.text('整张照片'), findsNothing);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
   });
   testWidgets('box toggle hides frames but leaves number selection available', (tester) async {
     await pump(tester, DetailReadRepository());
@@ -141,16 +163,26 @@ void main() {
     final repo = DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: testSnapshot(count: 1));
     await pump(tester, repo);
     expect(find.byKey(ValueKey('multibird-selector-${testSnapshot().subjects.first.id}')), findsNothing);
+    expect(find.text('点选鸟框或下方编号查看结果'), findsNothing);
+    expect(find.text('查看候选'), findsNothing);
+    expect(find.text('隐藏鸟框'), findsOneWidget);
     final unsupported = DetailReadRepository()..value = const MultiBirdReadResult(source: MultiBirdReadSource.unsupported);
     await pump(tester, unsupported);
     expect(find.text('旧详情内容'), findsOneWidget);
   });
-  for (final id in ['snapshot_zero', 'snapshot_detection_processing', 'snapshot_detection_failed']) {
+  for (final entry in {'snapshot_zero': '这张没发现鸟', 'snapshot_detection_processing': '还在识别', 'snapshot_detection_failed': '这次没识别出来'}.entries) {
+    final id = entry.key;
     testWidgets('detection state $id is not conflated with other empty states', (tester) async {
       final repo = DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: MultiBirdSnapshot.fromJson(fixtureValue(id)));
       await pump(tester, repo);
       expect(find.text('这张照片未检测到鸟'), id == 'snapshot_zero' ? findsOneWidget : findsNothing);
       expect(find.text('本图 0 个候选目标'), findsNothing);
+      final link = find.byKey(const ValueKey('multibird-metrics-link'));
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.text('识别明细'), findsNothing);
     });
   }
   testWidgets('offline zero result is labelled historical', (tester) async {
@@ -164,28 +196,83 @@ void main() {
     await pump(tester, repo);
     expect(find.byKey(const ValueKey('multibird-image-mismatch')), findsOneWidget);
     expect(find.byKey(ValueKey('multibird-box-${testSnapshot().subjects.first.id}')), findsNothing);
+    await tap(tester, find.byKey(const ValueKey('multibird-enlarge')));
+    expect(inspection(tester).focusSelected, isFalse);
+    expect(find.text('看这只'), findsNothing);
+    expect(find.byKey(const ValueKey('multibird-image-mismatch')), findsOneWidget);
   });
-  testWidgets('large picture view supports zoom and retains selection on return', (tester) async {
+  testWidgets('large picture starts on the selected bird and preserves it through comparison and return', (tester) async {
     await pump(tester, DetailReadRepository());
-    await tester.tap(find.byKey(const ValueKey('multibird-enlarge')));
-    await tester.pumpAndSettle();
-    expect(find.byType(InteractiveViewer), findsOneWidget);
     final second = testSnapshot().subjects[1].id;
-    await tester.tap(find.byKey(ValueKey('multibird-selector-$second')).last);
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(ValueKey('multibird-selector-$second')));
+    await tap(tester, find.byKey(const ValueKey('multibird-enlarge')));
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('第 2 只鸟'), findsOneWidget);
+    expect(inspection(tester).focusSelected, isTrue);
+    await tap(tester, find.text('看原图'));
+    expect(inspection(tester).focusSelected, isFalse);
+    expect(find.byKey(ValueKey('multibird-box-$second')), findsOneWidget);
+    expect(find.byKey(ValueKey('multibird-box-${testSnapshot().subjects.first.id}')), findsNothing);
+    await tap(tester, find.text('看这只'));
+    expect(inspection(tester).focusSelected, isTrue);
+    await tap(tester, find.byTooltip('返回'));
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
+  });
+  testWidgets('portrait metrics preserves the original framing choice when opened in full view', (tester) async {
+    final snapshot = MultiBirdSnapshot.fromJson(fixtureValue('snapshot_upright_portrait'));
+    final repo = DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: snapshot);
+    await pump(tester, repo, bytes: portrait);
+    await tap(tester, find.byKey(const ValueKey('multibird-metrics-link')));
+    expect(inspection(tester).focusSelected, isTrue);
+    await tap(tester, find.text('看原图'));
+    final primary = snapshot.primarySubjectId;
+    expect(find.byKey(ValueKey('multibird-box-$primary')), findsOneWidget);
+    await tap(tester, find.text('放大看'));
+    expect(inspection(tester).focusSelected, isFalse);
+    await tap(tester, find.text('看这只'));
+    expect(inspection(tester).focusSelected, isTrue);
+    await tap(tester, find.byTooltip('返回'));
+    expect(inspection(tester).focusSelected, isFalse);
+  });
+  testWidgets('a small unclassified target stays on the original in metrics and crops in the viewer', (tester) async {
+    final snapshot = testSnapshot();
+    final subject = snapshot.subjects.last;
+    await pump(tester, DetailReadRepository());
+    await tap(tester, find.byKey(ValueKey('multibird-selector-${subject.id}')));
+    await tap(tester, find.byKey(const ValueKey('multibird-metrics-link')));
+    expect(inspection(tester).focusSelected, isFalse);
+    expect(find.text('看这只'), findsNothing);
+    expect(find.text('这只太远，没认出'), findsOneWidget);
+    await tap(tester, find.text('放大看'));
+    expect(inspection(tester).focusSelected, isTrue);
+  });
+  testWidgets('new recognition revisions invalidate the viewer target even when its ID is reused', (tester) async {
+    final refreshes = StreamController<void>.broadcast();
+    addTearDown(refreshes.close);
+    final repo = DetailReadRepository();
+    await pump(tester, repo, refreshes: refreshes.stream);
+    await tap(tester, find.byKey(const ValueKey('multibird-enlarge')));
+    expect(inspection(tester).focusSelected, isTrue);
+    repo.value = MultiBirdReadResult(
+      source: MultiBirdReadSource.remote,
+      snapshot: testSnapshot(revision: 'replacement', photoVersion: 13),
+    );
+    refreshes.add(null);
+    await tester.pumpAndSettle();
+    expect(find.text('识别结果已更新，请返回照片重新选鸟'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsNothing);
+    await tap(tester, find.text('返回照片'));
+    expect(find.byKey(const ValueKey('multibird-enlarge')), findsOneWidget);
   });
   for (final width in [320.0, 390.0, 426.0]) {
     for (final scale in [1.0, 1.5]) {
       testWidgets('read-only layout fits ${width}dp at ${scale}x', (tester) async {
         await pump(tester, DetailReadRepository(), width: width, scale: scale);
-        await tester.ensureVisible(find.byKey(const ValueKey('multibird-details-toggle')));
+        await tester.ensureVisible(find.byKey(const ValueKey('multibird-metrics-link')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('multibird-details-toggle')));
+        await tester.tap(find.byKey(const ValueKey('multibird-metrics-link')));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('更多信息'));
+        await tester.ensureVisible(find.text('识别明细'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });

@@ -290,27 +290,34 @@ void _writePatch<T>(
 }
 
 class VersionHistory extends Equatable {
-  const VersionHistory({required this.version, required this.source, required this.updatedAt, this.summary});
+  const VersionHistory({required this.version, required this.source, required this.updatedAt, this.summary, this.eventId, this.operationId});
 
   final int version;
   final String source;
-  final DateTime updatedAt;
+  final DateTime? updatedAt;
   final String? summary;
+  final String? eventId, operationId;
 
   factory VersionHistory.fromJson(Map<String, dynamic> json) => VersionHistory(
     version: (json['version'] as num?)?.toInt() ?? 0,
     source: json['source']?.toString() ?? 'box',
-    updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
+    updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? ''),
     summary: json['summary']?.toString(),
+    eventId: _historyId(json['event_id']),
+    operationId: _historyId(json['operation_id']),
   );
 
   Map<String, dynamic> toJson() => {
     'version': version,
     'source': source,
-    'updated_at': updatedAt.toIso8601String(),
+    if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     if (summary != null) 'summary': summary,
+    if (eventId != null) 'event_id': eventId,
+    if (operationId != null) 'operation_id': operationId,
   };
 
   @override
-  List<Object?> get props => [version, source, updatedAt, summary];
+  List<Object?> get props => [version, source, updatedAt, summary, eventId, operationId];
+
+  static String? _historyId(Object? value) => value is String && value.isNotEmpty && value.trim() == value ? value : null;
 }

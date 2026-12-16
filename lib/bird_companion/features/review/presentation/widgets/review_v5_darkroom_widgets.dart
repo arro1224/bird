@@ -1,14 +1,14 @@
+import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/media/media_asset_models.dart';
 import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/review/presentation/review_media_context.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:flutter/material.dart';
 
-/// V5 屏 4 暗室底部 HUD：左下焦点/清晰度提示 + 右下「眼部放大 / 恢复全图」。
-class PhotoDetailV5DarkHud extends StatelessWidget {
-  const PhotoDetailV5DarkHud({
+/// Shows the photo cue and eye zoom controls over the preview.
+class PhotoDetailStageControls extends StatelessWidget {
+  const PhotoDetailStageControls({
     super.key,
     required this.cueText,
     required this.zoomed,
@@ -22,11 +22,11 @@ class PhotoDetailV5DarkHud extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(14, 24, 14, 12),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       gradient: LinearGradient(
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
-        colors: [Color(0xDC0D0F0E), Color(0x000D0F0E)],
+        colors: [AppColors.paper.withValues(alpha: .92), AppColors.paper.withValues(alpha: 0)],
       ),
     ),
     child: Row(
@@ -36,7 +36,7 @@ class PhotoDetailV5DarkHud extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xA30D0F0E),
+              color: AppColors.paperStrong.withValues(alpha: .94),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -46,18 +46,18 @@ class PhotoDetailV5DarkHud extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFFEBF5EE),
+                color: AppColors.ink,
               ),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Material(
-          color: zoomed ? const Color(0xD91F6E40) : const Color(0xAD0D0F0E),
+          color: zoomed ? AppColors.brand : AppColors.paperStrong,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
             side: BorderSide(
-              color: zoomed ? const Color(0xFF7EE0A3) : const Color(0x38FFFFFF),
+              color: zoomed ? AppColors.brand : AppColors.outlineStrong,
               width: 1,
             ),
           ),
@@ -75,15 +75,15 @@ class PhotoDetailV5DarkHud extends StatelessWidget {
                     Icon(
                       zoomed ? Icons.zoom_out_rounded : Icons.center_focus_strong_outlined,
                       size: 19,
-                      color: Colors.white,
+                      color: zoomed ? AppColors.cream : AppColors.brand,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       zoomed ? '恢复全图' : '眼部放大',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: zoomed ? AppColors.cream : AppColors.brand,
                       ),
                     ),
                   ],
@@ -165,7 +165,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
             key: const Key('photo-detail-filmstrip-note'),
             style: const TextStyle(
               fontSize: 16.5,
-              color: TaskUi.darkInk2,
+              color: AppColors.inkMuted,
             ),
           ),
         ],
@@ -198,8 +198,8 @@ class _FilmstripCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badge = switch (keepState) {
-      KeepState.keep || KeepState.featured => ('留', const Color(0xFF1F6E40), Colors.white),
-      KeepState.discard => ('弃', const Color(0xFF4A2323), const Color(0xFFF6AEA3)),
+      KeepState.keep || KeepState.featured => ('留', AppColors.brand, AppColors.cream),
+      KeepState.discard => ('弃', AppColors.paperStrong, AppColors.ink),
       _ => null,
     };
     return Semantics(
@@ -213,10 +213,10 @@ class _FilmstripCell extends StatelessWidget {
           opacity: active ? 1 : 0.66,
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF171B19),
+              color: AppColors.brandLight,
               borderRadius: BorderRadius.circular(5),
               border: Border.all(
-                color: active ? Colors.white : const Color(0x26FFFFFF),
+                color: active ? AppColors.brand : AppColors.outline,
                 width: active ? 2 : 1,
               ),
             ),
@@ -247,7 +247,7 @@ class _FilmstripCell extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF7EE0A3),
+                        color: AppColors.brandLight,
                         borderRadius: BorderRadius.circular(3),
                       ),
                       child: const Text(
@@ -255,7 +255,7 @@ class _FilmstripCell extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF0D2B18),
+                          color: AppColors.brandDark,
                           height: 1.1,
                         ),
                       ),
@@ -296,15 +296,14 @@ class _FilmstripCell extends StatelessWidget {
       style: const TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: TaskUi.darkInk2,
+        color: AppColors.inkMuted,
       ),
     ),
   );
 }
 
-/// V5 屏 4 暗室鸟种细线行 + 多鸟逐只改入口行。
-class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
-  const PhotoDetailV5DarkSpeciesRows({
+class PhotoDetailSpeciesRows extends StatelessWidget {
+  const PhotoDetailSpeciesRows({
     super.key,
     required this.species,
     required this.sourceLabel,
@@ -333,7 +332,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
       children: [
         Container(
           decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: Color(0x1AFFFFFF), width: 1)),
+            border: Border(top: BorderSide(color: AppColors.outline)),
           ),
           padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(
@@ -351,7 +350,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w600,
-                        color: TaskUi.darkInk,
+                        color: AppColors.ink,
                         height: 1.15,
                       ),
                     ),
@@ -362,7 +361,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w400,
-                          color: hasManual ? const Color(0xFF8AD4A4) : TaskUi.darkInk2,
+                          color: hasManual ? AppColors.brand : AppColors.inkMuted,
                         ),
                       ),
                     ),
@@ -382,7 +381,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                   ],
                 ),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF8AD4A4),
+                  foregroundColor: AppColors.brand,
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
@@ -399,15 +398,15 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                 const Expanded(
                   child: Text(
                     '也可能是',
-                    style: TextStyle(fontSize: 16.5, color: TaskUi.darkInk2),
+                    style: TextStyle(fontSize: 16.5, color: AppColors.inkMuted),
                   ),
                 ),
                 TextButton(
                   key: const Key('photo-detail-quick-swap-species'),
                   onPressed: onQuickSwap == null ? null : () => onQuickSwap!(alternate!),
                   style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A2820),
-                    foregroundColor: const Color(0xFF8AD4A4),
+                    backgroundColor: AppColors.brandLight,
+                    foregroundColor: AppColors.brand,
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -424,7 +423,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 52),
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0x1AFFFFFF), width: 1)),
+              border: Border(top: BorderSide(color: AppColors.outline)),
             ),
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
@@ -434,10 +433,10 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                     subjectCount > 1
                         ? '画面含 $subjectCount 只鸟 · 逐只改鸟种'
                         : '逐只改鸟种',
-                    style: const TextStyle(fontSize: 17.5, color: TaskUi.darkInk2),
+                    style: const TextStyle(fontSize: 17.5, color: AppColors.inkMuted),
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, size: 21, color: TaskUi.darkInk2),
+                const Icon(Icons.chevron_right_rounded, size: 21, color: AppColors.brand),
               ],
             ),
           ),
@@ -447,9 +446,8 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
   );
 }
 
-/// V5 屏 4 暗室底部三阶无框判定台：安全锚 + 不用这张 / 稍后再定 / 留这张。
-class PhotoDetailV5DarkDock extends StatelessWidget {
-  const PhotoDetailV5DarkDock({
+class PhotoDetailDecisionBar extends StatelessWidget {
+  const PhotoDetailDecisionBar({
     super.key,
     required this.saving,
     required this.keepState,
@@ -465,109 +463,93 @@ class PhotoDetailV5DarkDock extends StatelessWidget {
   final VoidCallback onKeep;
 
   @override
-  Widget build(BuildContext context) {
-    final compactLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.35 &&
-        MediaQuery.sizeOf(context).width < 390;
-    final discard = _darkDockButton(
-      key: const Key('photo-detail-action-discard'),
-      label: '不用这张',
-      bg: keepState == KeepState.discard ? const Color(0xFF472424) : const Color(0xFF2B1E1E),
-      fg: const Color(0xFFF6AEA3),
-      selected: keepState == KeepState.discard,
-      weight: FontWeight.w600,
-      onPressed: saving ? null : onDiscard,
-    );
-    final defer = _darkDockButton(
-      key: const Key('photo-detail-action-pending'),
-      label: '稍后再定',
-      bg: keepState == KeepState.pending ? const Color(0xFF252B28) : const Color(0xFF1A1E1C),
-      fg: const Color(0xFFC6CEC8),
-      selected: keepState == KeepState.pending,
-      weight: FontWeight.w500,
-      onPressed: saving ? null : onPending,
-    );
-    final keep = _darkDockButton(
-      key: const Key('photo-detail-action-keep'),
-      label: '留这张',
-      bg: keepState == KeepState.keep || keepState == KeepState.featured
-          ? const Color(0xFF28844E)
-          : const Color(0xFF1F6E40),
-      fg: Colors.white,
-      selected: keepState == KeepState.keep || keepState == KeepState.featured,
-      weight: FontWeight.w600,
-      onPressed: saving ? null : onKeep,
-    );
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: const BoxDecoration(
-        color: TaskUi.darkBg,
-        border: Border(top: BorderSide(color: Color(0x14FFFFFF), width: 1)),
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    color: AppColors.paperStrong,
+    elevation: 0,
+    surfaceTintColor: Colors.transparent,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: const BorderSide(color: AppColors.outline),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        spacing: 6,
+        children: [
+          Expanded(
+            child: _decisionButton(
+              key: const Key('photo-detail-action-discard'),
+              label: '弃用',
+              decision: KeepState.discard,
+              onPressed: onDiscard,
+            ),
+          ),
+          Expanded(
+            child: _decisionButton(
+              key: const Key('photo-detail-action-pending'),
+              label: '待定',
+              decision: KeepState.pending,
+              onPressed: onPending,
+            ),
+          ),
+          Expanded(
+            child: _decisionButton(
+              key: const Key('photo-detail-action-keep'),
+              label: '保留',
+              decision: KeepState.keep,
+              onPressed: onKeep,
+            ),
+          ),
+        ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (compactLargeText) ...[
-              keep,
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: discard),
-                  const SizedBox(width: 8),
-                  Expanded(child: defer),
-                ],
-              ),
-            ] else
-              Row(
-                children: [
-                  Expanded(flex: 100, child: discard),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 92, child: defer),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 128, child: keep),
-                ],
-              ),
-          ],
+    ),
+  );
+
+  Widget _decisionButton({
+    required Key key,
+    required String label,
+    required KeepState decision,
+    required VoidCallback onPressed,
+  }) {
+    const discardRed = Color(0xFFA63427);
+    const pendingInk = Color(0xFF634311);
+    final selected = keepState == decision || (decision.isRetained && keepState.isRetained);
+    final (background, foreground, border) = switch (decision) {
+      KeepState.discard => (
+        selected ? discardRed : AppColors.paperStrong,
+        selected ? AppColors.cream : discardRed,
+        discardRed,
+      ),
+      KeepState.pending => (AppColors.amberLight, pendingInk, AppColors.amber),
+      KeepState.keep || KeepState.featured => (
+        selected ? AppColors.brand : AppColors.paperStrong,
+        selected ? AppColors.cream : AppColors.brand,
+        AppColors.brand,
+      ),
+    };
+    return Semantics(
+      selected: selected,
+      child: FilledButton(
+        key: key,
+        onPressed: saving ? null : onPressed,
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          minimumSize: const Size(0, 52),
+          backgroundColor: background,
+          foregroundColor: foreground,
+          disabledBackgroundColor: selected ? AppColors.brandLight : AppColors.mist,
+          disabledForegroundColor: AppColors.inkMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          side: BorderSide(color: saving ? AppColors.outline : border, width: selected ? 2 : 1.25),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
+        child: Text(label, textAlign: TextAlign.center),
       ),
     );
   }
 }
-
-Widget _darkDockButton({
-  required Key key,
-  required String label,
-  required Color bg,
-  required Color fg,
-  required bool selected,
-  required FontWeight weight,
-  required VoidCallback? onPressed,
-}) => SizedBox(
-  height: 58,
-  child: FilledButton(
-    key: key,
-    onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      elevation: 0,
-      backgroundColor: bg,
-      foregroundColor: fg,
-      disabledBackgroundColor: bg.withValues(alpha: .5),
-      disabledForegroundColor: fg.withValues(alpha: .5),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: selected
-            ? BorderSide(color: fg.withValues(alpha: .55), width: 1.2)
-            : BorderSide.none,
-      ),
-      textStyle: TextStyle(fontSize: 19, fontWeight: weight),
-    ),
-    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-  ),
-);
 
 KeepState? _keepFromSummary(PhotoSummary? summary) {
   final raw = summary?.keepState;

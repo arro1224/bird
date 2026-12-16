@@ -10,6 +10,7 @@ import 'package:aves/bird_companion/core/session/device_session_cubit.dart';
 import 'package:aves/bird_companion/core/session/session_refresh_coordinator.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/presentation/photo_detail_page.dart';
+import 'package:aves/bird_companion/features/review/presentation/version_history_page.dart';
 import 'package:aves/bird_companion/features/settings/data/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -20,6 +21,59 @@ import 'mb4_support.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_repository.dart';
 
 void main() {
+  testWidgets('photo menu and more information open the same unified modification history', (tester) async {
+    final actions = ActionRepository();
+    final dependencies = _Dependencies(multiBird: actions);
+    addTearDown(dependencies.dispose);
+    await tester.pumpWidget(
+      BirdCompanionScope(
+        dependencies: dependencies,
+        child: const MaterialApp(
+          home: PhotoDetailPage(
+            fileId: 'test-file',
+            reviewContext: ReviewContext(batchId: 'test-project', photoIds: ['test-file']),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    void verifyHistory() {
+      expect(find.byType(VersionHistoryPage), findsOneWidget);
+      expect(find.text('设为精选'), findsOneWidget);
+      expect(find.text('改了鸟名'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('设为精选')).dy, lessThan(tester.getTopLeft(find.text('改了鸟名')).dy));
+    }
+
+    await tester.tap(find.byTooltip('更多操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('修改记录'));
+    await tester.pumpAndSettle();
+    verifyHistory();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+
+    final information = find.text('更多信息');
+    await tester.scrollUntilVisible(information, 250, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(information);
+    await tester.pumpAndSettle();
+    final history = find.widgetWithText(OutlinedButton, '修改记录');
+    await tester.ensureVisible(history);
+    await tester.pumpAndSettle();
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+    verifyHistory();
+    expect(actions.queries, [(after: 0, through: null), (after: 0, through: null)]);
+
+    dependencies.deviceSessionCubit.switchTo('test-box-b');
+    dependencies.deviceSessionCubit.switchTo('test-box-a');
+    await tester.pumpAndSettle();
+    expect(find.text('连接已变化，请返回照片重新打开修改记录。'), findsOneWidget);
+    expect(find.text('设为精选'), findsNothing);
+    expect(find.text('改了鸟名'), findsNothing);
+  });
+
   testWidgets('subject save blocks stale photo actions until matching photo detail arrives', (tester) async {
     final actions = ActionRepository();
     final dependencies = _Dependencies(multiBird: actions);
@@ -44,11 +98,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(find.byKey(const ValueKey('multibird-edit-current')));
+    await tap(find.byKey(const ValueKey('multibird-metrics-link')));
+    final edit = find.widgetWithIcon(OutlinedButton, Icons.edit_outlined);
+    await tap(edit);
     if (find.byType(TextField).evaluate().isEmpty) await tester.scrollUntilVisible(find.byType(TextField), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
     await tester.enterText(find.byType(TextField), '人工新鸟种');
     await tap(find.byKey(const ValueKey('multibird-save-decision')));
     expect(actions.submitted.single.subjectId, testSnapshot().primarySubjectId);
+    await tap(find.byTooltip('返回'));
     tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first).position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(find.textContaining('照片信息尚未更新'), findsOneWidget);
@@ -122,7 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(dependencies.reviewRepository.saved, isEmpty);
   });
-  testWidgets('production photo actions fit a narrow screen with large text', (tester) async {
+  testWidgets('the three photo decisions stay on one row with large text', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final dependencies = _Dependencies();
@@ -146,6 +203,13 @@ void main() {
     final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.ensureVisible(keep);
     await tester.pumpAndSettle();
+    final discardPosition = tester.getTopLeft(find.text('弃用'));
+    final pendingPosition = tester.getTopLeft(find.text('待定'));
+    final keepPosition = tester.getTopLeft(find.text('保留'));
+    expect(discardPosition.dy, pendingPosition.dy);
+    expect(pendingPosition.dy, keepPosition.dy);
+    expect(discardPosition.dx, lessThan(pendingPosition.dx));
+    expect(pendingPosition.dx, lessThan(keepPosition.dx));
     expect(tester.takeException(), isNull);
     await tester.tap(keep);
     await tester.pumpAndSettle();
@@ -204,9 +268,14 @@ class _Settings implements SettingsStore {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Review implements ReviewRepository {
+class _Review implements ReviewRepository, PhotoHistoryReader {
   final saved = <UserDecision>[];
   int version = 12;
+  @override
+  Future<List<VersionHistory>> photoHistory(String fileId) async => [
+    VersionHistory(version: 13, source: 'app', updatedAt: DateTime.utc(2026, 12, 16), summary: '设为精选'),
+  ];
+
   @override
   Future<ReviewDetail> detail(String id) async => ReviewDetail(
     photo: PhotoDetail(

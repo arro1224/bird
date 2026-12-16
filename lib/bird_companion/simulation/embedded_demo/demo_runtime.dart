@@ -21,7 +21,7 @@ class DemoRuntime {
   DemoRuntime._(this.server, this.dependencies, this.provisioning, this.clientIdentity);
 
   static const deviceId = 'bbx-1118de0011184de08de0111811180001';
-  static const sampleNames = ['egret.png', 'kingfisher.png', 'sandpiper.png', 'warbler.png'];
+  static const sampleNames = ['egret.png', 'kingfisher.png', 'multibird-scene.png', 'sandpiper.png', 'warbler.png'];
   final MockBoxServer server;
   final BirdCompanionDependencies dependencies;
   final B7SimulatedProvisioningRepository provisioning;

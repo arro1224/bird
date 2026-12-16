@@ -47,6 +47,27 @@ void main() {
     expect(detail.photo.summary.recognition?.candidates, isNotEmpty);
   });
 
+  test('模拟盒子记录实际变化的精选、保留和标签', () async {
+    const id = 'photo-0001';
+    final review = ReviewApi(client);
+    final initial = await review.detail(id);
+    final choice = initial.decision?.keepState == KeepState.featured ? KeepState.keep : KeepState.featured;
+    final changed = await review.saveWithPhoto(UserDecisionPatch(fileId: id, version: initial.photo.summary.version, keepState: PatchField.value(choice)));
+    final otherChoice = choice == KeepState.featured ? KeepState.keep : KeepState.featured;
+    await review.saveWithPhoto(
+      UserDecisionPatch(
+        fileId: id,
+        version: changed.version,
+        keepState: PatchField.value(otherChoice),
+        userTags: PatchField.value([...changed.userTags, '河岸观测']),
+      ),
+    );
+    final history = (await review.history(id)).map((item) => item.summary);
+    expect(history.join(' '), contains('设为精选'));
+    expect(history.join(' '), contains('标记为保留'));
+    expect(history.last, contains('添加标签 河岸观测'));
+  });
+
   test('模拟盒子返回可分页照片，并将媒体地址解析为当前盒子地址', () async {
     final batchApi = BatchApi(client);
     final api = PhotoApi(client);

@@ -40,6 +40,39 @@ void main() {
     await eventClient.dispose();
   });
 
+  testWidgets('有解码尺寸上限的预览保留 JPEG 按 EXIF 转正后的比例', (tester) async {
+    final file = File('test/fixtures/bird_companion/review/preview_exif_rotate_90.jpg');
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    final provider = ResizeImage(FileImage(file), width: 45, height: 60, policy: ResizeImagePolicy.fit);
+    await tester.runAsync(() => precacheImage(provider, tester.element(find.byType(SizedBox).first)).timeout(const Duration(seconds: 5)));
+    final loader = _FakeLoader(
+      (descriptor, forceRefresh) async => MediaAssetLoadResult(
+        file: file,
+        fromCache: true,
+        etag: 'upright-preview',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProgressivePhotoImage(
+          photo: _summary(previewStatus: MediaAssetStatus.ready, thumbnailStatus: MediaAssetStatus.legacy),
+          kind: MediaAssetKind.preview,
+          loader: loader,
+          coordinator: coordinator,
+          deviceNamespace: 'box-1',
+          cacheWidth: 45,
+          cacheHeight: 60,
+          preserveDecodeAspectRatio: true,
+          placeholderBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final upright = tester.widget<RawImage>(find.byType(RawImage)).image!;
+    expect(upright.width, 40);
+    expect(upright.height, 60);
+  });
+
   testWidgets('详情页等待 preview 时保留 thumbnail，解码完成后定向替换', (
     tester,
   ) async {

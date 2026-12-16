@@ -11,6 +11,8 @@ import 'repair_acceptance_workflow.dart';
 
 export 'repair_acceptance_profile.dart';
 
+part 'mock_box_multibird.dart';
+
 /// Shared simulated box. Legacy fixtures remain the default; the embedded
 /// demonstration explicitly enables continuous-copy and metadata simulation.
 class MockBoxServer {
@@ -69,6 +71,9 @@ class MockBoxServer {
 
   final bool embeddedDemo;
   final RepairAcceptanceProfile? acceptanceProfile;
+  bool get _hasMultiBird => embeddedDemo && acceptanceProfile == null;
+  final _multiBirdHistory = <String, List<Map<String, dynamic>>>{};
+  final _multiBirdRevisions = <String, int>{};
 
   /// Explicit lab hooks. Default demo and production entrypoints do not set them.
   final void Function(Map<String, dynamic>)? httpDiagnostic;
@@ -258,6 +263,7 @@ class MockBoxServer {
   Future<void> completeJob(String jobId, {bool emitEvent = true}) async {
     final job = _jobs[jobId];
     if (job == null) throw ArgumentError.value(jobId, 'jobId', 'Unknown job');
+    final wasCompleted = job['job_state'] == 'completed';
     // 收尾结束后阶段回到 completed，别让已完成任务继续挂着 finalizing。
     if (job['workflow_stage'] != null) job['workflow_stage'] = 'completed';
     job
@@ -279,6 +285,9 @@ class MockBoxServer {
       }
     }
     if (job['job_type'] == 'analysis') {
+      if (_hasMultiBird && !wasCompleted && sourceProjectId == _multiBirdProjectId) {
+        _completeMultiBirdAnalysis(job['mock_analysis_mode'] as String?);
+      }
       // 分析完成 → 批次进入可审阅，计数随照片状态刷新（真实盒子会主动更新摘要）。
       _syncCreatedProjectCounts();
       _refreshJobPendingCounts();
@@ -529,6 +538,11 @@ class MockBoxServer {
       }
       return;
     }
+    final multiBirdSummaryQuery = _hasMultiBird && method == 'POST' ? _multiBirdSummaryRoute.firstMatch(path) : null;
+    if (multiBirdSummaryQuery != null) {
+      await _serveMultiBirdSummaries(request, multiBirdSummaryQuery.group(1)!);
+      return;
+    }
     const historyPrefix = '/api/v1/history-management/';
     if (path.startsWith(historyPrefix)) {
       if (method != 'GET' && await _replayOrRegisterIdempotent(request)) return;
@@ -567,6 +581,7 @@ class MockBoxServer {
       });
       return;
     }
+    if (_hasMultiBird && await _handleMultiBirdFile(request, method, path)) return;
     if (await _handleDemoExtensions(request, method, path)) return;
     if (method == 'GET' && path == '/api/v1/projects/current') {
       if (!_currentProjectAvailable) {
@@ -742,6 +757,10 @@ class MockBoxServer {
       await _json(request, HttpStatus.ok, _recognitionCapabilitiesMock());
       return;
     }
+    if (method == 'GET' && path == '/api/v1/feedback-capabilities' && embeddedDemo && acceptanceProfile == null) {
+      await _json(request, 200, {'contract_version': 'feedback-20261203-v1', 'round_cancellation': true, 'copy_active_filter': true});
+      return;
+    }
     final recognitionEvents = RegExp(r'^/api/v1/jobs/([^/]+)/recognition-events$').firstMatch(path);
     if (method == 'GET' && recognitionEvents != null) {
       await _json(request, HttpStatus.ok, _recognitionEventsMock(recognitionEvents.group(1)!, request.uri.queryParameters));
@@ -843,7 +862,30 @@ class MockBoxServer {
       return;
     }
     final jobDetail = RegExp(r'^/api/v1/jobs/([^/]+)$').firstMatch(path);
-    if (method == 'DELETE' && jobDetail != null && importAnalysisWorkflow) {
+    final roundStatus = RegExp(r'^/api/v1/jobs/([^/]+)/round-cancellation$').firstMatch(path);
+    if (method == 'GET' && roundStatus != null && embeddedDemo && acceptanceProfile == null) {
+      final id = roundStatus.group(1)!;
+      final job = _jobs[id];
+      if (job == null) {
+        await _notFound(request, 'Unknown job: $id');
+      } else if (job['job_type'] != 'analysis' || job['job_state'] != 'cancelled') {
+        await _json(request, 200, {});
+      } else {
+        final draining = _smartFollowJobId == id && _smartFollowState == 'draining';
+        await _json(request, 200, {
+          'contract_version': 'round-cancellation-v1',
+          'analysis_job_id': id,
+          'state': draining ? 'stopping' : 'cancelled',
+          'safe_boundary_required': true,
+          'in_flight_follow_files': draining ? _smartFollowSealed - _smartFollowCopied : 0,
+          'pending_worker_job_ids': [],
+          'pending_follow_session_ids': [if (draining && _smartFollowSessionId != null) _smartFollowSessionId],
+          'pending_copy_job_ids': [],
+        });
+      }
+      return;
+    }
+    if (method == 'DELETE' && jobDetail != null && (importAnalysisWorkflow || embeddedDemo && acceptanceProfile == null)) {
       final id = jobDetail.group(1)!;
       final active = _importWorkflows.values.any((flow) => (flow['import_job_id'] == id || flow['analysis_job_id'] == id) && !const {'completed', 'failed', 'cancelled'}.contains(_jobs[flow['analysis_job_id']]?['job_state']));
       if (active) {
@@ -874,7 +916,7 @@ class MockBoxServer {
         await _notFound(request, 'Unknown project: ${projectFiles.group(1)}');
         return;
       }
-      await _json(request, HttpStatus.ok, _photoPage(request.uri.queryParameters));
+      await _json(request, HttpStatus.ok, _photoPage(projectFiles.group(1)!, request.uri.queryParameters));
       return;
     }
 
@@ -1571,8 +1613,10 @@ class MockBoxServer {
   }
 
   Future<void> _serveCopyJobList(HttpRequest request) async {
+    final activeOnly = _hasMultiBird && request.uri.queryParameters['state'] == 'active';
     final jobs = _copyJobsV1.values
         .where((job) => !_hiddenCopyJobsV1.contains(job['copy_job_id']))
+        .where((job) => !activeOnly || !_copyJobIsTerminal(job['state'] as String))
         .toList()
       ..sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
     await _json(request, HttpStatus.ok, {
@@ -2391,6 +2435,7 @@ class MockBoxServer {
       projectId,
       workflowStage: type == 'import' ? 'importing' : 'analyzing',
     );
+    if (_hasMultiBird && type == 'analysis') job['mock_analysis_mode'] = body['mode'];
     // 联合任务书 §6.2：识别任务与跟随会话在同一请求里原子创建。
     final smartFollow = body['smart_follow'];
     if (type == 'analysis' && smartFollow is Map) {
@@ -2595,6 +2640,10 @@ class MockBoxServer {
         job
           ..['job_state'] = 'cancelled'
           ..['available_actions'] = <String>['delete'];
+        if (embeddedDemo && acceptanceProfile == null && _smartFollowJobId == jobId && const {'created', 'following', 'paused', 'waiting_for_target'}.contains(_smartFollowState)) {
+          _smartFollowState = 'draining';
+          _smartFollowVersion++;
+        }
       case 'skip_failed':
         final failed = job['failed_count'] as int;
         job
@@ -2671,11 +2720,13 @@ class MockBoxServer {
     });
   }
 
-  Future<void> _emitJob(Map<String, dynamic> job) async {
+  Future<void> _emitJob(Map<String, dynamic> job) async => _emitEvent('job_updated', job);
+
+  void _emitEvent(String type, Map<String, dynamic> payload) {
     final message = jsonEncode({
-      'event_type': 'job_updated',
+      'event_type': type,
       'timestamp': _clock().toUtc().toIso8601String(),
-      'payload': job,
+      'payload': payload,
     });
     for (final socket in List<WebSocket>.of(_eventSockets)) {
       try {
@@ -2892,7 +2943,7 @@ class MockBoxServer {
       ) ??
       '';
 
-  Map<String, dynamic> _photoPage(Map<String, String> query) {
+  Map<String, dynamic> _photoPage(String projectId, Map<String, String> query) {
     var items = _photos.where((photo) => _matches(photo, query)).toList(growable: false);
     items = [...items]..sort((left, right) => _compare(left, right, query['sort']));
     final pageSize = (int.tryParse(query['page_size'] ?? '') ?? 60).clamp(1, 200);
@@ -2900,6 +2951,7 @@ class MockBoxServer {
     final end = min(cursor + pageSize, items.length);
     return {
       'items': items.sublist(cursor, end).map(_withFreshSignedReferences).toList(growable: false),
+      if (_hasMultiBird) 'version': _projectVersions[projectId] ?? 0,
       'has_more': end < items.length,
       if (end < items.length) 'next_cursor': '$end',
     };
@@ -3026,7 +3078,7 @@ class MockBoxServer {
     final body = await _requestJson(request);
     final current = _decisions[fileId] ?? _initialDecision(photo);
     final requestedVersion = body['version'];
-    final currentVersion = (current['version'] as num?)?.toInt() ?? 0;
+    final currentVersion = ((_hasMultiBird ? photo['version'] : current['version']) as num?)?.toInt() ?? 0;
     if (requestedVersion is! int) {
       await _json(
         request,
@@ -3055,6 +3107,11 @@ class MockBoxServer {
       );
       return;
     }
+    if (_hasMultiBird && _mockBirdSubjects(photo).isNotEmpty &&
+        ['user_species_id', 'user_species'].any((field) => body.containsKey(field) && body[field] != current[field])) {
+      await _mockBirdError(request, 422, 'SUBJECT_READ_ONLY', '请在逐鸟识别区修改鸟种。');
+      return;
+    }
     final version = currentVersion + 1;
     final updated = {
       ...current,
@@ -3081,7 +3138,7 @@ class MockBoxServer {
       'version': version,
       'source': 'app',
       'updated_at': updated['updated_at'],
-      'summary': '用户更新照片审阅结果',
+      'summary': _reviewHistorySummary(current, updated),
     });
     await _json(request, HttpStatus.ok, {'decision': updated});
   }
@@ -3122,6 +3179,7 @@ class MockBoxServer {
         failed.add({'file_id': id, 'reason': '照片不存在'});
         continue;
       }
+      final before = _decisions[id] ?? _initialDecision(photo);
       if (const {'pending', 'keep', 'discard', 'featured'}.contains(operation)) {
         photo['keep_state'] = operation;
       } else if (operation == 'add_tags' || operation == 'remove_tags') {
@@ -3136,18 +3194,19 @@ class MockBoxServer {
       final version = ((photo['version'] as num?)?.toInt() ?? 1) + 1;
       final updatedAt = DateTime.now().toUtc().toIso8601String();
       photo['version'] = version;
-      _decisions[id] = {
-        ...(_decisions[id] ?? _initialDecision(photo)),
+      final updated = {
+        ...before,
         'keep_state': photo['keep_state'],
         'user_tags': photo['user_tags'],
         'version': version,
         'updated_at': updatedAt,
       };
+      _decisions[id] = updated;
       _history.putIfAbsent(id, () => []).add({
         'version': version,
         'source': 'app',
         'updated_at': updatedAt,
-        'summary': '用户批量更新照片审阅结果',
+        'summary': _reviewHistorySummary(before, updated, batch: true),
       });
       succeeded.add(id);
     }
@@ -3159,6 +3218,32 @@ class MockBoxServer {
       'failed': failed,
       'version': _projectVersions[projectId] ?? 0,
     });
+  }
+
+  String _reviewHistorySummary(Map<String, dynamic> before, Map<String, dynamic> after, {bool batch = false}) {
+    final changes = <String>[];
+    if (before['keep_state'] != after['keep_state']) {
+      final action = switch (after['keep_state']) {
+        'keep' => '标记为保留',
+        'discard' => '标记为不保留',
+        'featured' => '设为精选',
+        'pending' => '设为未标记',
+        _ => '更新了保留状态',
+      };
+      changes.add(action);
+    }
+    final oldTags = (before['user_tags'] as List? ?? const []).whereType<String>().toSet();
+    final newTags = (after['user_tags'] as List? ?? const []).whereType<String>().toSet();
+    final added = newTags.difference(oldTags);
+    final removed = oldTags.difference(newTags);
+    if (added.isNotEmpty) changes.add('添加标签 ${added.join('、')}');
+    if (removed.isNotEmpty) changes.add('移除标签 ${removed.join('、')}');
+    if (before['user_species'] != after['user_species']) {
+      changes.add('改了鸟名 ${before['user_species'] ?? 'AI 结果'} → ${after['user_species'] ?? 'AI 结果'}');
+    }
+    if (before['user_score'] != after['user_score']) changes.add('更新了人工评分');
+    if (changes.isEmpty) return batch ? '用户批量更新照片审阅结果' : '用户更新照片审阅结果';
+    return '${batch ? '批量' : ''}${changes.join(' · ')}';
   }
 
   Future<void> _exchangePairingSession(HttpRequest request) async {
@@ -3662,6 +3747,7 @@ class MockBoxServer {
       ('marsh-sandpiper', '泽鹬', 'Marsh Sandpiper'),
     ];
     final variant = zeroBasedIndex % assets.length;
+    final multiBird = _hasMultiBird && _isMockMultiBirdPhoto(number);
     final sceneIndex = min(3, zeroBasedIndex * 4 ~/ photoCount);
     final groupIndex = zeroBasedIndex ~/ 14;
     final capturedAt = DateTime.utc(2026, 7, 16, 6, 12).add(Duration(seconds: zeroBasedIndex * 3));
@@ -3689,7 +3775,10 @@ class MockBoxServer {
       'file_id': 'photo-${number.toString().padLeft(4, '0')}',
       'filename': 'DSC_${number.toString().padLeft(4, '0')}.JPG',
       'format': 'JPEG',
-      ..._previewFor(assets[variant], height: [1536, 1536, 1536, 1792][variant]),
+      if (multiBird)
+        ..._previewFor(_mockMultiBirdAsset, width: _mockMultiBirdWidth, height: _mockMultiBirdHeight)
+      else
+        ..._previewFor(assets[variant], height: [1536, 1536, 1536, 1792][variant]),
       'analysis_state': analysisState,
       'recognition': {
         'species_topn': noCandidate
@@ -3816,20 +3905,21 @@ class MockBoxServer {
 
   List<Map<String, dynamic>> _speciesSearch(String? query) {
     final normalized = query?.trim().toLowerCase() ?? '';
-    const items = [
+    final items = [
       {'species_id': 'common-kingfisher', 'name': '普通翠鸟', 'english_name': 'Common Kingfisher', 'confidence': 1.0},
       {'species_id': 'little-egret', 'name': '白鹭', 'english_name': 'Little Egret', 'confidence': 1.0},
       {'species_id': 'oriental-reed-warbler', 'name': '东方大苇莺', 'english_name': 'Oriental Reed Warbler', 'confidence': 1.0},
       {'species_id': 'marsh-sandpiper', 'name': '泽鹬', 'english_name': 'Marsh Sandpiper', 'confidence': 1.0},
+      if (_hasMultiBird) {..._mockPondHeron, 'english_name': 'Chinese Pond Heron', 'confidence': 1.0},
     ];
     if (normalized.isEmpty) return items;
     return items.where((item) => '${item['name']} ${item['english_name']}'.toLowerCase().contains(normalized)).toList(growable: false);
   }
 
-  Map<String, dynamic> _previewFor(String asset, {required int height}) => {
+  Map<String, dynamic> _previewFor(String asset, {int width = 1024, required int height}) => {
     'thumb_ref': _signedPath('/mock/media/$asset'),
     'preview_ref': _signedPath('/mock/media/$asset'),
-    'width': 1024,
+    'width': width,
     'height': height,
   };
 
@@ -3854,6 +3944,7 @@ class MockBoxServer {
   static const _smartFollowBatchSize = 8;
 
   Map<String, dynamic> _recognitionCapabilitiesMock() => {
+    if (_hasMultiBird) 'multibird': _mockBirdCapabilities,
     if (importAnalysisWorkflow)
       'import_analysis_workflow': {
         'available': true,
@@ -4250,23 +4341,27 @@ class MockBoxServer {
 
   Future<bool> _replayOrRegisterIdempotent(HttpRequest request) async {
     final key = request.headers.value('X-Idempotency-Key')?.trim();
-    if (key == null || key.length < 8) {
+    final subjectDecision = _hasMultiBird && _multiBirdFileRoute.firstMatch(request.uri.path)?.group(2) != null;
+    if (key == null || key.isEmpty || (subjectDecision ? key.length > 128 : key.length < 8)) {
       await _json(
         request,
         HttpStatus.unprocessableEntity,
         {
           'error_code': 'idempotency_key_required',
-          'error_message': 'X-Idempotency-Key must contain at least 8 characters.',
+          'error_message': subjectDecision ? 'X-Idempotency-Key must contain 1 to 128 characters.' : 'X-Idempotency-Key must contain at least 8 characters.',
         },
         envelope: false,
       );
       return true;
     }
-    final cacheKey = '${request.method} ${request.uri.path} $key';
-    if (RegExp(r'^/api/v1/projects/[^/]+/files/actions$').hasMatch(request.uri.path) || importAnalysisWorkflow && (request.uri.path == '/api/v1/projects' || RegExp(r'^/api/v1/projects/[^/]+/imports$').hasMatch(request.uri.path))) {
+    final cacheKey = subjectDecision ? 'POST multibird $key' : '${request.method} ${request.uri.path} $key';
+    if (subjectDecision ||
+        RegExp(r'^/api/v1/projects/[^/]+/files/actions$').hasMatch(request.uri.path) ||
+        importAnalysisWorkflow && (request.uri.path == '/api/v1/projects' || RegExp(r'^/api/v1/projects/[^/]+/imports$').hasMatch(request.uri.path))) {
       final body = await _requestJson(request);
       _bufferedBatchBodies[request] = body;
-      final fingerprint = jsonEncode(_canonicalBatchParameters(body));
+      final parameters = _canonicalBatchParameters(body);
+      final fingerprint = jsonEncode(subjectDecision ? [request.uri.path, parameters] : parameters);
       final previous = _batchIdempotentParameters[cacheKey];
       if (previous == null && _idempotentResponses.containsKey(cacheKey)) {
         _bufferedBatchBodies.remove(request);
@@ -4276,7 +4371,11 @@ class MockBoxServer {
       if (previous != null && previous != fingerprint) {
         _bufferedBatchBodies.remove(request);
         await _json(request, HttpStatus.conflict, {
-          'error_code': importAnalysisWorkflow && !request.uri.path.endsWith('/files/actions') ? 'import_analysis_conflict' : 'IDEMPOTENCY_CONFLICT',
+          'error_code': subjectDecision
+              ? 'IDEMPOTENCY_KEY_REUSED'
+              : importAnalysisWorkflow && !request.uri.path.endsWith('/files/actions')
+              ? 'import_analysis_conflict'
+              : 'IDEMPOTENCY_CONFLICT',
           'error_message': 'The same key cannot change request parameters.',
         }, envelope: false);
         return true;
@@ -4447,6 +4546,7 @@ class MockBoxServer {
         }
       }
     }
+    if (_hasMultiBird) _restoreMultiBird(state);
     final idempotentResponses = state['idempotent_responses'];
     if (idempotentResponses is Map) {
       for (final entry in idempotentResponses.entries) {
@@ -4510,13 +4610,17 @@ class MockBoxServer {
       'demo_sequence': _demoSequence,
       'decisions': _decisions,
       'history': _history,
+      if (_hasMultiBird) ...{
+        'multibird_history': _multiBirdHistory,
+        'multibird_revisions': _multiBirdRevisions,
+      },
       'photo_overrides': {
         for (final photo in _photos)
           photo['file_id'].toString(): {
             'keep_state': photo['keep_state'],
             'user_tags': photo['user_tags'],
             'version': photo['version'],
-            if (acceptanceProfile != null) 'analysis_state': photo['analysis_state'],
+            if (acceptanceProfile != null || _hasMultiBird) 'analysis_state': photo['analysis_state'],
           },
       },
       'idempotent_responses': {
