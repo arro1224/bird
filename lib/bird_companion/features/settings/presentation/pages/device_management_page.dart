@@ -10,6 +10,7 @@ import 'package:aves/bird_companion/features/settings/presentation/device_manage
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -111,7 +112,7 @@ class DeviceManagementPage extends StatelessWidget {
             const Center(
               child: Text(
                 '正在重新搜索附近设备…',
-                style: TextStyle(color: AppColors.mutedInk),
+                style: TextStyle(color: SettingsTypography.secondary),
               ),
             ),
           ],
@@ -267,7 +268,7 @@ class _DeviceCard extends StatelessWidget {
                     Text(
                       serial,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppColors.mutedInk,
+                        color: SettingsTypography.secondary,
                         fontSize: 16,
                       ),
                     ),

@@ -18,6 +18,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:dio/dio.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -286,16 +287,21 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
 
   Widget _statusLine(IconData icon, String label, String value, {required bool online}) {
     final large = MediaQuery.textScalerOf(context).scale(16) > 18 || MediaQuery.sizeOf(context).width < 360;
-    final name = Text(label, style: const TextStyle(fontSize: 15, color: AppColors.mutedInk));
-    final detail = Text(value, style: const TextStyle(fontSize: 16, color: AppColors.ink, fontWeight: FontWeight.w600));
+    final name = Text(label, style: const TextStyle(fontSize: 15, color: SettingsTypography.secondary));
+    final detail = Text(
+      value,
+      style: const TextStyle(fontSize: 16, color: SettingsTypography.ink, fontWeight: FontWeight.w600),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Icon(icon, size: 19, color: online ? AppColors.success : AppColors.mutedInk),
+          Icon(icon, size: 19, color: online ? AppColors.success : SettingsTypography.secondary),
           const SizedBox(width: 9),
           if (large)
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, detail]))
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, detail]),
+            )
           else ...[
             SizedBox(width: 92, child: name),
             Expanded(child: detail),
@@ -309,9 +315,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
     title: label,
     leading: Icon(icon, size: 21, color: onTap == null ? AppColors.inkFaint : AppColors.forestPrimary),
     leadingSize: 24,
-    titleFontSize: 16,
-    titleFontWeight: FontWeight.w600,
-    titleColor: onTap == null ? AppColors.inkFaint : AppColors.forestDeep,
+    titleColor: onTap == null ? AppColors.inkFaint : SettingsTypography.ink,
     trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkFaint),
     minHeight: 56,
     showDivider: !last,
@@ -433,13 +437,13 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.bluetooth_disabled_rounded, size: 18, color: AppColors.mutedInk),
+                        Icon(Icons.bluetooth_disabled_rounded, size: 18, color: SettingsTypography.secondary),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Wi-Fi 设置需要蓝牙控制：请先在上方恢复当前盒子的蓝牙，再配置盒子要连接的 Wi-Fi。',
                             key: ValueKey('wifi-needs-ble'),
-                            style: TextStyle(color: AppColors.mutedInk),
+                            style: TextStyle(color: SettingsTypography.secondary),
                           ),
                         ),
                       ],
@@ -468,7 +472,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
                   onPressed: _bleDisconnected || _recovering || _confirmingStop || _openingWifiProvisioning || _cubit.networkOperationBusy ? null : _stopDirectAp,
                   icon: const Icon(Icons.link_off_rounded, size: 18),
                   label: const Text('停止盒子直连'),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.mutedInk, minimumSize: const Size(48, 48)),
+                  style: TextButton.styleFrom(foregroundColor: SettingsTypography.secondary, minimumSize: const Size(48, 48)),
                 ),
               ),
             ),

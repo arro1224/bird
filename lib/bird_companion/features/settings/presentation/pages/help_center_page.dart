@@ -7,6 +7,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class HelpCenterPage extends StatefulWidget {
@@ -62,7 +63,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                     children: [
                       Icon(Icons.help_outline_rounded, color: AppColors.forestPrimary),
                       SizedBox(width: AppSpacing.sm),
-                      Text('常见问题', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      Text('常见问题', style: SettingsTypography.title),
                     ],
                   ),
                 ),
@@ -70,7 +71,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
                     child: Center(
-                      child: Text('没有找到相关问题', style: TextStyle(color: AppColors.mutedInk)),
+                      child: Text('没有找到相关问题', style: TextStyle(color: SettingsTypography.secondary)),
                     ),
                   )
                 else
@@ -98,7 +99,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                     children: [
                       Icon(Icons.support_agent_rounded, color: AppColors.forestPrimary),
                       SizedBox(width: AppSpacing.sm),
-                      Text('联系我们', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                      Text('联系我们', style: SettingsTypography.title),
                     ],
                   ),
                 ),
@@ -138,7 +139,7 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
                     children: [
                       Text('工作日 9:00–18:00 在线支持', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                       SizedBox(height: AppSpacing.xxs),
-                      Text('我们随时为您提供帮助', style: TextStyle(color: AppColors.mutedInk)),
+                      Text('我们随时为您提供帮助', style: TextStyle(color: SettingsTypography.secondary)),
                     ],
                   ),
                 ),

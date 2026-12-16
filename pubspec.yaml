@@ -38,7 +38,12 @@ dev_dependencies:
   file: any
 flutter:
   default-flavor: bird
+  fonts:
+    - family: NotoSansSCSettings
+      fonts:
+        - asset: assets/bird_companion/settings/fonts/NotoSansSC-Settings.ttf
   assets:
+    - assets/bird_companion/settings/fonts/OFL.txt
     - path: tool/mock_box_server/assets/
       flavors:
         - birdDemo

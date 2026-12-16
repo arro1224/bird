@@ -9,6 +9,7 @@ import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/models/batch_models.dart';
 import 'package:aves/bird_companion/features/batches/presentation/batch_list_cubit.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'history_api.dart';
@@ -53,7 +54,7 @@ class HistoryScope {
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context, rootNavigator: true).push<void>(MaterialPageRoute(builder: (_) => page));
 const _red = Color(0xffa33628);
 const _ochre = Color(0xff805208);
-const _body = TextStyle(fontSize: 16, height: 1.45, color: AppColors.ink);
+const _body = SettingsTypography.body;
 Widget _box(List<Widget> children) => BirdSettingsCard(
   margin: const EdgeInsets.only(bottom: 12),
   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -61,7 +62,7 @@ Widget _box(List<Widget> children) => BirdSettingsCard(
 );
 Widget _heading(String s) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 6),
-  child: Text(s, style: _body.copyWith(fontSize: 20, fontWeight: FontWeight.w800, height: 1.3)),
+  child: Text(s, style: SettingsTypography.title),
 );
 Widget _notice(String text) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 7),
@@ -82,7 +83,7 @@ Widget _impact(IconData icon, String title, String description, {Color tone = Ap
           children: [
             Text(
               title,
-              style: _body.copyWith(color: tone, fontWeight: FontWeight.w800),
+              style: _body.copyWith(color: tone, fontWeight: FontWeight.w600),
             ),
             if (description.isNotEmpty)
               Padding(
@@ -106,7 +107,7 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
             minimumSize: const Size(0, 52),
             backgroundColor: AppColors.forestPrimary,
             foregroundColor: Colors.white,
-            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
           ),
@@ -329,7 +330,7 @@ class _SelectState extends State<_Select> {
                         border: Border(bottom: BorderSide(width: 3, color: state.filter == tab.key ? AppColors.forestPrimary : Colors.transparent)),
                       ),
                       child: TextButton(
-                        style: TextButton.styleFrom(foregroundColor: state.filter == tab.key ? AppColors.forestPrimary : AppColors.mutedInk),
+                        style: TextButton.styleFrom(foregroundColor: state.filter == tab.key ? AppColors.forestPrimary : SettingsTypography.secondary),
                         onPressed: busy
                             ? null
                             : () {
@@ -373,12 +374,12 @@ class _SelectState extends State<_Select> {
                   activeColor: AppColors.forestPrimary,
                   key: ValueKey('history-${b.id}'),
                   value: selected.containsKey(b.id),
-                  title: Text(states[b.id] == null || states[b.id] == 'active' ? b.name : '${b.name} · ${reasonText(states[b.id])}', style: _body.copyWith(fontSize: 17, fontWeight: FontWeight.bold)),
+                  title: Text(states[b.id] == null || states[b.id] == 'active' ? b.name : '${b.name} · ${reasonText(states[b.id])}', style: SettingsTypography.item),
                   subtitle: Wrap(
                     spacing: 10,
                     children: [
-                      Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 14, color: AppColors.mutedInk)),
-                      Text('${b.totalFiles} 张', style: _body.copyWith(fontSize: 15, color: AppColors.mutedInk)),
+                      Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 14, color: SettingsTypography.secondary)),
+                      Text('${b.totalFiles} 张', style: SettingsTypography.caption),
                       if (exemptions.contains(b.id))
                         Text(
                           '不自动清理',
@@ -403,7 +404,7 @@ class _SelectState extends State<_Select> {
         action: Row(
           children: [
             Expanded(
-              child: Text('已选 ${selected.length} 条', style: _body.copyWith(fontWeight: FontWeight.w700)),
+              child: Text('已选 ${selected.length} 条', style: _body.copyWith(fontWeight: FontWeight.w600)),
             ),
             Expanded(
               flex: 2,
@@ -466,8 +467,8 @@ class _ConfirmState extends State<_Confirm> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(b.name, style: _body.copyWith(fontSize: 17, fontWeight: FontWeight.w700)),
-                Text(_stamp(b.createdAt), style: _body.copyWith(color: AppColors.mutedInk, fontSize: 15)),
+                Text(b.name, style: SettingsTypography.item),
+                Text(_stamp(b.createdAt), style: SettingsTypography.caption),
               ],
             ),
           ),

@@ -10,6 +10,7 @@ import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 /// 存储设备页（迁移对照文档 §3.8）。
@@ -130,7 +131,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                   children: [
                     SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                     SizedBox(width: 8),
-                    Text('正在恢复设备…', style: TextStyle(color: AppColors.mutedInk, fontSize: 12)),
+                    Text('正在恢复设备…', style: TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
                   ],
                 ),
               ),
@@ -145,7 +146,7 @@ class _StorageTargetPageState extends State<StorageTargetPage> with WidgetsBindi
                   padding: EdgeInsets.all(AppSpacing.lg),
                   child: Text(
                     '没有检测到外接存储设备，连接盒子后可查看实时设备列表。',
-                    style: TextStyle(color: AppColors.mutedInk),
+                    style: TextStyle(color: SettingsTypography.secondary),
                   ),
                 ),
               )
@@ -308,10 +309,10 @@ class _DeviceRow extends StatelessWidget {
                       Icon(_kindIcon, size: 27, color: online ? AppColors.forestPrimary : AppColors.inkMuted),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
-                        child: Text(device.presentationName, style: const TextStyle(fontSize: 18, height: 1.35, fontWeight: FontWeight.bold)),
+                        child: Text(device.presentationName, style: SettingsTypography.item.copyWith(fontSize: 18)),
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      const Icon(Icons.edit_outlined, size: 20, color: AppColors.mutedInk),
+                      const Icon(Icons.edit_outlined, size: 20, color: SettingsTypography.secondary),
                     ],
                   ),
                 ),
@@ -324,16 +325,16 @@ class _DeviceRow extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    if (!device.identityStable) const _Badge('设备身份待确认', AppColors.ink, AppColors.amberLight),
-                    if (online && !device.canBeSource && !device.canBeTarget) const _Badge('用途待确认', AppColors.ink, AppColors.amberLight),
-                    if (recommended) const _Badge('上次复制到这里', AppColors.forestDeep, AppColors.forestSoft),
-                    if (!online) const _Badge('已拔出', AppColors.ink, AppColors.mist),
+                    if (!device.identityStable) const _Badge('设备身份待确认', SettingsTypography.ink, AppColors.amberLight),
+                    if (online && !device.canBeSource && !device.canBeTarget) const _Badge('用途待确认', SettingsTypography.ink, AppColors.amberLight),
+                    if (recommended) const _Badge('上次复制到这里', SettingsTypography.heading, AppColors.forestSoft),
+                    if (!online) const _Badge('已拔出', SettingsTypography.ink, AppColors.mist),
                   ],
                 ),
               ),
             if (online) ...[
               const SizedBox(height: 6),
-              Text(capacityKnown ? '可用 ${_formatBytes(device.freeBytes)}  /  共 ${_formatBytes(device.capacityBytes)}' : '暂时无法读取容量，请刷新。', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(capacityKnown ? '可用 ${_formatBytes(device.freeBytes)}  /  共 ${_formatBytes(device.capacityBytes)}' : '暂时无法读取容量，请刷新。', style: SettingsTypography.body.copyWith(fontWeight: FontWeight.w500)),
               if (capacityKnown) ...[
                 const SizedBox(height: 10),
                 LinearProgressIndicator(value: used, minHeight: 7, borderRadius: BorderRadius.circular(8), color: AppColors.forestPrimary, backgroundColor: AppColors.forestSoft, semanticsLabel: '已用空间'),
@@ -342,7 +343,7 @@ class _DeviceRow extends StatelessWidget {
             if (device.detail.isNotEmpty || device.filesystem.trim().isNotEmpty)
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
-                title: const Text('设备详情', style: TextStyle(fontSize: 16)),
+                title: const Text('设备详情', style: SettingsTypography.item),
                 expandedAlignment: Alignment.centerLeft,
                 children: [
                   Padding(
@@ -352,7 +353,7 @@ class _DeviceRow extends StatelessWidget {
                         if (device.detail.isNotEmpty) device.detail,
                         if (device.filesystem.trim().isNotEmpty && !device.detail.toLowerCase().contains(device.filesystem.toLowerCase())) '格式 ${device.filesystem.toUpperCase()}',
                       ].join(' · '),
-                      style: const TextStyle(fontSize: 15),
+                      style: SettingsTypography.caption,
                     ),
                   ),
                 ],
@@ -386,7 +387,7 @@ class _DeviceRow extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               const Text(
                 '当前无法复制到此设备。',
-                style: TextStyle(color: AppColors.danger, fontSize: 12),
+                style: TextStyle(color: Color(0xffa33628), fontSize: 14),
               ),
             ],
           ],

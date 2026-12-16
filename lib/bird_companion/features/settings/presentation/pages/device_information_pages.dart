@@ -5,6 +5,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class DiagnosticRecordsPage extends StatelessWidget {
@@ -40,7 +41,7 @@ class DiagnosticRecordsPage extends StatelessWidget {
               Expanded(
                 child: Text(
                   '手机诊断包不是错误/崩溃历史记录，也不包含盒子运行日志。盒子日志需单独从设备导出。',
-                  style: TextStyle(color: AppColors.mutedInk, height: 1.45),
+                  style: TextStyle(color: SettingsTypography.secondary, height: 1.45),
                 ),
               ),
             ],
@@ -90,14 +91,14 @@ class _StorageCachePageState extends State<StorageCachePage> {
             children: [
               const Text(
                 '应用缓存',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 '$_cacheMb MB',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   color: AppColors.forestPrimary,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -107,7 +108,7 @@ class _StorageCachePageState extends State<StorageCachePage> {
                 borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
               ),
               const SizedBox(height: AppSpacing.xs),
-              const Text('包括临时预览图、诊断文件和界面缓存', style: TextStyle(color: AppColors.mutedInk)),
+              const Text('包括临时预览图、诊断文件和界面缓存', style: TextStyle(color: SettingsTypography.secondary)),
               const SizedBox(height: AppSpacing.md),
               BirdSettingsOutlineButton(
                 label: _clearing ? '正在清理' : '清理应用缓存',
@@ -124,7 +125,7 @@ class _StorageCachePageState extends State<StorageCachePage> {
             children: [
               Text(
                 '缓存明细',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               BirdSettingsRow(title: '离线缩略图', trailing: Text('214 MB')),
               BirdSettingsRow(title: '诊断与日志', trailing: Text('48 MB')),
@@ -196,7 +197,7 @@ class OpenSourceLicensesPage extends StatelessWidget {
             children: [
               const Text(
                 '本应用使用的开源组件及其许可文本由 Flutter 根据实际依赖生成。',
-                style: TextStyle(color: AppColors.mutedInk, height: 1.5),
+                style: TextStyle(color: SettingsTypography.secondary, height: 1.5),
               ),
               const SizedBox(height: AppSpacing.md),
               BirdSettingsOutlineButton(
@@ -237,11 +238,11 @@ class AboutBirdAppPage extends StatelessWidget {
                 backgroundColor: AppColors.forestPrimary,
                 child: Text(
                   '鸟',
-                  style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800),
+                  style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700),
                 ),
               ),
               SizedBox(height: AppSpacing.sm),
-              Text('拍鸟伴侣', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              Text('拍鸟伴侣', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               AppBuildIdentityLabel(),
               SizedBox(height: AppSpacing.md),
             ],
@@ -249,7 +250,7 @@ class AboutBirdAppPage extends StatelessWidget {
         ),
         SizedBox(height: AppSpacing.md),
         Center(
-          child: Text('© 2026 拍鸟伴侣', style: TextStyle(color: AppColors.mutedInk)),
+          child: Text('© 2026 拍鸟伴侣', style: TextStyle(color: SettingsTypography.secondary)),
         ),
       ],
     ),
@@ -298,11 +299,11 @@ class _AddStorageTargetPageState extends State<AddStorageTargetPage> {
                   child: Icon(Icons.add_rounded, size: 34, color: AppColors.forestPrimary),
                 ),
                 SizedBox(height: AppSpacing.sm),
-                Text('连接新的存储设备', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                Text('连接新的存储设备', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
                 Text(
                   '将移动硬盘或存储卡连接到拍鸟盒子\n系统会自动检测可用空间',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.mutedInk),
+                  style: TextStyle(color: SettingsTypography.secondary),
                 ),
               ],
             ),
@@ -315,7 +316,7 @@ class _AddStorageTargetPageState extends State<AddStorageTargetPage> {
             children: [
               Text(
                 '连接步骤',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               _StepRow(1, '连接存储设备', '使用盒子支持的 USB 或读卡器接口'),
               _StepRow(2, '等待设备识别', '通常需要 3-10 秒，请勿重复插拔'),
@@ -359,10 +360,10 @@ class _ArticleSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(color: AppColors.forestDeep, fontSize: 17, fontWeight: FontWeight.w800),
+          style: const TextStyle(color: SettingsTypography.heading, fontSize: 17, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: AppSpacing.xs),
-        Text(body, style: const TextStyle(color: AppColors.mutedInk, height: 1.55)),
+        Text(body, style: const TextStyle(color: SettingsTypography.secondary, height: 1.55)),
       ],
     ),
   );
@@ -394,7 +395,7 @@ class _StepRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text(subtitle, style: const TextStyle(color: AppColors.mutedInk)),
+              Text(subtitle, style: SettingsTypography.caption),
             ],
           ),
         ),

@@ -22,6 +22,7 @@ import 'package:aves/bird_companion/features/settings/presentation/pages/storage
 import 'package:aves/bird_companion/features/settings/presentation/pages/system_logs_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_atmosphere.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -57,7 +58,9 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SettingsTypography.scope(context, _page(context));
+
+  Widget _page(BuildContext context) => Scaffold(
     key: const Key('settings-showcase-page'),
     backgroundColor: AppColors.paper,
     body: Stack(
@@ -241,7 +244,7 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
             child: Text(
               title,
-              style: const TextStyle(fontSize: 14, color: Color(0xff536350), fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 14, color: SettingsTypography.secondary, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -260,10 +263,10 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                   Expanded(
                     child: Text(
                       item.title,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.ink, height: 1.3),
+                      style: SettingsTypography.item,
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 21, color: AppColors.mutedInk),
+                  const Icon(Icons.chevron_right_rounded, size: 21, color: SettingsTypography.secondary),
                 ],
               ),
             ),
@@ -401,7 +404,7 @@ class SettingsDeviceCard extends StatelessWidget {
                       label: '正在连接设备',
                       child: const ExcludeSemantics(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5))),
                     )
-                  : Text(_primaryActionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  : Text(_primaryActionLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -416,7 +419,7 @@ class SettingsDeviceCard extends StatelessWidget {
                         children: [
                           Text(
                             overview.deviceName,
-                            style: const TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800, fontSize: 20, height: 1.3),
+                            style: const TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700, fontSize: 20, height: 1.3),
                           ),
                           const SizedBox(height: 5),
                           Row(
@@ -439,7 +442,7 @@ class SettingsDeviceCard extends StatelessWidget {
                                   : stacked
                                   ? overview.metricsLabel.replaceAll(' · ', '\n')
                                   : overview.metricsLabel,
-                              style: const TextStyle(fontSize: 15, color: AppColors.mutedInk, height: 1.4),
+                              style: SettingsTypography.caption,
                             ),
                           ],
                         ],
@@ -481,7 +484,7 @@ class SettingsDeviceCard extends StatelessWidget {
     DeviceOverviewConnectionKind.connected => AppColors.forestPrimary,
     DeviceOverviewConnectionKind.connecting || DeviceOverviewConnectionKind.reconnecting => AppColors.warning,
     DeviceOverviewConnectionKind.incompatible => AppColors.danger,
-    DeviceOverviewConnectionKind.disconnected => AppColors.mutedInk,
+    DeviceOverviewConnectionKind.disconnected => SettingsTypography.secondary,
   };
 }
 
@@ -490,10 +493,10 @@ class _PageTitle extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     '设备',
     style: Theme.of(context).textTheme.displaySmall?.copyWith(
-      color: AppColors.forestDeep,
-      fontWeight: FontWeight.w800,
+      color: SettingsTypography.heading,
+      fontWeight: FontWeight.w700,
       height: 1,
-      fontSize: 27,
+      fontSize: 24,
     ),
   );
 }

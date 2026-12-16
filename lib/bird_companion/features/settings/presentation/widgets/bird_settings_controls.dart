@@ -1,15 +1,17 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
 import 'package:aves/bird_companion/features/connection/presentation/widgets/k7_device_artwork.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 abstract final class BirdSettingsControlStyles {
   static final segmented = ButtonStyle(
+    textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
     backgroundColor: WidgetStateProperty.resolveWith(
       (states) => states.contains(WidgetState.selected) ? AppColors.forestPrimary : AppColors.settingsSurface,
     ),
     foregroundColor: WidgetStateProperty.resolveWith(
-      (states) => states.contains(WidgetState.selected) ? Colors.white : AppColors.forestDeep,
+      (states) => states.contains(WidgetState.selected) ? Colors.white : SettingsTypography.ink,
     ),
     side: WidgetStateProperty.resolveWith(
       (states) => BorderSide(
@@ -66,7 +68,7 @@ class BirdSettingsPrimaryButton extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusCompact)),
       ),
       icon: icon == null ? const SizedBox.shrink() : Icon(icon),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
     ),
   );
 }
@@ -89,7 +91,7 @@ class BirdSettingsOutlineButton extends StatelessWidget {
         side: const BorderSide(color: AppColors.forestPrimary, width: 1.4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppSpacing.radiusCompact)),
       ),
-      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
     ),
   );
 }
@@ -116,7 +118,7 @@ class BirdSettingsDropdownFrame extends StatelessWidget {
 }
 
 class BirdChevron extends StatelessWidget {
-  const BirdChevron({super.key, this.color = AppColors.mutedInk});
+  const BirdChevron({super.key, this.color = SettingsTypography.secondary});
 
   final Color color;
 

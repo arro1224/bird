@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/app/theme/app_theme.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
+import 'package:aves/bird_companion/features/settings/presentation/pages/display_settings_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
@@ -7,6 +8,61 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('all sort labels fit the display settings dropdown at large text sizes', (tester) async {
+    final controller = BirdSettingsController();
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(360, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final scale in [1.0, 1.35]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: DisplaySettingsPage(controller: controller),
+        ),
+      );
+      for (final order in BirdPhotoSortOrder.values) {
+        controller.setSortOrder(order);
+        await tester.pumpAndSettle();
+        final label = tester.getRect(find.text(order.label));
+        final frame = tester.getRect(find.byType(BirdSettingsDropdownFrame));
+        expect(label.bottom, lessThanOrEqualTo(frame.bottom), reason: order.label);
+        expect(label.height, lessThan(32 * scale), reason: order.label);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets('settings typography uses a local font without changing the app theme', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const BirdSettingsScaffold(
+          title: '设备详情',
+          body: BirdSettingsRow(title: '存储设备', subtitle: '可用 338 GB'),
+        ),
+      ),
+    );
+    TextStyle rendered(String text) => tester
+        .widget<RichText>(
+          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+        )
+        .text
+        .style!;
+    expect(rendered('设备详情').color, const Color(0xFF1C1C1E));
+    expect(rendered('设备详情').fontWeight, FontWeight.w700);
+    expect(rendered('存储设备').fontSize, 17);
+    expect(rendered('存储设备').fontWeight, FontWeight.w500);
+    expect(rendered('存储设备').color, const Color(0xFF202124));
+    expect(rendered('可用 338 GB').color, const Color(0xFF595D62));
+    expect(rendered('可用 338 GB').fontWeight, FontWeight.w400);
+    for (final text in ['设备详情', '存储设备', '可用 338 GB']) {
+      expect(rendered(text).fontFamily, 'NotoSansSCSettings');
+    }
+    expect(AppTheme.light().textTheme.bodyMedium?.fontFamily, isNot('NotoSansSCSettings'));
+  });
+
   testWidgets('single-line settings center both the label and the value vertically', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

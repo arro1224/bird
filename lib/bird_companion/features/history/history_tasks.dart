@@ -128,7 +128,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
                       ? '已清理 ${amount(totals["removed"])} 张大图预览'
                       : stateLabel,
                   textAlign: TextAlign.center,
-                  style: _body.copyWith(fontSize: 22, fontWeight: FontWeight.bold),
+                  style: SettingsTypography.title.copyWith(fontSize: 22),
                 ),
                 if (!success) _notice(kind.deleting ? '删除拍摄记录' : '清理大图预览'),
               ],
@@ -141,7 +141,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
           if (children.isNotEmpty)
             ExpansionTile(
               initiallyExpanded: children.length <= 3 || !success,
-              title: Text('已完成 $count / ${children.length} 条记录', style: _body.copyWith(fontWeight: FontWeight.w700)),
+              title: Text('已完成 $count / ${children.length} 条记录', style: _body.copyWith(fontWeight: FontWeight.w600)),
               children: [
                 for (final r in children) Align(alignment: Alignment.centerLeft, child: _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["waiting_reason"] ?? r["reason"] ?? r["phase"] ?? r["state"])}')),
               ],
@@ -244,8 +244,8 @@ class _HistoryLogState extends State<_HistoryLog> {
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(vertical: 6),
         leading: Icon(k == Cleaning.records ? Icons.inventory_2_outlined : Icons.photo_outlined, color: AppColors.forestPrimary),
-        title: Text(k == Cleaning.previews ? '清理大图预览' : k?.title ?? '维护任务', style: _body.copyWith(fontWeight: FontWeight.bold)),
-        subtitle: Text('${_stamp(d["created_at"])}\n${k == null ? "状态待核对" : _status(d, k)}'),
+        title: Text(k == Cleaning.previews ? '清理大图预览' : k?.title ?? '维护任务', style: SettingsTypography.item),
+        subtitle: Text('${_stamp(d["created_at"])}\n${k == null ? "状态待核对" : _status(d, k)}', style: SettingsTypography.caption),
         trailing: const Icon(Icons.chevron_right),
         onTap: k == null
             ? null

@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class BirdSettingsCard extends StatelessWidget {
@@ -38,8 +39,8 @@ class BirdSettingsSectionLabel extends StatelessWidget {
     child: Text(
       label,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-        color: AppColors.forestDeep,
-        fontWeight: FontWeight.w800,
+        color: SettingsTypography.heading,
+        fontWeight: FontWeight.w700,
         fontSize: 20,
       ),
     ),

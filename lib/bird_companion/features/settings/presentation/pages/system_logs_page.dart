@@ -11,6 +11,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/device_information_pages.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class SystemLogsPage extends StatefulWidget {
@@ -68,7 +69,6 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
   Widget build(BuildContext context) {
     return BirdSettingsScaffold(
       title: '系统与日志',
-      titleFontSize: 25,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.settingsPageHorizontal,
@@ -181,7 +181,7 @@ class _SectionCard extends StatelessWidget {
               Text(
                 label,
                 style: const TextStyle(
-                  color: AppColors.forestDeep,
+                  color: SettingsTypography.heading,
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                 ),
@@ -216,9 +216,6 @@ class _LogRow extends StatelessWidget {
     title: title,
     subtitle: subtitle,
     minHeight: 64,
-    titleFontSize: 16,
-    titleColor: AppColors.ink,
-    titleFontWeight: FontWeight.w600,
     leadingSize: 44,
     leadingGap: AppSpacing.md,
     leading: Icon(icon, color: AppColors.forestPrimary, size: 23),

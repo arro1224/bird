@@ -5,6 +5,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class FaqDetailPage extends StatelessWidget {
@@ -29,10 +30,10 @@ class FaqDetailPage extends StatelessWidget {
             children: [
               const Text(
                 '先检查这些项目',
-                style: TextStyle(color: AppColors.forestDeep, fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(_answer(question), style: const TextStyle(color: AppColors.mutedInk, height: 1.65)),
+              Text(_answer(question), style: const TextStyle(color: SettingsTypography.secondary, height: 1.65)),
               const SizedBox(height: AppSpacing.md),
             ],
           ),
@@ -41,7 +42,7 @@ class FaqDetailPage extends StatelessWidget {
         const BirdSettingsCard(
           child: Text(
             '仍未解决？可在设备页打开“系统与日志”，按需导出盒子运行日志或手机诊断包。两类文件来源不同，需要分别导出。',
-            style: TextStyle(color: AppColors.mutedInk, height: 1.55),
+            style: TextStyle(color: SettingsTypography.secondary, height: 1.55),
           ),
         ),
       ],
@@ -94,7 +95,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
             children: [
               const Text(
                 '问题类型',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               DropdownButtonFormField<String>(
                 initialValue: _category,
@@ -104,7 +105,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               const SizedBox(height: AppSpacing.md),
               const Text(
                 '问题描述',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               TextField(
                 key: const Key('feedback-description'),
@@ -116,7 +117,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               const SizedBox(height: AppSpacing.md),
               const Text(
                 '联系方式（选填）',
-                style: TextStyle(color: AppColors.forestDeep, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontWeight: FontWeight.w700),
               ),
               TextField(
                 controller: _contactController,
@@ -135,7 +136,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               Expanded(
                 child: Text(
                   '当前版本尚未接入在线反馈，填写内容不会发送。需要排查时，请到设备 > 系统与日志按问题导出盒子运行日志或手机诊断包。请勿在问题描述中填写密码或其他敏感信息。',
-                  style: TextStyle(color: AppColors.mutedInk, height: 1.5),
+                  style: TextStyle(color: SettingsTypography.secondary, height: 1.5),
                 ),
               ),
             ],
@@ -179,7 +180,7 @@ class UserGuidePage extends StatelessWidget {
             children: [
               const Text(
                 '快速开始',
-                style: TextStyle(color: AppColors.forestDeep, fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(color: SettingsTypography.heading, fontSize: 18, fontWeight: FontWeight.w700),
               ),
               for (var i = 0; i < steps.length; i++)
                 Padding(
@@ -201,7 +202,7 @@ class UserGuidePage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(steps[i].$1, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            Text(steps[i].$2, style: const TextStyle(color: AppColors.mutedInk)),
+                            Text(steps[i].$2, style: SettingsTypography.caption),
                           ],
                         ),
                       ),

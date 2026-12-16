@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart' show BirdChevron;
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class BirdSettingsRow extends StatelessWidget {
@@ -43,13 +44,13 @@ class BirdSettingsRow extends StatelessWidget {
       children: [
         Text(
           title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: titleColor ?? AppColors.forestDeep, fontWeight: titleFontWeight ?? FontWeight.w700, height: 1.35, fontSize: titleFontSize ?? 16),
+          style: SettingsTypography.item.copyWith(color: titleColor, fontWeight: titleFontWeight, fontSize: titleFontSize),
         ),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(
             subtitle!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk, fontSize: subtitleFontSize ?? 15, height: 1.4),
+            style: SettingsTypography.caption.copyWith(fontSize: subtitleFontSize),
           ),
         ],
       ],

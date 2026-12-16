@@ -15,6 +15,7 @@ import 'package:aves/bird_companion/features/connection/presentation/widgets/ble
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class NetworkDiagnosticsPage extends StatefulWidget {
@@ -95,11 +96,11 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                                 : connected
                                 ? '网络连接正常'
                                 : '网络连接需要处理',
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                            style: SettingsTypography.title,
                           ),
                           if (!_checking && (demoMode || !connected || errorMessage != null)) ...[
                             const SizedBox(height: AppSpacing.xxs),
-                            Text(errorMessage?.message ?? (demoMode ? '连接盒子后可查看实际状态。' : '请重新连接盒子后再次检测。'), style: const TextStyle(color: AppColors.mutedInk)),
+                            Text(errorMessage?.message ?? (demoMode ? '连接盒子后可查看实际状态。' : '请重新连接盒子后再次检测。'), style: SettingsTypography.caption),
                           ],
                         ],
                       ),
@@ -146,7 +147,7 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ExpansionTile(
               key: const Key('network-details'),
-              title: const Text('查看连接详情', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              title: const Text('查看连接详情', style: SettingsTypography.item),
               tilePadding: EdgeInsets.zero,
               children: [
                 if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms', showDivider: false),
@@ -261,7 +262,7 @@ class _MetricRow extends StatelessWidget {
     trailing: Text(
       value,
       style: TextStyle(
-        color: value == '良好' ? AppColors.success : AppColors.mutedInk,
+        color: value == '良好' ? AppColors.success : SettingsTypography.secondary,
         fontSize: 15,
       ),
     ),

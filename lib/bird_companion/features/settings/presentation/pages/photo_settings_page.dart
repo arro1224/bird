@@ -5,6 +5,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class PhotoSettingsPage extends StatelessWidget {
@@ -38,7 +39,7 @@ class PhotoSettingsPage extends StatelessWidget {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(controller.sortOrder.label, style: const TextStyle(color: AppColors.mutedInk)),
+                      Text(controller.sortOrder.label, style: SettingsTypography.caption),
                       const SizedBox(width: AppSpacing.xs),
                       const BirdChevron(),
                     ],
@@ -54,7 +55,7 @@ class PhotoSettingsPage extends StatelessWidget {
                     children: [
                       Text(
                         controller.defaultPhotoFilter.label,
-                        style: const TextStyle(color: AppColors.mutedInk),
+                        style: SettingsTypography.caption,
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       const BirdChevron(),
@@ -98,11 +99,11 @@ class PhotoSettingsPage extends StatelessWidget {
               Row(
                 children: [
                   const SizedBox(width: AppSpacing.minimumControl),
-                  Expanded(
+                  const Expanded(
                     child: Text(
                       '默认照片排序',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      style: SettingsTypography.title,
                     ),
                   ),
                   IconButton(
@@ -139,7 +140,7 @@ class PhotoSettingsPage extends StatelessWidget {
                             height: 30,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.mutedInk.withValues(alpha: .45), width: 2),
+                              border: Border.all(color: SettingsTypography.secondary.withValues(alpha: .45), width: 2),
                             ),
                           ),
                       ],
@@ -186,7 +187,7 @@ class PhotoSettingsPage extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
                   '已保存的相册视图仍优先恢复，不会被默认条件覆盖。',
-                  style: TextStyle(color: AppColors.mutedInk),
+                  style: TextStyle(color: SettingsTypography.secondary),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 for (final option in BirdDefaultPhotoFilter.values)

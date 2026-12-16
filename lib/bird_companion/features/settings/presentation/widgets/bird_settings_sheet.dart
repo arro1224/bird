@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 Future<T?> showBirdSettingsSheet<T>({
@@ -47,8 +48,9 @@ Future<T?> showBirdSettingsSheet<T>({
                     title,
                     textAlign: TextAlign.center,
                     style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
-                      color: AppColors.forestDeep,
-                      fontWeight: FontWeight.w800,
+                      fontFamily: SettingsTypography.family,
+                      color: SettingsTypography.heading,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -97,7 +99,7 @@ class BirdSettingsValueRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: const TextStyle(color: AppColors.mutedInk),
+                style: SettingsTypography.caption,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -106,7 +108,7 @@ class BirdSettingsValueRow extends StatelessWidget {
                 value,
                 textAlign: TextAlign.right,
                 style: const TextStyle(
-                  color: AppColors.forestDeep,
+                  color: SettingsTypography.heading,
                   fontWeight: FontWeight.w700,
                 ),
               ),

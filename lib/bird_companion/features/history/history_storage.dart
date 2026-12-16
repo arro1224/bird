@@ -124,8 +124,8 @@ class _StorageState extends State<_Storage> {
       minLeadingWidth: 20,
       horizontalTitleGap: 12,
       leading: Icon(icon, color: AppColors.forestPrimary, size: 23),
-      title: Text(label, style: _body.copyWith(fontWeight: FontWeight.w700)),
-      subtitle: subtitle == null ? null : Text(subtitle, style: const TextStyle(fontSize: 15, height: 1.4, color: AppColors.mutedInk)),
+      title: Text(label, style: SettingsTypography.item),
+      subtitle: subtitle == null ? null : Text(subtitle, style: SettingsTypography.caption),
       trailing: const Icon(Icons.chevron_right),
       onTap: tap,
       enabled: tap != null,
@@ -153,8 +153,8 @@ class _StorageState extends State<_Storage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('${(usage * 100).round()}%', style: _body.copyWith(fontWeight: FontWeight.bold, fontSize: 22)),
-                              const Text('已用', style: TextStyle(color: AppColors.mutedInk, fontSize: 14)),
+                              Text('${(usage * 100).round()}%', style: SettingsTypography.title.copyWith(fontSize: 22)),
+                              const Text('已用', style: TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
                             ],
                           ),
                         ),
@@ -169,15 +169,15 @@ class _StorageState extends State<_Storage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$name · ${api.connected() ? "已连接" : "未连接"}', style: _body.copyWith(fontSize: 15)),
-                    Text(free == null ? '可用空间未知' : '可用 ${bytesText(free)}', style: _body.copyWith(fontWeight: FontWeight.bold, fontSize: 24, height: 1.6)),
-                    if (total != null) Text('总容量 ${bytesText(total)}', style: _body.copyWith(color: AppColors.mutedInk, fontSize: 15)),
+                    Text(free == null ? '可用空间未知' : '可用 ${bytesText(free)}', style: SettingsTypography.title.copyWith(fontSize: 24, height: 1.6)),
+                    if (total != null) Text('总容量 ${bytesText(total)}', style: SettingsTypography.caption),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 18),
-          Text('${enabled ? "更新于" : "上次统计"} $when', style: const TextStyle(color: AppColors.mutedInk, fontSize: 14)),
+          Text('${enabled ? "更新于" : "上次统计"} $when', style: const TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
           const Divider(height: 22, color: AppColors.divider),
           summary('大图预览', size('preview')),
           summary('列表小图 · 保留', size('thumbnail')),
@@ -261,7 +261,7 @@ class _PolicyState extends State<_Policy> {
     _box([
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('按时间清理', style: _body),
+        title: const Text('按时间清理', style: SettingsTypography.item),
         value: enabled,
         onChanged: busy ? null : (v) => setState(() => enabled = v),
       ),
@@ -355,7 +355,7 @@ class _ProtectionsState extends State<_Protections> {
           SwitchListTile(
             secondary: _batchCover(item, width: MediaQuery.sizeOf(c).width < 360 ? 54 : 74),
             contentPadding: EdgeInsets.zero,
-            title: Text(item.name, style: _body),
+            title: Text(item.name, style: SettingsTypography.item),
             subtitle: Text('${item.createdAt.toLocal().toString().split(" ").first} · ${protected!.contains(item.id) ? "已保护" : "允许自动清理"}'),
             value: protected!.contains(item.id),
             onChanged: busy ? null : (v) => _toggle(item, v),
@@ -427,7 +427,12 @@ class _ArchiveState extends State<_Archive> {
   Widget build(BuildContext context) => _screen('复制摘要', [
     if (busy) const LinearProgressIndicator(),
     if (error != null) _notice(error!) else if (index == 'building') _notice('部分历史摘要正在整理') else if (index == 'needs_repair') _notice('部分摘要需要核查') else if (!busy && items.isEmpty) _notice('暂未查到复制摘要'),
-    for (final row in items.values) ListTile(title: Text(row['kind'] == 'follow_session' ? '跟随复制' : '普通复制'), subtitle: Text('原拍摄记录已删除 · ${_stamp(row["created_at"])}'), onTap: () => _details(row)),
+    for (final row in items.values)
+      ListTile(
+        title: Text(row['kind'] == 'follow_session' ? '跟随复制' : '普通复制', style: SettingsTypography.item),
+        subtitle: Text('原拍摄记录已删除 · ${_stamp(row["created_at"])}'),
+        onTap: () => _details(row),
+      ),
     if (cursor != null) TextButton(onPressed: busy ? null : () => _load(more: true), child: const Text('查看更多')),
   ], reload: _load);
 }

@@ -9,6 +9,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class DeviceDetailsPage extends StatefulWidget {
@@ -81,8 +82,8 @@ class _DeviceDetailsPageState extends State<DeviceDetailsPage> {
                       Text(
                         status?.connection.name ?? (legacy ? '拍鸟伴侣 K7' : '拍鸟盒子'),
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          color: AppColors.forestDeep,
-                          fontWeight: FontWeight.w800,
+                          color: SettingsTypography.heading,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.xs),
@@ -310,8 +311,8 @@ class _CardTitle extends StatelessWidget {
     child: Text(
       label,
       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-        color: AppColors.forestDeep,
-        fontWeight: FontWeight.w800,
+        color: SettingsTypography.heading,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );
@@ -325,14 +326,12 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => BirdSettingsRow(
     title: label,
-    titleColor: const Color(0xFF2D2D2A),
-    titleFontWeight: FontWeight.w500,
     showDivider: showDivider,
     trailing: Expanded(
       child: Text(
         value,
         textAlign: TextAlign.end,
-        style: const TextStyle(color: AppColors.mutedInk),
+        style: SettingsTypography.caption,
       ),
     ),
   );

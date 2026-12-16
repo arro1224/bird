@@ -4,6 +4,7 @@ import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 
 class DisplaySettingsPage extends StatelessWidget {
@@ -29,7 +30,6 @@ class DisplaySettingsPage extends StatelessWidget {
               children: [
                 BirdSettingsRow(
                   title: '每行照片数',
-                  titleFontSize: 16,
                   trailing: SizedBox(
                     width: 168,
                     child: SegmentedButton<int>(
@@ -60,17 +60,19 @@ class DisplaySettingsPage extends StatelessWidget {
                 BirdSettingsRow(
                   title: '默认照片排序',
                   trailing: BirdSettingsDropdownFrame(
-                    width: 168,
+                    // Reserve room for the longest sort label, the arrow and padding.
+                    width: MediaQuery.textScalerOf(context).scale(SettingsTypography.body.fontSize!) * 9 + 48,
                     child: DropdownButtonHideUnderline(
                       child: DropdownButton<BirdPhotoSortOrder>(
                         isExpanded: true,
+                        itemHeight: null,
                         value: controller.sortOrder,
                         borderRadius: BorderRadius.circular(AppSpacing.radiusSmall),
                         items: BirdPhotoSortOrder.values
                             .map(
                               (item) => DropdownMenuItem(
                                 value: item,
-                                child: Text(item.label, style: const TextStyle(fontSize: 15)),
+                                child: Text(item.label, style: SettingsTypography.body),
                               ),
                             )
                             .toList(),

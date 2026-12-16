@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_atmosphere.dart';
+import 'package:aves/bird_companion/features/settings/presentation/settings_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,7 +24,9 @@ class BirdSettingsScaffold extends StatelessWidget {
   final double? titleFontSize;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SettingsTypography.scope(context, _page(context));
+
+  Widget _page(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     extendBodyBehindAppBar: true,
     appBar: AppBar(
@@ -44,8 +47,9 @@ class BirdSettingsScaffold extends StatelessWidget {
         textAlign: TextAlign.center,
         maxLines: 2,
         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-          color: AppColors.forestDeep,
-          fontWeight: FontWeight.w800,
+          fontFamily: SettingsTypography.family,
+          color: SettingsTypography.heading,
+          fontWeight: FontWeight.w700,
           fontSize: titleFontSize ?? (MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(16) > 18 ? 19 : 21),
           height: 1.2,
         ),
@@ -73,7 +77,7 @@ class BirdSettingsScaffold extends StatelessWidget {
           top: false,
           child: Padding(
             padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top + 62),
-            child: body,
+            child: DefaultTextStyle.merge(style: SettingsTypography.body, child: body),
           ),
         ),
       ],
