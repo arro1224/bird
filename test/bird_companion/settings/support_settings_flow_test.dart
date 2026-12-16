@@ -68,7 +68,7 @@ void main() {
     expect(find.text('导出手机诊断包'), findsOneWidget);
     expect(find.byKey(const Key('logs-export-package')), findsOneWidget);
     expect(find.text('需连接盒子'), findsOneWidget);
-    expect(find.text('未连接盒子也能导出'), findsOneWidget);
+    expect(find.text('未连接盒子也能导出'), findsNothing);
     expect(find.text('导出诊断包'), findsNothing);
     expect(find.text('最近崩溃记录'), findsNothing);
     expect(find.textContaining('无法连接盒子'), findsNothing);

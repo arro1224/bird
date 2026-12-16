@@ -104,9 +104,18 @@ class _StorageState extends State<_Storage> {
     }
 
     final enabled = ready && api.connected();
+    final days = amount(policy?['age_days']);
+    final schedule = !enabled || policy == null
+        ? '暂不可用'
+        : policy!['age_enabled'] != true
+        ? '关闭'
+        : days != null
+        ? '$days 天'
+        : '开启';
     final free = amount(disk['available_bytes'] ?? disk['free_bytes']);
     final total = amount(disk['total_bytes']);
     final when = _stamp(stats?['collected_at']);
+    String capacity(int size) => bytesText(size).replaceFirst('约 ', '').replaceFirst('.0 ', ' ');
     final usage = free != null && total != null && total > 0 && free >= 0 && free <= total ? (total - free) / total : null;
     Widget summary(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -119,14 +128,19 @@ class _StorageState extends State<_Storage> {
         ],
       ),
     );
-    Widget link(IconData icon, String label, String? subtitle, VoidCallback? tap) => ListTile(
+    Widget link(IconData icon, String label, VoidCallback? tap, {String? value}) => ListTile(
       contentPadding: EdgeInsets.zero,
       minLeadingWidth: 20,
       horizontalTitleGap: 12,
       leading: Icon(icon, color: AppColors.forestPrimary, size: 23),
       title: Text(label, style: SettingsTypography.item),
-      subtitle: subtitle == null ? null : Text(subtitle, style: SettingsTypography.caption),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (value != null) Text(value, style: SettingsTypography.caption),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
       onTap: tap,
       enabled: tap != null,
     );
@@ -169,41 +183,42 @@ class _StorageState extends State<_Storage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('$name · ${api.connected() ? "已连接" : "未连接"}', style: _body.copyWith(fontSize: 15)),
-                    Text(free == null ? '可用空间未知' : '可用 ${bytesText(free)}', style: SettingsTypography.title.copyWith(fontSize: 24, height: 1.6)),
-                    if (total != null) Text('总容量 ${bytesText(total)}', style: SettingsTypography.caption),
+                    Text(free == null ? '可用空间未知' : '可用 ${capacity(free)}', style: SettingsTypography.title.copyWith(fontSize: 24, height: 1.6)),
+                    if (total != null) Text('共 ${capacity(total)}', style: SettingsTypography.caption),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          Text('${enabled ? "更新于" : "上次统计"} $when', style: const TextStyle(color: SettingsTypography.secondary, fontSize: 14)),
-          const Divider(height: 22, color: AppColors.divider),
-          summary('大图预览', size('preview')),
-          summary('列表小图 · 保留', size('thumbnail')),
-          if (partial) _notice('图片统计范围有限，部分项目暂不可统计。'),
+          const SizedBox(height: 12),
+          if (!enabled) Text('上次统计 $when', style: SettingsTypography.caption),
+          ExpansionTile(
+            title: const Text('空间明细', style: SettingsTypography.item),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              summary('放大预览图', size('preview')),
+              summary('相册缩略图', size('thumbnail')),
+              if (enabled)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('更新于 $when', style: SettingsTypography.caption),
+                ),
+            ],
+          ),
+          if (partial) _notice('部分照片暂时无法统计。'),
         ]),
-      FilledButton(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, child: const Text('选择要清理的大图')),
-      _notice('清理后仍能查看小图、拍摄记录和标记。'),
+      FilledButton(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, child: const Text('选择要清理的放大预览图')),
+      _notice('相册缩略图、拍摄记录和标记都会保留。'),
       const Divider(height: 20, color: AppColors.divider),
       _box([
-        link(
-          Icons.update,
-          '自动清理大图预览',
-          !enabled || policy == null
-              ? '暂不可用'
-              : policy!['age_enabled'] == true
-              ? '${policy!["age_days"]} 天未查看后清理'
-              : '已关闭',
-          !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)),
-        ),
+        link(Icons.update, '定期清理预览图', !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)), value: schedule),
         const Divider(height: 1),
-        link(Icons.shield_outlined, '不自动清理的大图', null, enabled ? () => _go(_Protections(scope)) : null),
+        link(Icons.shield_outlined, '保护预览图免于自动清理', enabled ? () => _go(_Protections(scope)) : null),
       ]),
       _box([
-        link(Icons.history, '清理记录', null, () => _go(_HistoryLog(scope))),
+        link(Icons.history, '清理记录', () => _go(_HistoryLog(scope))),
         const Divider(height: 1),
-        link(Icons.receipt_long_outlined, '已删记录的复制摘要', '只能查看，不能重新复制', enabled ? () => _go(_Archive(scope)) : null),
+        link(Icons.receipt_long_outlined, '已删记录的复制摘要', enabled ? () => _go(_Archive(scope)) : null),
       ]),
     ], reload: busy ? null : _load);
   }
@@ -233,8 +248,8 @@ class _PolicyState extends State<_Policy> {
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text(enabled ? '设置 $days 天自动清理？' : '关闭按时间清理？'),
-          content: Text('本次可能涉及 $count 张大图预览，${bytesText(plan["estimated_allocated_bytes"])}。小图、记录、人工标记和原片都保留。'),
+          title: Text(enabled ? '自动清理 $days 天未看的预览图？' : '关闭定期清理？'),
+          content: Text(enabled ? '当前符合条件的预览图有 $count 张（${bytesText(plan["estimated_allocated_bytes"])}）。' : '空间不足时，未保护的预览图可能被清理。'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('确认设置')),
@@ -257,16 +272,16 @@ class _PolicyState extends State<_Policy> {
   }
 
   @override
-  Widget build(BuildContext context) => _screen('自动清理大图预览', [
+  Widget build(BuildContext context) => _screen('定期清理预览图', [
     _box([
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('按时间清理', style: SettingsTypography.item),
+        title: const Text('自动清理', style: SettingsTypography.item),
         value: enabled,
         onChanged: busy ? null : (v) => setState(() => enabled = v),
       ),
     ]),
-    if (enabled) _heading('自动清理期限'),
+    if (enabled) _notice('清理期限（从上次放大查看算起）'),
     if (enabled)
       Wrap(
         spacing: 10,
@@ -274,9 +289,9 @@ class _PolicyState extends State<_Policy> {
           for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天'), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
         ],
       ),
-    if (enabled) _notice('从上次查看大图算起，查看小图不影响期限。'),
-    _impact(Icons.info_outline, '盒子快满时，仍可能清理大图', '想保留某次拍摄的大图，请将它加入「不自动清理的大图」。', tone: _ochre),
-  ], action: FilledButton(onPressed: busy ? null : _save, child: const Text('核对影响范围')));
+    const SizedBox(height: 12),
+    _impact(Icons.info_outline, '空间不足时，未保护的预览图可能被清理。', '', tone: _ochre),
+  ], action: FilledButton(onPressed: busy ? null : _save, child: const Text('核对设置')));
 }
 
 class _Protections extends StatefulWidget {
@@ -343,9 +358,9 @@ class _ProtectionsState extends State<_Protections> {
   @override
   Widget build(BuildContext context) => BlocBuilder<BatchListCubit, BatchListState>(
     bloc: list,
-    builder: (c, s) => _screen('不自动清理的大图', [
-      _notice('开启后只防止自动清理，已清理的大图不会恢复。'),
-      if (!busy && protected != null && s.items.isEmpty && s.error == null && error == null) _notice('还没有拍摄记录。导入照片后可以在这里设置。'),
+    builder: (c, s) => _screen('保护预览图', [
+      _notice('开启后，自动清理会跳过这次拍摄。'),
+      if (!busy && protected != null && s.items.isEmpty && s.error == null && error == null) _notice('还没有拍摄记录。'),
       if (error != null)
         _notice(error!)
       else if (s.error != null)
@@ -356,7 +371,7 @@ class _ProtectionsState extends State<_Protections> {
             secondary: _batchCover(item, width: MediaQuery.sizeOf(c).width < 360 ? 54 : 74),
             contentPadding: EdgeInsets.zero,
             title: Text(item.name, style: SettingsTypography.item),
-            subtitle: Text('${item.createdAt.toLocal().toString().split(" ").first} · ${protected!.contains(item.id) ? "已保护" : "允许自动清理"}'),
+            subtitle: Text(_stamp(item.createdAt), style: SettingsTypography.caption),
             value: protected!.contains(item.id),
             onChanged: busy ? null : (v) => _toggle(item, v),
           ),
@@ -413,8 +428,8 @@ class _ArchiveState extends State<_Archive> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('仅保留复制摘要'),
-          content: Text('原拍摄记录已删除。\n已复制 ${amount(r["copied_count"] ?? r["success_count"]) ?? "未知"} 个文件\n${r["verified"] == true ? "凭证已验证" : "凭证状态待核对"}'),
+          title: const Text('复制摘要'),
+          content: Text('已复制 ${amount(r["copied_count"] ?? r["success_count"]) ?? "未知"} 个文件\n${r["verified"] == true ? "凭证已验证" : "凭证状态待核对"}'),
           actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('关闭'))],
         ),
       );
@@ -424,13 +439,13 @@ class _ArchiveState extends State<_Archive> {
   }
 
   @override
-  Widget build(BuildContext context) => _screen('复制摘要', [
+  Widget build(BuildContext context) => _screen('已删记录的复制摘要', [
     if (busy) const LinearProgressIndicator(),
     if (error != null) _notice(error!) else if (index == 'building') _notice('部分历史摘要正在整理') else if (index == 'needs_repair') _notice('部分摘要需要核查') else if (!busy && items.isEmpty) _notice('暂未查到复制摘要'),
     for (final row in items.values)
       ListTile(
         title: Text(row['kind'] == 'follow_session' ? '跟随复制' : '普通复制', style: SettingsTypography.item),
-        subtitle: Text('原拍摄记录已删除 · ${_stamp(row["created_at"])}'),
+        subtitle: Text(_stamp(row['created_at']), style: SettingsTypography.caption),
         onTap: () => _details(row),
       ),
     if (cursor != null) TextButton(onPressed: busy ? null : () => _load(more: true), child: const Text('查看更多')),

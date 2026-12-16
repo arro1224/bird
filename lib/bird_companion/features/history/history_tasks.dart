@@ -4,15 +4,15 @@ const _done = {'completed', 'completed_partial', 'failed', 'rejected'};
 String _status(Payload data, Cleaning kind) {
   final states = rows(data['children']).map((e) => e['state']);
   return switch (data['state']) {
-    'completed' => kind.deleting ? '拍摄记录已删除' : '大图预览已清理',
+    'completed' => '已完成',
     'completed_partial' => '部分完成',
     'failed' => '处理失败',
     'rejected' => '盒子未受理',
     'waiting_idle' || 'waiting' => '等待盒子空闲或安全核验',
-    'running' => kind.deleting ? '正在删除拍摄记录' : '正在清理大图',
+    'running' => kind.deleting ? '正在删除拍摄记录' : '正在清理预览图',
     'accepted' || 'queued' =>
       states.contains('running')
-          ? '正在删除拍摄记录'
+          ? (kind.deleting ? '正在删除拍摄记录' : '正在清理预览图')
           : states.contains('waiting')
           ? '等待盒子核验'
           : '已受理，盒子将继续处理',
@@ -96,11 +96,16 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
     final success = data['state'] == 'completed' && error == null;
     final failed = data['state'] == 'failed' || data['state'] == 'rejected';
     final count = children.where((c) => c['state'] == 'completed').length;
-    final skipped = (widget.ticket['selected'] as List?)?.length;
+    final selected = (widget.ticket['selected'] as List?)?.length;
     final accepted = (widget.ticket['ids'] as List?)?.length;
+    final removed = amount(totals['removed']);
+    final bytes = amount(totals['unlinked_allocated_bytes']);
+    final singleName = success && children.length == 1 ? children.single['name'] ?? children.single['project_name'] : null;
+    final showProgress = children.isNotEmpty && !success;
+    final reasons = objectOf(totals['reason_counts']);
     final stateLabel = error != null ? '暂时无法更新进度' : _status(data, kind);
     return _screen(
-      settled ? '清理结果' : '清理进度',
+      kind.deleting ? (settled ? '删除结果' : '删除进度') : (settled ? '清理结果' : '清理进度'),
       [
         _box([
           Padding(
@@ -124,48 +129,49 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
                 Text(
                   success && kind.deleting && count > 0
                       ? '已删除 $count 条拍摄记录'
-                      : success && !kind.deleting && amount(totals['removed']) != null
-                      ? '已清理 ${amount(totals["removed"])} 张大图预览'
+                      : success && !kind.deleting && removed != null
+                      ? '已清理 $removed 张预览图'
                       : stateLabel,
                   textAlign: TextAlign.center,
                   style: SettingsTypography.title.copyWith(fontSize: 22),
                 ),
-                if (!success) _notice(kind.deleting ? '删除拍摄记录' : '清理大图预览'),
+                if (singleName != null) _notice(singleName.toString()),
+                if (settled && !kind.deleting && bytes != null && bytes > 0) _notice('已移除${bytesText(bytes)}'),
+                if (selected != null && accepted != null && selected > accepted) _notice('已选 $selected 条，跳过 ${selected - accepted} 条'),
               ],
             ),
           ),
           if (error != null) _notice(error!) else if (!settled) const LinearProgressIndicator(),
           if (!settled) _notice('返回不会中断任务。可在「清理记录」继续查看。'),
           if (data['reason'] != null || data['waiting_reason'] != null) _notice(reasonText(data['reason'] ?? data['waiting_reason'])),
-          if (skipped != null && accepted != null && skipped > accepted) _notice('已选 $skipped 条，提交 $accepted 条，跳过 ${skipped - accepted} 条。'),
-          if (children.isNotEmpty)
+          if (showProgress)
             ExpansionTile(
-              initiallyExpanded: children.length <= 3 || !success,
-              title: Text('已完成 $count / ${children.length} 条记录', style: _body.copyWith(fontWeight: FontWeight.w600)),
+              initiallyExpanded: true,
+              title: Text('已完成 $count / ${children.length} 条记录', style: SettingsTypography.item),
               children: [
                 for (final r in children) Align(alignment: Alignment.centerLeft, child: _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["waiting_reason"] ?? r["reason"] ?? r["phase"] ?? r["state"])}')),
               ],
             ),
-          if (!kind.deleting && settled) ...[
-            const Divider(),
-            if (!success || amount(totals['removed']) == null) _heading('本次清理 ${amount(totals["removed"]) ?? "未知"} 张大图'),
-            if (amount(totals['unlinked_allocated_bytes']) != null) _notice('移除 ${bytesText(totals["unlinked_allocated_bytes"])}，可用空间以盒子统计为准。'),
-            ExpansionTile(
-              key: ValueKey(success),
-              title: const Text('查看数量明细', style: _body),
-              initiallyExpanded: !success,
-              children: [
-                for (final e in const {'already_absent': '原本就没有', 'skipped': '已跳过', 'failed': '失败', 'remaining': '剩余'}.entries)
-                  ListTile(contentPadding: EdgeInsets.zero, title: Text(e.value), trailing: Text('${amount(totals[e.key]) ?? "未知"} 张')),
-              ],
-            ),
-          ],
-          for (final e in objectOf(totals['reason_counts']).entries) _notice('${reasonText(e.key)} · ${amount(e.value) ?? "未知"}'),
+          if (!kind.deleting && settled && !success && removed != null) _heading('本次清理 $removed 张预览图'),
+          for (final e in reasons.entries) _notice('${reasonText(e.key)} · ${amount(e.value) ?? "未知"}'),
         ]),
-        _notice(kind.deleting ? '相机卡原片和已复制到硬盘的照片都保留。' : '小图、拍摄记录、人工标记和原片都保留。'),
         ExpansionTile(
-          title: const Text('任务详情', style: _body),
-          children: [SelectableText('任务编号 $id')],
+          key: ValueKey((settled, success)),
+          title: const Text('任务详情', style: SettingsTypography.item),
+          initiallyExpanded: settled && !success,
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (success && singleName == null)
+              for (final r in children) _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["state"])}'),
+            if (!kind.deleting && settled)
+              for (final e in const {'already_absent': '清理前已不存在', 'skipped': '已跳过', 'failed': '失败', 'remaining': '剩余'}.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(e.value, style: SettingsTypography.body),
+                  trailing: Text('${amount(totals[e.key]) ?? "未知"} 张', style: SettingsTypography.body),
+                ),
+            SelectableText('任务编号 $id'),
+          ],
         ),
       ],
       reload: settled ? null : _poll,
@@ -244,8 +250,8 @@ class _HistoryLogState extends State<_HistoryLog> {
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(vertical: 6),
         leading: Icon(k == Cleaning.records ? Icons.inventory_2_outlined : Icons.photo_outlined, color: AppColors.forestPrimary),
-        title: Text(k == Cleaning.previews ? '清理大图预览' : k?.title ?? '维护任务', style: SettingsTypography.item),
-        subtitle: Text('${_stamp(d["created_at"])}\n${k == null ? "状态待核对" : _status(d, k)}', style: SettingsTypography.caption),
+        title: Text(k == Cleaning.previews ? '清理预览图' : k?.title ?? '维护任务', style: SettingsTypography.item),
+        subtitle: Text('${_stamp(d["created_at"])} · ${k == null ? "状态待核对" : _status(d, k)}', style: SettingsTypography.caption),
         trailing: const Icon(Icons.chevron_right),
         onTap: k == null
             ? null
@@ -269,7 +275,7 @@ class _HistoryLogState extends State<_HistoryLog> {
     if (error != null) _notice(error!),
     for (final e in tasks.entries)
       if (e.key != last?['task']) _tile(e.key, e.value),
-    if (error == null && !busy && tasks.isEmpty && last?['step'] != 'task' && last?['step'] != 'confirm') _impact(Icons.history, '还没有清理记录', '删除拍摄记录或清理大图后，可以在这里查看进度。'),
+    if (error == null && !busy && tasks.isEmpty && last?['step'] != 'task' && last?['step'] != 'confirm') _impact(Icons.history, '还没有清理记录', ''),
     if (cursor != null) TextButton(onPressed: busy ? null : () => _load(more: true), child: const Text('查看更多')),
   ], reload: _load);
 }

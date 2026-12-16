@@ -303,7 +303,7 @@ class _SelectState extends State<_Select> {
       final visible = items.map((b) => b.id).toSet();
       final hidden = selected.keys.where((id) => !visible.contains(id)).length;
       return _screen(
-        deleting ? '管理拍摄记录' : '选择大图预览',
+        deleting ? '管理拍摄记录' : '按拍摄记录选预览图',
         [
           if (existing != null)
             _box([
@@ -382,7 +382,7 @@ class _SelectState extends State<_Select> {
                       Text('${b.totalFiles} 张', style: SettingsTypography.caption),
                       if (exemptions.contains(b.id))
                         Text(
-                          '不自动清理',
+                          '已保护',
                           style: _body.copyWith(fontSize: 15, color: AppColors.forestPrimary, fontWeight: FontWeight.bold),
                         ),
                     ],
@@ -477,20 +477,6 @@ class _ConfirmState extends State<_Confirm> {
     );
   }
 
-  Widget _effect(String label, String description, Color tone) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: _body.copyWith(color: tone, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(width: 16),
-        Expanded(child: Text(description, style: _body)),
-      ],
-    ),
-  );
   Future<void> _submit() async {
     if (sending || invalid) return;
     setState(() => sending = true);
@@ -504,7 +490,6 @@ class _ConfirmState extends State<_Confirm> {
       setState(() {
         invalid = true;
         error = e is ApiException && e.isTransportFailure ? '连接中断，正在核对盒子是否已受理。请从清理记录查询原任务。' : historyError(e);
-        _message(context, error!);
       });
     } finally {
       if (mounted) setState(() => sending = false);
@@ -516,43 +501,47 @@ class _ConfirmState extends State<_Confirm> {
     final p = widget.plan, d = p.kind.deleting;
     final actionable = p.available.isNotEmpty && p.count > 0;
     final title = !actionable
-        ? (p.blocked.isNotEmpty ? '当前没有可处理的记录' : '没有需要清理的大图')
+        ? (d ? '核对删除范围' : '核对清理范围')
         : d
-        ? '永久删除 ${p.count} 条拍摄记录？'
-        : '清理 ${p.count} 张大图预览？';
+        ? '删除 ${p.count} 条拍摄记录？'
+        : '清理 ${p.count} 张预览图？';
+    final estimate = amount(p.data['estimated_allocated_bytes']);
+    final photos = p.data['photo_count'] ?? p.data['file_count'];
+    final marks = p.data['manual_result_count'] ?? p.data['manual_count'];
     return PopScope(
       canPop: !sending,
       child: _screen(
-        d ? '核对删除范围' : '核对清理范围',
+        title,
         [
-          if (actionable || p.blocked.isNotEmpty)
-            _heading(title)
-          else
-            _box([
-              _impact(Icons.check_circle_outline, title, '所选记录没有可清理的大图。小图、拍摄记录和标记仍可查看。'),
-              for (final id in p.ids) _record(id),
-            ]),
-          if (actionable) ...[
-            if (p.blocked.isNotEmpty) _notice('已选 ${p.ids.length} 条 · 可处理 ${p.available.length} 条 · 跳过 ${p.blocked.length} 条'),
+          if (!actionable) ...[
+            _heading(p.blocked.isNotEmpty ? '暂无可处理的记录' : '没有可清理的预览图'),
+            for (final id in p.available) _record(id),
+          ] else ...[
             if (p.available.length == 1)
               _record(p.available.single)
             else
               ExpansionTile(
-                title: Text('查看将处理的 ${p.available.length} 条记录', style: _body),
+                title: Text(d ? '查看拍摄记录' : '来自 ${p.available.length} 条拍摄记录', style: SettingsTypography.item),
                 children: [for (final id in p.available) _record(id)],
               ),
-            const Divider(height: 20, color: AppColors.divider),
-            if (d) _effect('会删除', '${p.data["photo_count"] ?? p.data["file_count"]} 张照片的拍摄记录、识别结果、浏览图片和 ${p.data["manual_result_count"] ?? p.data["manual_count"]} 项人工标记。', _red) else _effect('只清理', '盒子里的大图预览。以后看大图可能需要插回相机卡。', _ochre),
-            _effect('会保留', d ? '相机卡原片、硬盘上的照片和复制摘要。' : '小图、拍摄记录、人工标记、相机卡原片和已复制的照片。手机里的副本仍可查看。', AppColors.forestPrimary),
-            if ((amount(p.data['estimated_allocated_bytes']) ?? 0) > 0) _effect('可腾出', bytesText(p.data['estimated_allocated_bytes']), AppColors.forestPrimary),
-            const Divider(height: 20, color: AppColors.divider),
+            if (d) _notice('涉及 $photos 张照片、$marks 项人工标记') else if (estimate != null && estimate > 0) _notice('可腾出${bytesText(estimate)}'),
+            const Divider(height: 28, color: AppColors.divider),
             if (d) ...[
-              Text(
-                '删除后无法恢复',
-                style: _body.copyWith(color: _red, fontWeight: FontWeight.w700),
+              _impact(Icons.warning_amber_rounded, '拍摄记录和人工标记删除后无法恢复', '', tone: _red),
+              _notice('相机卡原片和硬盘照片不受影响。'),
+              ExpansionTile(
+                key: const Key('delete-detail'),
+                title: const Text('删除详情', style: SettingsTypography.item),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _notice('识别结果和浏览图一并删除，复制摘要保留。'),
+                  _notice('其他手机未同步的修改将无法合并。'),
+                  if (estimate != null && estimate > 0) _notice('可腾出${bytesText(estimate)}'),
+                ],
               ),
-              const SizedBox(height: 4),
-              const Text('其他手机未上传的修改也无法合并。', style: _body),
+            ] else ...[
+              _impact(Icons.sd_card_outlined, '再放大查看可能要插回相机卡。', '', tone: _ochre),
+              _notice('缩略图、拍摄记录、标记和手机副本都保留。'),
             ],
           ],
           if (p.blocked.isNotEmpty)
@@ -571,20 +560,22 @@ class _ConfirmState extends State<_Confirm> {
                   contentPadding: EdgeInsets.zero,
                   value: partial,
                   onChanged: sending || invalid ? null : (v) => setState(() => partial = v == true),
-                  title: Text(d ? '只删除可处理的 ${p.available.length} 条记录' : '只清理可处理的 ${p.available.length} 条记录中的大图', style: _body),
+                  title: const Text('同意跳过无法处理的记录', style: _body),
                 ),
             ]),
           if (actionable && p.protectedCount > 0)
             _box([
-              _impact(Icons.shield_outlined, '本次涉及不自动清理名单', '手动清理后，名单设置保持不变。', tone: _ochre),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: exemptions,
                 onChanged: sending || invalid ? null : (v) => setState(() => exemptions = v == true),
-                title: const Text('本次也清理名单内的大图', style: _body),
+                secondary: const Icon(Icons.shield_outlined, color: _ochre),
+                title: Text(
+                  '本次也清理受保护的预览图',
+                  style: _body.copyWith(color: _ochre, fontWeight: FontWeight.w600),
+                ),
               ),
             ]),
-          if (sending) _notice('正在提交，请不要重复操作'),
           if (error != null) _notice(error!),
         ],
         action: _confirmationActions(
@@ -608,8 +599,8 @@ class _ConfirmState extends State<_Confirm> {
                         : !p.allowed(partial, exemptions)
                         ? '请先勾选确认范围'
                         : d
-                        ? '永久删除 ${p.count} 条记录'
-                        : '清理 ${p.count} 张大图预览',
+                        ? '永久删除'
+                        : '确认清理',
                   ),
                 )
               : null,

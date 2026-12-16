@@ -91,7 +91,6 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
                 Icons.phone_android_rounded,
                 '导出手机诊断包',
                 key: const Key('logs-export-package'),
-                subtitle: '未连接盒子也能导出',
                 onTap: () => showPhoneDiagnostics(context),
               ),
               _LogRow(
