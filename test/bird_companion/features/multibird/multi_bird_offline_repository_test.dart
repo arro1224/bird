@@ -409,8 +409,13 @@ void main() {
   test('undo confirmed write is a new versioned compensation and preserves other fields', () async {
     final first = intentFor();
     final saved = await repo.submitDecision(first);
+    final history = Map<String, dynamic>.from(fixtureValue('history_first_page')['data'] as Map);
+    final eventJson = (history['items'] as List).first as Map;
+    eventJson['operation_id'] = saved.receipt.operationId;
+    final event = MultiBirdHistoryPage.fromJson(history).items.single;
+
     api.readSnapshot = (_) async => saved.receipt.snapshot;
-    final undo = await repo.undoLastDecision('test-project', 'test-file');
+    final undo = await repo.undoConfirmedBird('test-project', 'test-file', event);
     final request = api.submitted.last;
     expect(request.key, isNot(first.key));
     expect(request.body['expected_photo_version'], 13);
@@ -420,6 +425,17 @@ void main() {
     expect(undo.receipt.snapshot.subjects.first.toJson(), saved.receipt.snapshot.subjects.first.toJson());
     expect(repo.lastAppliedDecision('test-project', 'test-file')!.undoOf, first.key);
     await expectLater(repo.undoLastDecision('test-project', 'test-file'), throwsA(isA<MultiBirdWriteUnavailable>()));
+  });
+  test('combined history bird undo refuses a newer whole-photo version even when the bird is unchanged', () async {
+    final saved = await repo.submitDecision(intentFor());
+    final history = Map<String, dynamic>.from(fixtureValue('history_first_page')['data'] as Map);
+    ((history['items'] as List).first as Map)['operation_id'] = saved.receipt.operationId;
+    final event = MultiBirdHistoryPage.fromJson(history).items.single;
+    final newer = saved.receipt.snapshot.toJson()..['photo_version'] = 14;
+    newer['project_version'] = 32;
+    api.readSnapshot = (_) async => MultiBirdSnapshot.fromJson(newer);
+    await expectLater(repo.undoConfirmedBird('test-project', 'test-file', event), throwsA(isA<MultiBirdWriteUnavailable>()));
+    expect(api.submitted, hasLength(1));
   });
   test('undo restores exact prior manual value including free-text null ID', () async {
     final initial = receiptFor(intentFor(name: '原人工鸟种', id: null)).snapshot;

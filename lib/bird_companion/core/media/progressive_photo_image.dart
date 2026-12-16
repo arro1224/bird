@@ -28,8 +28,10 @@ class ProgressivePhotoImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.cacheWidth,
     this.cacheHeight,
+    this.preserveDecodeAspectRatio = false,
     this.legacyCacheVariant,
     this.onFirstFrame,
+    this.onDecodedFrame,
   }) : assert(
          (loader == null) == (coordinator == null),
          'loader and coordinator must either both be provided or both be null.',
@@ -48,8 +50,10 @@ class ProgressivePhotoImage extends StatelessWidget {
   final BoxFit fit;
   final int? cacheWidth;
   final int? cacheHeight;
+  final bool preserveDecodeAspectRatio;
   final String? legacyCacheVariant;
   final VoidCallback? onFirstFrame;
+  final VoidCallback? onDecodedFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -71,22 +75,25 @@ class ProgressivePhotoImage extends StatelessWidget {
           variant: legacyCacheVariant ?? kind.wireValue,
         ),
         fit: fit,
-        imageBuilder: onFirstFrame == null
+        imageBuilder: onFirstFrame == null && onDecodedFrame == null && !preserveDecodeAspectRatio
             ? null
             : (_, provider) => Image(
-                image: provider,
+                image: preserveDecodeAspectRatio && (cacheWidth != null || cacheHeight != null) ? ResizeImage(provider, width: cacheWidth, height: cacheHeight, policy: ResizeImagePolicy.fit) : provider,
                 fit: fit,
                 frameBuilder: (context, child, frame, synchronous) {
                   if (synchronous || frame != null) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (context.mounted) onFirstFrame?.call();
+                      if (context.mounted) {
+                        onDecodedFrame?.call();
+                        onFirstFrame?.call();
+                      }
                     });
                   }
                   return child;
                 },
               ),
-        memCacheWidth: cacheWidth,
-        memCacheHeight: cacheHeight,
+        memCacheWidth: preserveDecodeAspectRatio ? null : cacheWidth,
+        memCacheHeight: preserveDecodeAspectRatio ? null : cacheHeight,
         placeholder: (_, _) => _placeholder(context),
         errorWidget: (_, _, _) => const ColoredBox(
           color: Color(0xffe6ece2),
@@ -124,8 +131,10 @@ class ProgressivePhotoImage extends StatelessWidget {
       allowNetworkFallback: allowNetworkFallback,
       fit: fit,
       onFirstFrame: onFirstFrame,
+      onDecodedFrame: onDecodedFrame,
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
+      preserveDecodeAspectRatio: preserveDecodeAspectRatio,
       placeholderBuilder: (_) => _placeholder(context),
       failureBuilder: failureBuilder ?? _defaultFailure,
     );
@@ -156,6 +165,7 @@ class ProgressivePhotoImage extends StatelessWidget {
         fit: fit,
         cacheWidth: cacheWidth,
         cacheHeight: cacheHeight,
+        preserveDecodeAspectRatio: preserveDecodeAspectRatio,
         legacyCacheVariant: '${legacyCacheVariant ?? 'preview'}-fallback',
       ),
     );

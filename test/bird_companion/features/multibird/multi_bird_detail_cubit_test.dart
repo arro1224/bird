@@ -169,6 +169,14 @@ void main() {
       final frame = geometry.subjectRect(subject.box);
       expect(geometry.hit(frame.center, snapshot.subjects)!.id, subject.id);
       if (geometry.imageRect.top > 0) expect(geometry.hit(const Offset(180, 0), snapshot.subjects), isNull);
+      final smallBird = snapshot.subjects.last.box;
+      final focused = MultiBirdGeometry(source: source, viewport: const Size(360, 300), focus: smallBird);
+      final cropFrame = focused.subjectRect(smallBird);
+      expect(cropFrame.width, greaterThan(geometry.subjectRect(smallBird).width));
+      expect(cropFrame.left, greaterThanOrEqualTo(0));
+      expect(cropFrame.top, greaterThanOrEqualTo(0));
+      expect(cropFrame.right, lessThanOrEqualTo(360));
+      expect(cropFrame.bottom, lessThanOrEqualTo(300));
     });
   }
 }

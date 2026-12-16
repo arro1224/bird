@@ -29,8 +29,10 @@ class ProgressiveMediaImage extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.cacheWidth,
     this.cacheHeight,
+    this.preserveDecodeAspectRatio = false,
     this.allowNetworkFallback = true,
     this.onFirstFrame,
+    this.onDecodedFrame,
   });
 
   final MediaAssetDescriptor descriptor;
@@ -41,8 +43,10 @@ class ProgressiveMediaImage extends StatefulWidget {
   final BoxFit fit;
   final int? cacheWidth;
   final int? cacheHeight;
+  final bool preserveDecodeAspectRatio;
   final bool allowNetworkFallback;
   final VoidCallback? onFirstFrame;
+  final VoidCallback? onDecodedFrame;
 
   @override
   State<ProgressiveMediaImage> createState() => _ProgressiveMediaImageState();
@@ -246,24 +250,29 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
   Widget build(BuildContext context) {
     final loaded = _loaded;
     if (loaded != null) {
-      return Image.file(
-        loaded.file,
+      final provider = FileImage(loaded.file);
+      final image = widget.preserveDecodeAspectRatio && (widget.cacheWidth != null || widget.cacheHeight != null)
+          ? ResizeImage(provider, width: widget.cacheWidth, height: widget.cacheHeight, policy: ResizeImagePolicy.fit)
+          : ResizeImage.resizeIfNeeded(widget.cacheWidth, widget.cacheHeight, provider);
+      return Image(
+        image: image,
         key: ValueKey(
           'media-image-${widget.descriptor.key.fileId}-'
           '${widget.descriptor.key.kind.wireValue}-${loaded.etag ?? loaded.file.path}',
         ),
         fit: widget.fit,
-        cacheWidth: widget.cacheWidth,
-        cacheHeight: widget.cacheHeight,
         gaplessPlayback: true,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (!wasSynchronouslyLoaded && frame == null) return widget.placeholderBuilder(context);
           final onFirstFrame = widget.onFirstFrame;
-          if (onFirstFrame != null) {
+          final onDecodedFrame = widget.onDecodedFrame;
+          if (onFirstFrame != null || onDecodedFrame != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted || widget.onFirstFrame != onFirstFrame || ModalRoute.isCurrentOf(context) == false) return;
+              if (!context.mounted) return;
               final image = context.findRenderObject();
               if (image == null || !image.attached) return;
+              if (widget.onDecodedFrame == onDecodedFrame) onDecodedFrame?.call();
+              if (onFirstFrame == null || widget.onFirstFrame != onFirstFrame || ModalRoute.isCurrentOf(context) == false) return;
               final viewport = RenderAbstractViewport.maybeOf(image);
               if (viewport != null) {
                 final bounds = MatrixUtils.transformRect(image.getTransformTo(viewport), image.paintBounds);

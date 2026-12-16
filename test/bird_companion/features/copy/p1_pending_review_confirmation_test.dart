@@ -179,7 +179,7 @@ void main() {
     expect(await cubit.submit(), false);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byKey(const Key('copy-pending-review-prompt')), findsOneWidget);
-    expect(find.text('7 个文件还没定'), findsOneWidget);
+    expect(find.text('7 张照片还没定'), findsOneWidget);
     expect(find.text('仍然复制当前范围'), findsOneWidget);
     expect(find.text('先去确认'), findsOneWidget);
     await tester.tap(find.byKey(const Key('copy-pending-review-keep-copying')));

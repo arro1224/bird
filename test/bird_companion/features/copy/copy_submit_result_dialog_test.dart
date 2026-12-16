@@ -11,9 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 成功弹窗「查看任务进度」跳 RC3 任务详情（阶段 D 批次 4 验收）。
+/// V5 存盘提交流程验收：正常提交直达存盘进度页；仅存在异常提醒时弹出轻量确认层。
 void main() {
-  testWidgets('tap open-progress → push /copy-job-detail 携 CopyJobDetailArgs，返回后关闭复制页', (
+  testWidgets('正常提交 → 直接 pushReplacement /copy-job-detail 携 CopyJobDetailArgs，无多余中间弹窗', (
     tester,
   ) async {
     final routeNames = <String?>[];
@@ -59,29 +59,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await cubit.submit();
     await tester.pump(const Duration(milliseconds: 200));
-
-    // 弹窗出现，主按钮可点。
-    expect(find.byKey(const Key('copy-submit-result-open-progress')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('copy-submit-result-open-progress')));
-    await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(find.byKey(const Key('copy-submit-result-open-progress')), findsNothing);
     expect(routeNames, contains('/copy-job-detail'));
     final detailIndex = routeNames.indexOf('/copy-job-detail');
     expect(routeArgs[detailIndex], isA<CopyJobDetailArgs>());
     expect((routeArgs[detailIndex] as CopyJobDetailArgs).copyJobId, _WidgetFakeRepository.jobId);
     expect((routeArgs[detailIndex] as CopyJobDetailArgs).createdJob?.copyJobId, _WidgetFakeRepository.jobId);
-    // 复制页已关闭，停留在任务详情页。
+    // 复制页已被替换，停留在存盘进度页。
     expect(find.text('复制任务详情占位'), findsOneWidget);
     expect(find.text('home'), findsNothing);
   });
 
-  testWidgets('tap 返回 → 不跳详情，直接关闭复制页', (tester) async {
+  testWidgets('有持久化提醒时弹轻量提示，tap 返回 → 不跳详情，直接关闭复制页', (tester) async {
     final routeNames = <String?>[];
     final cubit = CopyConfigCubit(
       _WidgetFakeRepository(),
       batchId: 'batch-1',
       scope: CopyScope.batchAllAssets,
+      onJobCreated: (_) async => throw StateError('local store busy'),
     );
     addTearDown(cubit.close);
 
@@ -119,6 +116,7 @@ void main() {
     await cubit.submit();
     await tester.pump(const Duration(milliseconds: 200));
 
+    expect(find.byKey(const Key('copy-submit-result-close')), findsOneWidget);
     await tester.tap(find.byKey(const Key('copy-submit-result-close')));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 300));

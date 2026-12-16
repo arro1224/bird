@@ -323,6 +323,10 @@ class CopyJobDetail {
     this.errorMessage,
     this.origin,
     this.parentSessionId,
+    this.skippedDuplicateCount,
+    this.targetDeviceLabel,
+    this.targetFolderPath,
+    this.estimatedCopyBytes,
   });
 
   /// 唯一必填字段：没有任务 id 时该响应不可用，直接抛协议异常。
@@ -357,6 +361,12 @@ class CopyJobDetail {
   /// Additive server association; absence never establishes a guessed parent.
   final String? origin;
   final String? parentSessionId;
+
+  /// V4B B3 可选账本字段（12-10 交接协议，缺省时保留 null 未知态）。
+  final int? skippedDuplicateCount;
+  final String? targetDeviceLabel;
+  final String? targetFolderPath;
+  final int? estimatedCopyBytes;
 
   bool get isFullBackup => scopeWire == 'media_full_backup';
 
@@ -396,6 +406,10 @@ class CopyJobDetail {
       errorMessage: _string(json, 'error_message') ?? _string(json, 'failure_message'),
       origin: _string(json, 'origin'),
       parentSessionId: json['parent_session_id'] == null ? null : ProtocolValidation.requiredId(json, 'parent_session_id'),
+      skippedDuplicateCount: _nonNegativeCount(json['skipped_duplicate_count']),
+      targetDeviceLabel: _string(json, 'target_device_label'),
+      targetFolderPath: _relativeReportFolder(json['target_folder_path']),
+      estimatedCopyBytes: _nonNegativeCount(json['estimated_copy_bytes']),
     );
   }
 }

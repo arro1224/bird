@@ -21,7 +21,7 @@ class DemoRuntime {
   DemoRuntime._(this.server, this.dependencies, this.provisioning, this.clientIdentity);
 
   static const deviceId = 'bbx-1118de0011184de08de0111811180001';
-  static const sampleNames = ['egret.png', 'kingfisher.png', 'sandpiper.png', 'warbler.png'];
+  static const sampleNames = ['egret.png', 'kingfisher.png', 'multibird-scene.png', 'sandpiper.png', 'warbler.png'];
   final MockBoxServer server;
   final BirdCompanionDependencies dependencies;
   final B7SimulatedProvisioningRepository provisioning;
@@ -110,6 +110,11 @@ class DemoRuntime {
       networkMode: completion?.networkMode == ProvisioningNetworkMode.infrastructureSta ? NetworkMode.infrastructureSta : NetworkMode.directAp,
     );
     await dependencies.deviceSessionCubit.setConnectedFromStatus(status);
+  }
+
+  /// 仅用于演示版真机预览「未连接 / 离线态」（屏 1）。
+  Future<void> disconnect() async {
+    dependencies.deviceSessionCubit.disconnected('演示已手动断开盒子');
   }
 
   Future<void> close() => _closing ??= _close();

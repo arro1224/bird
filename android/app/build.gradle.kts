@@ -25,6 +25,10 @@ val embeddedDemoBuild = gradle.startParameter.taskNames.any { it.contains("birdd
 if (embeddedDemoBuild != embeddedDemoTarget && (embeddedDemoBuild || embeddedDemoTarget)) {
     throw GradleException("Embedded demo requires birdDemo + lib/main_bird_demo.dart; normal bird builds keep lib/main.dart.")
 }
+val demoTestSuffix = System.getenv("AVES_DEMO_TEST_SUFFIX")?.takeIf { it.isNotEmpty() }
+if (demoTestSuffix != null && (!embeddedDemoBuild || !gradle.startParameter.taskNames.any { it.contains("birddemodebug", ignoreCase = true) } || !demoTestSuffix.matches(Regex("[a-z][a-z0-9]{0,15}")))) {
+    throw GradleException("AVES_DEMO_TEST_SUFFIX requires a birdDemo Debug build and a valid package suffix.")
+}
 
 val releasePropertiesFile = rootProject.file("key.properties")
 val releaseProperties = Properties().apply {
@@ -65,8 +69,10 @@ require(diagnosticGitSha.matches(Regex("[0-9a-f]{40}"))) { "Cannot determine act
 val configuredGit = System.getenv("AVES_GIT_SHA")?.trim()?.lowercase()
 require(configuredGit == null || configuredGit == diagnosticGitSha) { "AVES_GIT_SHA differs from actual Git HEAD" }
 val diagnosticDirty = sourceGit("status", "--porcelain").isNotEmpty()
+// Keep the source set identical to Get-BuildSourceIdentity in build_android_apks.ps1.
+val nonSourceDirectory = Regex("^(docs|doc|\\.run|\\.codex-tmp|outputs|qa|work)/", RegexOption.IGNORE_CASE)
 val sourcePaths = sourceGit("-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard")
-    .lineSequence().filter { it.isNotEmpty() && !it.matches(Regex("^(docs|doc|\\.run)/.*")) && !it.endsWith("/README.md") && it != "README.md" }
+    .lineSequence().filter { it.isNotEmpty() && !nonSourceDirectory.containsMatchIn(it) && !it.substringAfterLast('/').equals("README.md", ignoreCase = true) }
     .distinct().sorted().toList()
 val fingerprintInput = sourcePaths.joinToString("", transform = { path ->
     val file = rootProject.projectDir.parentFile.resolve(path)
@@ -130,7 +136,8 @@ android {
         create("birdDemo") {
             dimension = "app"
             applicationId = "deckers.thibault.aves.bird.demo"
-            resValue("string", "app_name", "拍鸟伴侣演示版")
+            if (demoTestSuffix != null) applicationIdSuffix = ".$demoTestSuffix"
+            resValue("string", "app_name", if (demoTestSuffix == null) "拍鸟伴侣演示版" else "拍鸟伴侣演示版 ${demoTestSuffix.uppercase()}")
         }
         create("birdSim") {
             dimension = "app"

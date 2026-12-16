@@ -1,4 +1,3 @@
-import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/app/theme/bird_ui.dart';
 import 'package:aves/bird_companion/core/media/media_asset_coordinator.dart';
 import 'package:aves/bird_companion/core/media/media_asset_models.dart';
@@ -7,6 +6,7 @@ import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:flutter/material.dart';
 
 class ComparisonPhotoPane extends StatelessWidget {
@@ -51,8 +51,12 @@ class ComparisonPhotoPane extends StatelessWidget {
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: selected ? AppColors.brandMid : AppColors.outline, width: selected ? 2.5 : 1),
+                color: const Color(0xFF050706),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? const Color(0xFF7EE0A3) : const Color(0x26FFFFFF),
+                  width: selected ? 2.2 : 1,
+                ),
               ),
               clipBehavior: Clip.antiAlias,
               child: Stack(
@@ -73,32 +77,36 @@ class ComparisonPhotoPane extends StatelessWidget {
                       fit: BoxFit.cover,
                       legacyCacheVariant: 'comparison-preview',
                       missingBuilder: (_) => const ColoredBox(
-                        color: AppColors.mist,
+                        color: Color(0xFF151917),
                         child: Center(
-                          child: Icon(Icons.photo_outlined, size: 44),
+                          child: Icon(Icons.photo_outlined, size: 40, color: TaskUi.darkInk2),
                         ),
                       ),
                       placeholderBuilder: (_) => const ColoredBox(
-                        color: AppColors.brandLight,
+                        color: Color(0xFF151917),
                         child: Center(
-                          child: Icon(Icons.photo_outlined, size: 44),
+                          child: Icon(Icons.photo_outlined, size: 40, color: TaskUi.darkInk2),
                         ),
                       ),
                     ),
                   ),
                   Positioned(
-                    left: 12,
-                    top: 12,
+                    left: 10,
+                    top: 10,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: rank == 0 ? AppColors.brandDark.withValues(alpha: .9) : AppColors.paperStrong.withValues(alpha: .76),
-                        borderRadius: BorderRadius.circular(10),
+                        color: rank == 0 ? const Color(0xFF7EE0A3) : const Color(0xB80D0F0E),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         child: Text(
                           '推荐 ${rank + 1}',
-                          style: TextStyle(color: rank == 0 ? Colors.white : AppColors.brandDark, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            color: rank == 0 ? const Color(0xFF0D2B18) : TaskUi.darkInk,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ),
@@ -109,7 +117,7 @@ class ComparisonPhotoPane extends StatelessWidget {
                       top: 10,
                       child: CircleAvatar(
                         radius: 13,
-                        backgroundColor: AppColors.brand,
+                        backgroundColor: Color(0xFF1F6E40),
                         child: Icon(Icons.check_rounded, color: Colors.white, size: 17),
                       ),
                     ),
@@ -117,13 +125,13 @@ class ComparisonPhotoPane extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
-              color: AppColors.paperStrong,
-              border: Border.all(color: AppColors.outline),
-              borderRadius: BorderRadius.circular(18),
+              color: const Color(0xFF161A18),
+              border: Border.all(color: selected ? const Color(0x4D7EE0A3) : const Color(0x1AFFFFFF)),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
               children: [
@@ -131,7 +139,11 @@ class ComparisonPhotoPane extends StatelessWidget {
                   builder: (context, constraints) {
                     final score = Text(
                       currentScore?.toStringAsFixed(1) ?? '—',
-                      style: TextStyle(fontSize: constraints.maxWidth < 110 ? 26 : 32, fontWeight: FontWeight.w900, color: selected ? AppColors.brand : AppColors.inkMuted),
+                      style: TextStyle(
+                        fontSize: constraints.maxWidth < 110 ? 22 : 26,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? const Color(0xFF8AD4A4) : TaskUi.darkInk,
+                      ),
                     );
                     if (constraints.maxWidth < 110) return score;
                     return Row(
@@ -143,17 +155,17 @@ class ComparisonPhotoPane extends StatelessWidget {
                             _qualityLabel(photo.clarityState, reasons, compact: constraints.maxWidth < 140),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: AppColors.inkMuted, fontSize: constraints.maxWidth < 140 ? 12 : 14),
+                            style: TextStyle(color: TaskUi.darkInk2, fontSize: constraints.maxWidth < 140 ? 12 : 13.5),
                           ),
                         ),
                       ],
                     );
                   },
                 ),
-                const Divider(height: 20),
+                const Divider(height: 16, color: Color(0x1AFFFFFF)),
                 if (photo.rating?.eyeScore != null) _Metric(icon: Icons.remove_red_eye_outlined, label: '鸟眼', value: photo.rating!.eyeScore!),
                 if (photo.rating?.compositionScore != null) _Metric(icon: Icons.crop_free_rounded, label: '画面安排', value: photo.rating!.compositionScore!),
-                if (saving) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2)),
+                if (saving) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator(minHeight: 2, color: Color(0xFF7EE0A3))),
               ],
             ),
           ),
@@ -184,20 +196,20 @@ class _Metric extends StatelessWidget {
       child: Row(
         children: [
           CircleAvatar(
-            radius: 15,
-            backgroundColor: AppColors.brandLight,
-            child: Icon(icon, size: 17, color: AppColors.brand),
+            radius: 13,
+            backgroundColor: const Color(0xFF1F2B23),
+            child: Icon(icon, size: 15, color: const Color(0xFF8AD4A4)),
           ),
           const SizedBox(width: 6),
           if (constraints.maxWidth >= 110)
             Expanded(
-              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+              child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: TaskUi.darkInk2)),
             )
           else
             const Spacer(),
           Text(
             value.toStringAsFixed(1),
-            style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.w800),
+            style: const TextStyle(color: Color(0xFF8AD4A4), fontWeight: FontWeight.w700),
           ),
         ],
       ),

@@ -13,22 +13,34 @@ class SubjectOverlayView extends StatelessWidget {
     required this.subjects,
     this.onPrevious,
     this.onNext,
+    this.onEnlarge,
     this.navigationEnabled = true,
     this.mediaAssetLoader,
     this.mediaAssetCoordinator,
     this.deviceNamespace,
     this.allowNetworkFallback = true,
+    this.borderRadius = 26,
+    this.height,
+    this.enlargeAtTop = false,
+    this.transformationController,
+    this.zoomEnabled = false,
   });
 
   final PhotoDetail photo;
   final List<SubjectBox> subjects;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
+  final VoidCallback? onEnlarge;
   final bool navigationEnabled;
   final MediaAssetLoader? mediaAssetLoader;
   final MediaAssetCoordinator? mediaAssetCoordinator;
   final String? deviceNamespace;
   final bool allowNetworkFallback;
+  final double borderRadius;
+  final double? height;
+  final bool enlargeAtTop;
+  final TransformationController? transformationController;
+  final bool zoomEnabled;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -39,81 +51,111 @@ class SubjectOverlayView extends StatelessWidget {
       // Do not use the original camera resolution as physical widget height.
       // A capped responsive preview keeps the review controls reachable on a
       // 390×844 phone as well as on larger Android screens.
-      final height = naturalHeight.clamp(240.0, 360.0);
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: SizedBox(
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ProgressivePhotoImage(
-                photo: photo.summary,
-                kind: MediaAssetKind.preview,
-                loader: mediaAssetLoader,
-                coordinator: mediaAssetCoordinator,
-                deviceNamespace: deviceNamespace,
-                allowNetworkFallback: allowNetworkFallback,
-                fallbackToThumbnail: true,
-                fit: BoxFit.cover,
-                cacheWidth: (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(320, 1440),
-                cacheHeight: (height * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(240, 1080),
-                legacyCacheVariant: 'preview',
-                missingBuilder: (_) => const ColoredBox(
-                  color: Color(0xff24352d),
+      final resolvedHeight = height ?? naturalHeight.clamp(240.0, 360.0);
+      final mediaLayer = Stack(
+        fit: StackFit.expand,
+        children: [
+          ProgressivePhotoImage(
+            photo: photo.summary,
+            kind: MediaAssetKind.preview,
+            loader: mediaAssetLoader,
+            coordinator: mediaAssetCoordinator,
+            deviceNamespace: deviceNamespace,
+            allowNetworkFallback: allowNetworkFallback,
+            fallbackToThumbnail: true,
+            fit: BoxFit.cover,
+            cacheWidth: (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(320, 1440),
+            cacheHeight: (resolvedHeight * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(240, 1080),
+            legacyCacheVariant: 'preview',
+            missingBuilder: (_) => ColoredBox(
+              color: AppColors.mist,
+            ),
+            placeholderBuilder: (_) => ColoredBox(
+              color: AppColors.brandLight,
+              child: const Center(
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          ),
+          for (var subjectIndex = 0; subjectIndex < subjects.length; subjectIndex++)
+            Positioned(
+              left: subjects[subjectIndex].x * constraints.maxWidth,
+              top: subjects[subjectIndex].y * resolvedHeight,
+              width: subjects[subjectIndex].width * constraints.maxWidth,
+              height: subjects[subjectIndex].height * resolvedHeight,
+              child: DecoratedBox(
+                key: ValueKey('subject-box-$subjectIndex'),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.lightGreenAccent, width: 2),
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                placeholderBuilder: (_) => const ColoredBox(
-                  color: Color(0xffdfe7d8),
-                  child: Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+        ],
+      );
+      final stageContent = transformationController == null
+          ? mediaLayer
+          : InteractiveViewer(
+              transformationController: transformationController,
+              minScale: 1,
+              maxScale: 4,
+              panEnabled: zoomEnabled,
+              scaleEnabled: zoomEnabled,
+              child: mediaLayer,
+            );
+      final stack = SizedBox(
+        height: resolvedHeight,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            stageContent,
+            if (onPrevious != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: _PhotoNavigationButton(
+                    key: const ValueKey('photo-previous-button'),
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: '上一张',
+                    enabled: navigationEnabled,
+                    onPressed: onPrevious!,
                   ),
                 ),
               ),
-              for (var subjectIndex = 0; subjectIndex < subjects.length; subjectIndex++)
-                Positioned(
-                  left: subjects[subjectIndex].x * constraints.maxWidth,
-                  top: subjects[subjectIndex].y * height,
-                  width: subjects[subjectIndex].width * constraints.maxWidth,
-                  height: subjects[subjectIndex].height * height,
-                  child: DecoratedBox(
-                    key: ValueKey('subject-box-$subjectIndex'),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.lightGreenAccent, width: 2),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+            if (onNext != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _PhotoNavigationButton(
+                    key: const ValueKey('photo-next-button'),
+                    icon: Icons.chevron_right_rounded,
+                    tooltip: '下一张',
+                    enabled: navigationEnabled,
+                    onPressed: onNext!,
                   ),
                 ),
-              if (onPrevious != null)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: _PhotoNavigationButton(
-                      key: const ValueKey('photo-previous-button'),
-                      icon: Icons.chevron_left_rounded,
-                      tooltip: '上一张',
-                      enabled: navigationEnabled,
-                      onPressed: onPrevious!,
-                    ),
-                  ),
+              ),
+            if (onEnlarge != null)
+              Positioned(
+                right: 8,
+                top: enlargeAtTop ? 8 : null,
+                bottom: enlargeAtTop ? null : 6,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('photo-enlarge'),
+                  onPressed: onEnlarge,
+                  icon: const Icon(Icons.fullscreen, size: 18),
+                  label: const Text('查看大图'),
                 ),
-              if (onNext != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _PhotoNavigationButton(
-                      key: const ValueKey('photo-next-button'),
-                      icon: Icons.chevron_right_rounded,
-                      tooltip: '下一张',
-                      enabled: navigationEnabled,
-                      onPressed: onNext!,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
+      );
+      if (borderRadius <= 0) return stack;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: stack,
       );
     },
   );

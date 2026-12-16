@@ -8,21 +8,20 @@ import '../domain/multi_bird_repository.dart';
 enum MultiBirdDetailPhase { loading, ready, unsupported, unavailable, failed, sessionChanged }
 
 class MultiBirdDetailState {
-  const MultiBirdDetailState({this.phase = MultiBirdDetailPhase.loading, this.result, this.selectedId, this.error, this.showBoxes = true, this.detailsExpanded = false});
+  const MultiBirdDetailState({this.phase = MultiBirdDetailPhase.loading, this.result, this.selectedId, this.error, this.showBoxes = true});
   final MultiBirdDetailPhase phase;
   final MultiBirdReadResult? result;
   final String? selectedId;
   final Object? error;
-  final bool showBoxes, detailsExpanded;
+  final bool showBoxes;
   MultiBirdSnapshot? get snapshot => result?.snapshot;
   MultiBirdSubject? get selected => selectedId == null ? null : snapshot?.subject(selectedId!);
-  MultiBirdDetailState controls({String? selectedId, bool? showBoxes, bool? detailsExpanded}) => MultiBirdDetailState(
+  MultiBirdDetailState controls({String? selectedId, bool? showBoxes}) => MultiBirdDetailState(
     phase: phase,
     result: result,
     selectedId: selectedId ?? this.selectedId,
     error: error,
     showBoxes: showBoxes ?? this.showBoxes,
-    detailsExpanded: detailsExpanded ?? this.detailsExpanded,
   );
 }
 
@@ -78,7 +77,7 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
     final old = state;
     final previous = old.snapshot == null ? _lastReady : old;
     bool current() => !isClosed && generation == _generation;
-    emit(MultiBirdDetailState(showBoxes: old.showBoxes, detailsExpanded: old.detailsExpanded));
+    emit(MultiBirdDetailState(showBoxes: old.showBoxes));
     try {
       final result = await repository.read(projectId, fileId, forceRefresh: forceRefresh, expectedPhotoVersion: photoVersion);
       if (!current()) return;
@@ -98,7 +97,6 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
         result: result,
         selectedId: selected,
         showBoxes: old.showBoxes,
-        detailsExpanded: old.detailsExpanded,
       );
       if (snapshot != null) _lastReady = next;
       emit(next);
@@ -109,7 +107,6 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
           phase: isCurrent?.call() == false ? MultiBirdDetailPhase.sessionChanged : MultiBirdDetailPhase.failed,
           error: error,
           showBoxes: old.showBoxes,
-          detailsExpanded: old.detailsExpanded,
         ),
       );
     }
@@ -131,10 +128,6 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
 
   void setBoxes(bool value) {
     if (!isClosed) emit(state.controls(showBoxes: value));
-  }
-
-  void setDetails(bool value) {
-    if (!isClosed) emit(state.controls(detailsExpanded: value));
   }
 
   @override

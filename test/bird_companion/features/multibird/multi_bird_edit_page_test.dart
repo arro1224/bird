@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aves/bird_companion/app/theme/app_theme.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
+import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
+import 'package:aves/bird_companion/features/multibird/domain/multi_bird_actions.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_models.dart';
 import 'package:aves/bird_companion/features/multibird/presentation/multi_bird_edit_page.dart';
-import 'package:aves/bird_companion/features/multibird/presentation/multi_bird_history_page.dart';
+import 'package:aves/bird_companion/features/review/presentation/version_history_page.dart';
 import 'package:aves/bird_companion/features/multibird/presentation/multi_bird_detail_section.dart';
 import 'mb4_support.dart';
 import 'support.dart';
@@ -149,7 +151,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-  testWidgets('detail returns to selected stable bird after online save', (tester) async {
+  testWidgets('metrics rename returns to the selected bird and preserves original AI candidates', (tester) async {
     final repo = ActionRepository();
     await tester.pumpWidget(
       MaterialApp(
@@ -163,40 +165,160 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(ValueKey('multibird-selector-${repo.value.subjects[1].id}')));
-    await tap(tester, find.byKey(const ValueKey('multibird-edit-current')));
+    await tap(tester, find.byKey(const ValueKey('multibird-metrics-link')));
+    expect(find.text('第 2 只鸟'), findsOneWidget);
+    await tap(tester, find.text('识别明细'));
+    await tap(tester, find.text('改鸟名'));
     await enter(tester, '夜鹭');
     await tap(tester, find.byKey(const ValueKey('multibird-save-decision')));
-    expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-target'))).data, contains('2 号'));
+    expect(find.text('第 2 只鸟'), findsOneWidget);
+    expect(find.text('你选的鸟名'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('photo-metrics-conclusion'))).data, '夜鹭');
+    expect(find.text('AI 识别明细'), findsOneWidget);
+    expect(find.text('绿鹭'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-target'))).data, '第 2 只鸟');
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '夜鹭');
-    expect(find.text('人工修正'), findsOneWidget);
+    expect(find.text('鸟名已保存'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('history uses one high-water window and keeps old revision labels', (tester) async {
+  testWidgets('unified history uses the same paging window and shows the historical bird numbers', (tester) async {
     final repo = ActionRepository()..historyWith = (after, through) async => historyFixture(after == 0 ? 'history_has_more' : 'history_second_page');
     await tester.pumpWidget(
       MaterialApp(
-        home: MultiBirdHistoryPageView(actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+        home: VersionHistoryPage(items: const [], birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file')),
       ),
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('加载更多'));
     expect(repo.queries.last, (after: 1, through: 2));
-    expect(find.textContaining('修改时识别版本'), findsNWidgets(2));
+    expect(find.text('第 2 只鸟'), findsNWidgets(2));
+    expect(find.text('AI 结果 → 夜鹭'), findsOneWidget);
+    expect(find.text('夜鹭 → AI 结果'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('夜鹭 → AI 结果')).dy, lessThan(tester.getTopLeft(find.text('AI 结果 → 夜鹭')).dy));
+  });
+  testWidgets('unified history retains partial results and deduplicates only by explicit identity', (tester) async {
+    final repo = ActionRepository();
+    final event = historyFixture('history_first_page').items.single;
+    final time = DateTime.parse(event.occurredAt);
+    final cached = [
+      VersionHistory(version: event.photoVersion, source: 'app', updatedAt: time, summary: '逐鸟修改的照片镜像', operationId: event.operationId),
+      VersionHistory(version: event.photoVersion, source: 'app', updatedAt: time, summary: '添加标签 湿地'),
+      const VersionHistory(version: 1, source: 'box', updatedAt: null, summary: '旧盒子记录'),
+    ];
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VersionHistoryPage(
+          items: cached,
+          loadPhotoHistory: () async {
+            if (attempts++ == 0) throw const ApiException(message: 'unavailable', statusCode: 503);
+            return cached;
+          },
+          birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('逐鸟修改的照片镜像'), findsNothing);
+    expect(find.text('添加标签 湿地'), findsOneWidget);
+    expect(find.text('修改时间未知'), findsOneWidget);
+    expect(find.text('AI 结果 → 夜鹭'), findsOneWidget);
+    expect(find.text('暂时无法读取照片修改记录'), findsOneWidget);
+    await tap(tester, find.text('重试照片记录'));
+    expect(find.text('暂时无法读取照片修改记录'), findsNothing);
+    expect(find.text('添加标签 湿地'), findsOneWidget);
+    expect(repo.queries, hasLength(1));
+  });
+  testWidgets('legacy boxes show available photo history when per-bird history is unsupported', (tester) async {
+    final repo = ActionRepository()..historyWith = (_, _) async => throw const MultiBirdHistoryUnsupported();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VersionHistoryPage(
+          items: [VersionHistory(version: 3, source: 'app', updatedAt: DateTime.utc(2026, 12, 7), summary: '标记为保留')],
+          birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('整张照片'), findsOneWidget);
+    expect(find.text('标记为保留'), findsOneWidget);
+    expect(find.text('重试逐鸟记录'), findsNothing);
+  });
+  for (final tagsAreLatest in [true, false]) {
+    testWidgets('undo selects the newest action across both history sources: tags are latest $tagsAreLatest', (tester) async {
+      final repo = ActionRepository();
+      final event = historyFixture('history_first_page').items.single;
+      final time = DateTime.parse(event.occurredAt);
+      final tagRecord = VersionHistory(version: tagsAreLatest ? event.photoVersion + 1 : event.photoVersion - 1, source: 'app', updatedAt: time, summary: '添加标签 湿地');
+      final applied = <PhotoHistoryRecord>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VersionHistoryPage(
+            items: [tagRecord],
+            loadPhotoHistory: () async => [tagRecord],
+            birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+            undo: (
+              currentVersion: () async => tagsAreLatest ? tagRecord.version : event.photoVersion,
+              unavailable: (_) => null,
+              describe: (row) => row.title,
+              apply: (row) async {
+                applied.add(row);
+                return '已撤销';
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('撤销上次'));
+      expect(find.text(tagsAreLatest ? '整张照片\n添加标签 湿地' : '第 2 只鸟\n改了鸟名'), findsOneWidget);
+      expect(applied, isEmpty);
+      await tap(tester, find.text('撤销这项'));
+      expect(applied.single.bird?.operationId, tagsAreLatest ? null : event.operationId);
+      expect(applied.single.photo, tagsAreLatest ? tagRecord : null);
+    });
+  }
+  testWidgets('undo waits for all pages and rechecks the latest version before showing confirmation', (tester) async {
+    final repo = ActionRepository()..historyWith = (after, through) async => historyFixture(after == 0 ? 'history_has_more' : 'history_second_page');
+    var version = historyFixture('history_second_page').items.single.photoVersion;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VersionHistoryPage(
+          items: const [],
+          loadPhotoHistory: () async => const [],
+          birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+          undo: (currentVersion: () async => version, unavailable: (_) => null, describe: (row) => row.title, apply: (_) async => throw StateError('unexpected undo')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final undo = find.widgetWithText(TextButton, '撤销上次');
+    expect(tester.widget<TextButton>(undo).onPressed, isNull);
+    expect(find.text('请先加载剩余修改记录'), findsOneWidget);
+    await tap(tester, find.text('加载更多'));
+    expect(tester.widget<TextButton>(undo).onPressed, isNotNull);
+    version++;
+    await tap(tester, undo);
+    expect(find.text('撤销这项'), findsNothing);
+    expect(tester.widget<TextButton>(undo).onPressed, isNull);
+    expect(find.text('无法确认最近修改，请刷新记录后重试'), findsOneWidget);
   });
   testWidgets('expired history requires explicit new window and is never shown as empty', (tester) async {
     final repo = ActionRepository()..historyWith = (_, _) async => throw const ApiException(message: 'expired', statusCode: 410);
     await tester.pumpWidget(
       MaterialApp(
-        home: MultiBirdHistoryPageView(actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+        home: VersionHistoryPage(items: const [], birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file')),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('暂无逐鸟修改记录'), findsNothing);
+    expect(find.text('暂无修改记录'), findsNothing);
     expect(find.textContaining('历史窗口已过期'), findsOneWidget);
     repo.historyWith = null;
     await tap(tester, find.text('重新加载'));
     expect(repo.queries.last, (after: 0, through: null));
-    expect(find.textContaining('人工修正'), findsOneWidget);
+    expect(find.text('改了鸟名'), findsOneWidget);
   });
   testWidgets('history rejects repeated operation IDs across pages', (tester) async {
     final repo = ActionRepository()
@@ -208,12 +330,12 @@ void main() {
       };
     await tester.pumpWidget(
       MaterialApp(
-        home: MultiBirdHistoryPageView(actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file'),
+        home: VersionHistoryPage(items: const [], birdHistory: (actions: repo, deviceId: 'test-box-a', projectId: 'test-project', fileId: 'test-file')),
       ),
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('加载更多'));
-    expect(find.textContaining('暂时无法读取逐鸟历史'), findsOneWidget);
+    expect(find.text('暂时无法读取逐鸟修改记录'), findsOneWidget);
     expect(find.textContaining('恢复 AI'), findsNothing);
   });
 }

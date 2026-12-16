@@ -190,8 +190,6 @@ class _MultiBirdEditPageState extends State<MultiBirdEditPage> {
               key: const ValueKey('multibird-edit-target'),
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
             ),
-            const SizedBox(height: 8),
-            const Text('保存只修改当前鸟种。照片标签请返回照片后单独添加。', style: TextStyle(color: AppColors.inkMuted)),
             const SizedBox(height: 16),
             MultiBirdPhotoCanvas(photo: widget.photo, snapshot: c.snapshot, selectedId: c.subjectId, onSelect: (_) {}, media: widget.media, imageBuilder: widget.imageBuilder),
             const SizedBox(height: 16),
@@ -203,7 +201,6 @@ class _MultiBirdEditPageState extends State<MultiBirdEditPage> {
                   children: [
                     Text('盒子当前结果：${c.subject.displaySpecies ?? '待确认'}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     if (c.subject.classification.candidates.isNotEmpty) Text('AI 原始建议：${c.subject.classification.candidates.first.name} · ${(c.subject.classification.candidates.first.confidence * 100).toStringAsFixed(1)}%'),
-                    const Text('人工选择不带模型置信度，AI 原始候选会保留。', style: TextStyle(color: AppColors.inkMuted)),
                   ],
                 ),
               ),

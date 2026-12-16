@@ -56,6 +56,23 @@ class MultiBirdPendingWrite {
           ? MultiBirdDelivery.confirmed
           : MultiBirdDelivery.resultUnknown);
   bool get canCancel => delivery == MultiBirdDelivery.unsent || delivery == MultiBirdDelivery.conflict;
+
+  bool matchesUndo(MultiBirdHistoryEvent event) {
+    final snapshot = receipt?.snapshot;
+    final before = intent.baseline.subject(intent.subjectId)?.humanDecision;
+    final subject = snapshot?.subject(intent.subjectId);
+    return undoOf == null &&
+        receipt?.operationId == event.operationId &&
+        snapshot?.fileId == event.fileId &&
+        snapshot?.photoVersion == event.photoVersion &&
+        snapshot?.revision == event.revision &&
+        intent.subjectId == event.subjectId &&
+        subject?.version == event.subjectVersion &&
+        before?.speciesId == event.before.speciesId &&
+        before?.species == event.before.species &&
+        subject?.humanDecision.speciesId == event.after.speciesId &&
+        subject?.humanDecision.species == event.after.species;
+  }
 }
 
 enum MultiBirdDelivery { unsent, resultUnknown, confirmed, conflict, applied }
@@ -78,6 +95,10 @@ abstract interface class MultiBirdOfflineActions {
   Future<MultiBirdDecisionResult> undoLastDecision(String projectId, String fileId);
 }
 
+abstract interface class ConfirmedBirdUndoWriter {
+  Future<MultiBirdDecisionResult> undoConfirmedBird(String projectId, String fileId, MultiBirdHistoryEvent event);
+}
+
 class MultiBirdDecisionResult {
   const MultiBirdDecisionResult(this.receipt, {this.needsRefresh = false});
   final MultiBirdDecisionReceipt receipt;
@@ -87,6 +108,10 @@ class MultiBirdDecisionResult {
 class MultiBirdWriteUnavailable implements Exception {
   const MultiBirdWriteUnavailable(this.message);
   final String message;
+}
+
+class MultiBirdHistoryUnsupported extends MultiBirdWriteUnavailable {
+  const MultiBirdHistoryUnsupported() : super('当前盒子不支持逐鸟历史');
 }
 
 /// Separate from legacy photo writes and their offline operation enum.

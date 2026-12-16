@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
+import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
 
 /// App-only result for callers that need the authoritative photo version
 /// returned by the frozen decision POST. The wire contract is unchanged.
@@ -32,6 +33,13 @@ abstract interface class AuthoritativeReviewWriter {
 
 abstract interface class AiSpeciesRestorer {
   Future<ReviewSaveReceipt> restoreAiSpecies(UserDecision current, {String? projectId});
+}
+
+abstract interface class PhotoUndoWriter {
+  Future<int?> currentPhotoVersion(String fileId);
+  ReviewUndoEntry? recentPhotoUndo(String fileId, {String? projectId});
+  bool hasPendingPhotoWrites(String fileId, {String? projectId});
+  Future<ReviewSaveReceipt> undoConfirmedReview(ReviewUndoEntry entry, {String? projectId});
 }
 
 /// Receives a frozen PhotoResponse after an offline decision replay succeeds.

@@ -26,6 +26,10 @@ abstract interface class ReviewRepository {
   });
 }
 
+abstract interface class PhotoHistoryReader {
+  Future<List<VersionHistory>> photoHistory(String fileId);
+}
+
 /// Optional capability for repositories that can discard a local review
 /// conflict and restore the box-authoritative decision.
 abstract interface class RemoteReviewConflictResolver {

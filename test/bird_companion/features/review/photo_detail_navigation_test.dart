@@ -6,6 +6,7 @@ import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/core/session/session_refresh_coordinator.dart';
 import 'package:aves/bird_companion/features/review/domain/review_repository.dart';
 import 'package:aves/bird_companion/features/review/domain/review_save_receipt.dart';
+import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
 import 'package:aves/bird_companion/features/review/presentation/photo_detail_page.dart';
 import 'package:aves/bird_companion/features/review/presentation/widgets/subject_overlay_view.dart';
 import 'package:aves/bird_companion/features/settings/data/settings_store.dart';
@@ -13,23 +14,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('详情的清晰度与图库一致，综合评级单独显示', (tester) async {
+  testWidgets('独立指标页展示清晰度并隐藏来源未确认的旧总分', (tester) async {
     final repository = _ReviewRepository()
       ..clarity = ClarityState.blurred
       ..rating = const RatingResult(totalScore: 2.68);
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    expect(find.text('清晰度'), findsOneWidget);
+    expect(find.textContaining('画面略虚'), findsOneWidget);
+    expect(find.text('清晰度'), findsNothing);
+    expect(find.text('综合评级'), findsNothing);
+    await tester.scrollUntilVisible(find.text('详细指标'), 250);
+    await tester.tap(find.text('详细指标'));
+    await tester.pumpAndSettle();
+    expect(find.text('整张照片'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const ValueKey('photo-detail-clarity'))).data, '模糊');
-    expect(tester.widget<Text>(find.byKey(const ValueKey('photo-detail-quality'))).data, '一般');
-    expect(find.text('照片质量：一般'), findsNothing);
+    expect(find.text('识别参考分'), findsNothing);
+    expect(find.text('看这只'), findsNothing);
+    await tester.ensureVisible(find.text('放大看'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('放大看'));
+    await tester.pumpAndSettle();
+    expect(find.text('查看大图'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('看这只'), findsNothing);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('清晰度'), findsNothing);
   });
   testWidgets('真实详情页恢复 AI 鸟种入口限制重入并保留其他人工字段', (tester) async {
     final repository = _ManualSpeciesRepository();
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('详细指标'), 250);
-    await tester.tap(find.text('详细指标'));
+    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
+    await tester.tap(find.text('照片详细信息与标签'));
     await tester.pumpAndSettle();
     final restore = find.byKey(const ValueKey('restore-ai-species'));
     await tester.ensureVisible(restore);
@@ -47,14 +66,19 @@ void main() {
     expect(tester.takeException(), null);
   });
   testWidgets('详情只追加手输标签，取消不写入，撤销保留旧标签', (tester) async {
-    final repository = _ReviewRepository()..userTags = ['湿地'];
+    final repository = _UndoReviewRepository()..userTags = ['湿地'];
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
 
-    final action = find.widgetWithText(OutlinedButton, '添加标签');
+    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
+    await tester.tap(find.text('照片详细信息与标签'));
+    await tester.pumpAndSettle();
+
+    final action = find.widgetWithText(OutlinedButton, '添加或管理标签');
     final input = find.byType(TextField);
     final save = find.widgetWithText(FilledButton, '保存标签');
     await tester.scrollUntilVisible(action, 300);
+    await tester.pumpAndSettle();
     await tester.tap(action);
     await tester.pumpAndSettle();
     expect(find.text('已有标签'), findsOneWidget);
@@ -93,6 +117,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('撤销最近修改'));
     await tester.pumpAndSettle();
+    expect(find.text('整张照片\n标签将恢复为湿地'), findsOneWidget);
+    expect(repository.savedDecisions, hasLength(1));
+    await tester.tap(find.text('撤销这项'));
+    await tester.pumpAndSettle();
     expect(repository.savedDecisions, hasLength(2));
     expect(repository.savedDecisions.last.userTags, ['湿地']);
   });
@@ -104,6 +132,8 @@ void main() {
     await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('review-v4b-open-full-editor')));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(InputChip, '水鸟'), findsOneWidget);
     expect(find.widgetWithText(InputChip, '湿地'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -111,8 +141,13 @@ void main() {
     repository.userTags = [];
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.scrollUntilVisible(find.text('详细指标'), 250);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('详细指标'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('改鸟名'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('改鸟名'));
     await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsNothing);
   });
@@ -238,6 +273,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保留'));
     await tester.pumpAndSettle();
 
@@ -260,10 +296,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('保留'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('保留'));
     await tester.pumpAndSettle();
     expect(repository.loadedIds, everyElement('p1'));
     expect(find.text('保存失败，请稍后重试'), findsOneWidget);
+    expect(find.text('整张照片 · 已选保留'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -392,6 +430,45 @@ class _ReviewRepository implements ReviewRepository {
     savedDecisions.add(value);
     return const ReviewSaveResult();
   }
+}
+
+class _UndoReviewRepository extends _ReviewRepository implements AuthoritativeReviewWriter, PhotoHistoryReader, PhotoUndoWriter {
+  var version = 1;
+  final records = <VersionHistory>[];
+
+  @override
+  Future<ReviewDetail> detail(String fileId) async {
+    final detail = await super.detail(fileId);
+    return ReviewDetail(
+      photo: PhotoDetail(summary: PhotoSummary.fromJson({...detail.photo.summary.toJson(), 'version': version}), tags: detail.photo.tags, subjects: detail.photo.subjects),
+      decision: UserDecision(fileId: fileId, keepState: KeepState.pending, userTags: userTags, version: version),
+      history: List.of(records),
+    );
+  }
+
+  @override
+  Future<ReviewSaveReceipt> saveAuthoritative(UserDecision value, {String? projectId}) async {
+    final result = await save(value, projectId: projectId);
+    userTags = value.userTags;
+    final accepted = UserDecision.fromJson({...value.toJson(), 'version': ++version});
+    records.add(VersionHistory(version: version, source: 'app', updatedAt: DateTime.now(), summary: '修改了标签'));
+    return ReviewSaveReceipt(result: result, authoritativeDecision: accepted, authoritativePhoto: (await detail(value.fileId)).photo.summary);
+  }
+
+  @override
+  Future<List<VersionHistory>> photoHistory(String fileId) async => List.of(records);
+
+  @override
+  Future<int?> currentPhotoVersion(String fileId) async => version;
+
+  @override
+  bool hasPendingPhotoWrites(String fileId, {String? projectId}) => false;
+
+  @override
+  ReviewUndoEntry? recentPhotoUndo(String fileId, {String? projectId}) => null;
+
+  @override
+  Future<ReviewSaveReceipt> undoConfirmedReview(ReviewUndoEntry entry, {String? projectId}) => saveAuthoritative(entry.before, projectId: projectId);
 }
 
 class _ManualSpeciesRepository extends _ReviewRepository implements AiSpeciesRestorer {

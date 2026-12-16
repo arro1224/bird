@@ -18,7 +18,7 @@ import 'multi_bird_read_budget.dart';
 typedef _Session = ({String device, int apiGeneration, Uri? base, int epoch, bool connected});
 
 /// Multibird reads and explicit online decisions; no legacy offline replay.
-class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, MultiBirdOfflineActions, MultiBirdSummaries {
+class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, MultiBirdOfflineActions, MultiBirdSummaries, ConfirmedBirdUndoWriter {
   MultiBirdRepositoryImpl(
     this._api,
     this._cache, {
@@ -969,7 +969,12 @@ class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, 
   }
 
   @override
-  Future<MultiBirdDecisionResult> undoLastDecision(String projectId, String fileId) async {
+  Future<MultiBirdDecisionResult> undoLastDecision(String projectId, String fileId) => _undoLastDecision(projectId, fileId);
+
+  @override
+  Future<MultiBirdDecisionResult> undoConfirmedBird(String projectId, String fileId, MultiBirdHistoryEvent event) => _undoLastDecision(projectId, fileId, expected: event);
+
+  Future<MultiBirdDecisionResult> _undoLastDecision(String projectId, String fileId, {MultiBirdHistoryEvent? expected}) async {
     final scope = _capture();
     if (!scope.connected) throw const MultiBirdWriteUnavailable('已同步修改需要连接原盒子后才能撤销');
     final intent = await _serializeLocal(scope, projectId, () async {
@@ -977,8 +982,9 @@ class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, 
       final record = _journal.read(scope.device, projectId, fileId);
       final last = record.lastApplied;
       if (last == null || last.undoOf != null) throw const MultiBirdWriteUnavailable('没有可撤销的逐鸟修改');
+      if (expected != null && !last.view.matchesUndo(expected)) throw const MultiBirdWriteUnavailable('最近修改已变化，请重新核对修改记录');
       if (record.active != null) {
-        if (record.active!.undoOf == last.intent.key) return record.active!.intent;
+        if (expected == null && record.active!.undoOf == last.intent.key) return record.active!.intent;
         throw const MultiBirdWriteUnavailable('请先处理当前待同步修改');
       }
       final fresh = await read(projectId, fileId, forceRefresh: true);
@@ -988,6 +994,7 @@ class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, 
       final accepted = last.receipt!.snapshot.subject(last.intent.subjectId)!;
       if (fresh.source != MultiBirdReadSource.remote ||
           snapshot == null ||
+          expected != null && snapshot.photoVersion != expected.photoVersion ||
           snapshot.revision != last.intent.baseline.revision ||
           target == null ||
           target.version != accepted.version ||
@@ -1012,7 +1019,7 @@ class MultiBirdRepositoryImpl implements MultiBirdRepository, MultiBirdActions, 
     if (!scope.connected) throw const MultiBirdSessionUnavailable();
     final caps = await _capabilities(scope, false);
     _ensure(scope);
-    if (!caps.history) throw const MultiBirdWriteUnavailable('当前盒子不支持逐鸟历史');
+    if (!caps.history) throw const MultiBirdHistoryUnsupported();
     final page = await _readLimiter.run(() => _current(scope), () => _api.history(fileId, after: after, through: through, pageSize: pageSize));
     _ensure(scope);
     if (page.deviceId != scope.device ||

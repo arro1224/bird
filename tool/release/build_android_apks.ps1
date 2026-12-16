@@ -12,13 +12,19 @@
     [string]$OutputDirectory,
 
     [ValidateSet('demo', 'repair-110', 'repair-14')]
-    [string]$DemoProfile = 'demo'
+    [string]$DemoProfile = 'demo',
+
+    [ValidatePattern('^[a-z][a-z0-9]{0,15}$')]
+    [string]$DemoTestSuffix
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 if ($Mode -ne 'EmbeddedDemo' -and $DemoProfile -ne 'demo') {
     throw 'DemoProfile is available only in EmbeddedDemo mode.'
+}
+if ($DemoTestSuffix -and ($Mode -ne 'EmbeddedDemo' -or $BuildType -ne 'Debug')) {
+    throw 'DemoTestSuffix is available only for EmbeddedDemo Debug builds.'
 }
 
 function Get-Sha256Hex([string]$Path) {
@@ -196,7 +202,7 @@ $variants = switch ($Mode) {
     "EmbeddedDemo" {
         @([ordered]@{
             flavor = "birdDemo"
-            package_id = "deckers.thibault.aves.bird.demo"
+            package_id = if ($DemoTestSuffix) { "deckers.thibault.aves.bird.demo.$DemoTestSuffix" } else { "deckers.thibault.aves.bird.demo" }
             target = "lib/main_bird_demo.dart"
             label = "BirdBox-EmbeddedDemo"
             scan_permission_policy = "never_for_location"
@@ -238,12 +244,13 @@ if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) {
 New-Item -ItemType Directory -Path $deliveryDirectory -Force | Out-Null
 
 $buildId = "ble-{0}-{1}" -f [DateTimeOffset]::UtcNow.ToString("yyyyMMddTHHmmssfffZ"), $sourceFingerprint.Substring(0, 12)
-$buildEnvironmentNames = @('AVES_GIT_SHA', 'AVES_SOURCE_FINGERPRINT', 'AVES_BUILD_ID')
+$buildEnvironmentNames = @('AVES_GIT_SHA', 'AVES_SOURCE_FINGERPRINT', 'AVES_BUILD_ID', 'AVES_DEMO_TEST_SUFFIX')
 $previousBuildEnvironment = @{}
 foreach ($name in $buildEnvironmentNames) { $previousBuildEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $env:AVES_GIT_SHA = $gitSha
 $env:AVES_SOURCE_FINGERPRINT = $sourceFingerprint
 $env:AVES_BUILD_ID = $buildId
+[Environment]::SetEnvironmentVariable('AVES_DEMO_TEST_SUFFIX', $DemoTestSuffix, 'Process')
 $artifacts = @()
 Push-Location $repositoryRoot
 try {
@@ -287,15 +294,21 @@ try {
         try {
             $apkPermissions = & $aaptPath dump permissions (Split-Path -Leaf $sourcePath)
             $aaptExitCode = $LASTEXITCODE
+            $apkManifest = & $aaptPath dump xmltree (Split-Path -Leaf $sourcePath) AndroidManifest.xml
+            $apkManifestExitCode = $LASTEXITCODE
         } finally { Pop-Location }
         if ($aaptExitCode -ne 0 -or ($apkPermissions -join "`n") -notmatch "(?m)^uses-permission: name='android\.permission\.CHANGE_NETWORK_STATE'\s*$") {
             throw "APK does not declare CHANGE_NETWORK_STATE for Android direct hotspot join: $sourcePath"
+        }
+        $packagePattern = '(?m)^\s*A: package="' + [regex]::Escape($variant.package_id) + '"(?:\s|$)'
+        if ($apkManifestExitCode -ne 0 -or ($apkManifest -join "`n") -notmatch $packagePattern) {
+            throw "APK package id differs from $($variant.package_id): $sourcePath"
         }
         # Verify flavor-scoped samples from the actual APK, not just pubspec text.
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $archive = [IO.Compression.ZipFile]::OpenRead($sourcePath)
         try {
-            $sampleNames = @('egret.png', 'kingfisher.png', 'sandpiper.png', 'warbler.png')
+            $sampleNames = @('egret.png', 'kingfisher.png', 'multibird-scene.png', 'sandpiper.png', 'warbler.png')
             foreach ($sample in $sampleNames) {
                 $sampleEntry = $archive.GetEntry("assets/flutter_assets/tool/mock_box_server/assets/$sample")
                 if ($Mode -eq "EmbeddedDemo" -and $null -eq $sampleEntry) { throw "Demo sample missing: $sample" }

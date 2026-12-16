@@ -18,7 +18,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
     required this.photo,
     this.snapshot,
     this.selectedId,
-    required this.onSelect,
+    this.onSelect,
     this.showBoxes = true,
     this.media = const ReviewMediaContext(),
     this.imageBuilder,
@@ -27,12 +27,16 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
     this.onEnlarge,
     this.height,
     this.navigationEnabled = true,
+    this.inspection = false,
+    this.focusSelected = false,
+    this.onDecodedSize,
   });
   final PhotoDetail photo;
   final MultiBirdSnapshot? snapshot;
   final String? selectedId;
-  final ValueChanged<String> onSelect;
-  final bool showBoxes, navigationEnabled;
+  final ValueChanged<String>? onSelect;
+  final bool showBoxes, navigationEnabled, inspection, focusSelected;
+  final ValueChanged<Size>? onDecodedSize;
   final ReviewMediaContext media;
   final MultiBirdImageBuilder? imageBuilder;
   final VoidCallback? onPrevious, onNext, onEnlarge;
@@ -47,10 +51,10 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
   @override
   void didUpdateWidget(MultiBirdPhotoCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.photo.summary.id != widget.photo.summary.id || oldWidget.photo.summary.preview != widget.photo.summary.preview) _decodedSize = null;
+    if (oldWidget.photo.summary.id != widget.photo.summary.id || oldWidget.photo.summary.preview != widget.photo.summary.preview || oldWidget.media.deviceNamespace != widget.media.deviceNamespace) _decodedSize = null;
   }
 
-  void _firstFrame() {
+  void _readDecodedSize() {
     RenderImage? find(RenderObject? root) {
       if (root is RenderImage && root.image != null) return root;
       RenderImage? found;
@@ -64,7 +68,10 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
     final image = find(_imageKey.currentContext?.findRenderObject())?.image;
     if (image == null) return;
     final size = Size(image.width.toDouble(), image.height.toDouble());
-    if (size != _decodedSize) setState(() => _decodedSize = size);
+    if (size != _decodedSize) {
+      setState(() => _decodedSize = size);
+      widget.onDecodedSize?.call(size);
+    }
   }
 
   @override
@@ -74,13 +81,19 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
       final expected = snapshot == null ? null : Size(snapshot.sourceImage.width.toDouble(), snapshot.sourceImage.height.toDouble());
       final source = _decodedSize ?? expected ?? const Size(3, 2);
       final height = widget.height ?? (constraints.maxWidth / source.aspectRatio).clamp(200.0, 360.0);
-      final geometry = MultiBirdGeometry(source: source, viewport: Size(constraints.maxWidth, height));
-      final aligned = _decodedSize != null && expected != null && ((_decodedSize!.aspectRatio / expected.aspectRatio) - 1).abs() < .01;
-      final allSubjects = widget.showBoxes && aligned ? [...snapshot!.subjects] : <MultiBirdSubject>[];
+      final viewport = Size(constraints.maxWidth, height);
+      if (viewport.isEmpty) return const SizedBox.shrink();
+      final selected = snapshot?.subject(widget.selectedId ?? '');
+      final aligned = MultiBirdGeometry.isAligned(_decodedSize, snapshot?.sourceImage);
+      final focus = widget.focusSelected && aligned ? selected?.box : null;
+      final geometry = MultiBirdGeometry(source: source, viewport: viewport, focus: focus);
+      final allSubjects = <MultiBirdSubject>[
+        if (widget.showBoxes && aligned && focus == null)
+          if (!widget.inspection) ...snapshot!.subjects else ?selected,
+      ];
       final limitedFrames = allSubjects.length > MultiBirdPhotoCanvas.maxPaintedSubjects;
       final subjects = limitedFrames ? allSubjects.take(MultiBirdPhotoCanvas.maxPaintedSubjects - 1).toList() : allSubjects;
       if (limitedFrames) {
-        final selected = snapshot?.subject(widget.selectedId ?? '');
         if (selected != null && !subjects.any((s) => s.id == selected.id)) subjects.add(selected);
       }
       subjects.sort(
@@ -90,9 +103,11 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
             ? -1
             : a.ordinal.compareTo(b.ordinal),
       );
-      final decodeSize = expected == null ? null : multiBirdDecodeSize(expected, constraints.maxWidth * MediaQuery.devicePixelRatioOf(context));
+      final requestedWidth = widget.inspection ? 2048.0 : constraints.maxWidth * MediaQuery.devicePixelRatioOf(context);
+      final decodeBounds = expected == null ? null : multiBirdDecodeSize(expected, requestedWidth);
+      final fallbackEdge = requestedWidth.ceil().clamp(320, 2048);
       final image =
-          widget.imageBuilder?.call(BoxFit.fill, _firstFrame) ??
+          widget.imageBuilder?.call(BoxFit.fill, _readDecodedSize) ??
           ProgressivePhotoImage(
             photo: widget.photo.summary,
             kind: MediaAssetKind.preview,
@@ -100,10 +115,12 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
             coordinator: widget.media.coordinator,
             deviceNamespace: widget.media.deviceNamespace,
             allowNetworkFallback: widget.media.allowNetworkFallback,
+            fallbackToThumbnail: widget.inspection,
             fit: BoxFit.fill,
-            onFirstFrame: _firstFrame,
-            cacheWidth: decodeSize?.width.toInt() ?? (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(320, 1800),
-            cacheHeight: decodeSize?.height.toInt(),
+            onDecodedFrame: _readDecodedSize,
+            cacheWidth: decodeBounds?.width.toInt() ?? fallbackEdge,
+            cacheHeight: decodeBounds?.height.toInt() ?? fallbackEdge,
+            preserveDecodeAspectRatio: true,
             missingBuilder: (_) => const ColoredBox(
               color: AppColors.mist,
               child: Center(child: Icon(Icons.image_not_supported_outlined)),
@@ -120,11 +137,11 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
           child: GestureDetector(
             key: const ValueKey('multibird-photo-hit-area'),
             behavior: HitTestBehavior.opaque,
-            onTapUp: subjects.isEmpty
+            onTapUp: subjects.isEmpty || widget.onSelect == null
                 ? null
                 : (details) {
                     final subject = geometry.hit(details.localPosition, subjects);
-                    if (subject != null) widget.onSelect(subject.id);
+                    if (subject != null) widget.onSelect!(subject.id);
                   },
             child: Stack(
               children: [
@@ -154,7 +171,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(color: subject.id == widget.selectedId ? AppColors.brand : AppColors.paperStrong.withValues(alpha: .92), borderRadius: BorderRadius.circular(5)),
                         child: Text(
-                          '${subject.ordinal}${subject.id == snapshot!.primarySubjectId ? ' 主鸟' : ''}',
+                          '${subject.ordinal}${!widget.inspection && subject.id == snapshot!.primarySubjectId ? ' 主鸟' : ''}',
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: subject.id == widget.selectedId ? Colors.white : AppColors.ink),
                         ),
                       ),
@@ -173,7 +190,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                       ),
                     ),
                   ),
-                if (_decodedSize != null && expected != null && !aligned)
+                if (_decodedSize != null && expected != null && !aligned && (!widget.inspection || selected != null))
                   const Positioned(
                     left: 12,
                     right: 12,
@@ -182,7 +199,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                       decoration: BoxDecoration(color: AppColors.paperStrong, borderRadius: BorderRadius.all(Radius.circular(10))),
                       child: Padding(
                         padding: EdgeInsets.all(10),
-                        child: Text('预览与识别画面不一致，请重新加载照片。', key: ValueKey('multibird-image-mismatch')),
+                        child: Text('预览与识别画面不一致，当前显示原图。', key: ValueKey('multibird-image-mismatch')),
                       ),
                     ),
                   ),
@@ -198,21 +215,22 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                     top: height / 2 - 26,
                     child: IconButton.filledTonal(key: const ValueKey('photo-next-button'), tooltip: '下一张', onPressed: widget.navigationEnabled ? widget.onNext : null, icon: const Icon(Icons.chevron_right_rounded)),
                   ),
-                Positioned(
-                  left: 10,
-                  bottom: 10,
-                  right: widget.onEnlarge == null ? 10 : 112,
-                  child: Text(
-                    widget.photo.summary.filename,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.white,
-                      shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+                if (!widget.inspection)
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
+                    right: widget.onEnlarge == null ? 10 : 112,
+                    child: Text(
+                      widget.photo.summary.filename,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white,
+                        shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+                      ),
                     ),
                   ),
-                ),
                 if (widget.onEnlarge != null)
                   Positioned(
                     right: 8,

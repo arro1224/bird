@@ -7,6 +7,7 @@ import 'package:aves/bird_companion/core/sync/sync_coordinator.dart';
 import 'package:aves/bird_companion/core/sync/pending_operation.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/review/data/review_api.dart';
+import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
 import 'package:aves/bird_companion/features/review/presentation/photo_detail_cubit.dart';
 import 'package:aves/bird_companion/simulation/mock_box_server.dart';
 import 'package:dio/dio.dart';
@@ -92,6 +93,55 @@ void main() {
     expectOriginal(cubit.state.detail!.photo.summary.recognition);
     expect(cubit.state.detail!.decision!.userTags, ['原标签']);
   });
+
+  for (final interveningWrite in [false, true]) {
+    test('confirmed photo undo restores only its patch and checks the box version: $interveningWrite', () async {
+      final context = await fixture();
+      await selectSecond(context);
+      final cubit = PhotoDetailCubit(context.reviews, null, context.bus, RepairTestContext.project);
+      addTearDown(cubit.close);
+      await cubit.load(context.manualId);
+      await cubit.addTags(context.manualId, ['刚添加的标签']);
+      final entry = cubit.state.undoEntry!;
+      expect(entry.matchesVersion(2), isTrue);
+      cubit.invalidateUndoForExternalChange(photoVersion: 1);
+      expect(cubit.state.undoEntry, same(entry));
+      final reopenedRepository = context.freshReviewRepository();
+      final persisted = reopenedRepository.recentPhotoUndo(context.manualId, projectId: RepairTestContext.project);
+      expect(persisted?.after.version, entry.after.version);
+      final reopened = PhotoDetailCubit(reopenedRepository, null, context.bus, RepairTestContext.project);
+      addTearDown(reopened.close);
+      await reopened.load(context.manualId);
+      expect(reopened.state.undoEntry, isNull);
+      if (interveningWrite) {
+        await context.client.post(
+          '/api/v1/files/${context.manualId}/decision',
+          data: {
+            'version': 2,
+            'user_tags': ['另一个修改'],
+          },
+        );
+        context.writes.clear();
+        await expectLater(cubit.undoConfirmed(entry), throwsA(isA<ReviewUndoUnavailable>()));
+        expect(context.writes, isEmpty);
+        expect((await context.reviews.detail(context.manualId)).userTags, ['另一个修改']);
+      } else {
+        context.connectivity.online = false;
+        final sent = context.writes.length;
+        await expectLater(cubit.undoConfirmed(entry), throwsA(isA<ReviewUndoUnavailable>()));
+        expect(context.pending.readAll(), isEmpty);
+        expect(context.writes, hasLength(sent));
+        context.connectivity.online = true;
+        expect(await reopened.undoConfirmed(persisted!), '已撤销最近一次修改');
+        final patch = {...context.writes.last}..remove('updated_at');
+        expect(patch, {
+          'version': 2,
+          'user_tags': ['原标签'],
+        });
+        expect(reopened.state.detail!.decision!.userSpecies, '白鹭');
+      }
+    });
+  }
 
   test('409 restore reloads the newer decision and never automatically resubmits it', () async {
     final context = await fixture();

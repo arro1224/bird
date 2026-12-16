@@ -29,22 +29,12 @@ class ReviewApi {
   Future<ReviewDetail> detail(String id) async {
     final requests = await Future.wait<Object>([
       _client.get(ApiEndpoints.photoDetail.replaceFirst('{fileId}', id)),
-      _client.get(ApiEndpoints.photoHistory.replaceFirst('{fileId}', id)).catchError((_) => <String, dynamic>{'items': const []}),
+      history(id).catchError((_) => const <VersionHistory>[]),
     ]);
     final data = requests[0] as Map<String, dynamic>;
     final photoData = data['file'] is Map ? Map<String, dynamic>.from(data['file'] as Map) : data;
     var photo = PhotoSummary.fromJson(photoData);
     final subjects = (data['subjects'] as List? ?? const []).whereType<Map>().map((x) => SubjectBox.fromJson(Map<String, dynamic>.from(x))).toList();
-    final historyData = requests[1] as Map<String, dynamic>;
-    final history = (historyData['items'] as List? ?? const []).whereType<Map>().map((item) {
-      final map = Map<String, dynamic>.from(item);
-      return VersionHistory(
-        version: (map['version'] as num?)?.toInt() ?? 0,
-        source: map['source']?.toString() ?? 'box',
-        updatedAt: DateTime.tryParse(map['updated_at']?.toString() ?? '') ?? DateTime.now(),
-        summary: map['summary']?.toString(),
-      );
-    }).toList();
     final decisionMap = data['decision'] is Map ? Map<String, dynamic>.from(data['decision'] as Map) : null;
     // PhotoResponse.user_tags is the current photo state. Some box versions
     // retain a historical decision after a batch edit without advancing its
@@ -65,8 +55,24 @@ class ReviewApi {
         exif: data['exif'] is Map ? Map<String, dynamic>.from(data['exif'] as Map) : const {},
       ),
       decision: decision,
-      history: history,
+      history: requests[1] as List<VersionHistory>,
     );
+  }
+
+  Future<List<VersionHistory>> history(String fileId) async {
+    final data = await _client.get(ApiEndpoints.photoHistory.replaceFirst('{fileId}', fileId));
+    final items = data['items'];
+    if (items is! List || items.any((item) => item is! Map<String, dynamic>)) {
+      throw const ProtocolCompatibilityException('history.items', '照片修改记录格式不正确');
+    }
+    return items.cast<Map<String, dynamic>>().map(VersionHistory.fromJson).toList(growable: false);
+  }
+
+  Future<int?> photoVersion(String fileId) async {
+    final data = await _client.get(ApiEndpoints.photoDetail.replaceFirst('{fileId}', fileId));
+    final photo = PhotoSummary.fromJson(data['file'] is Map ? Map<String, dynamic>.from(data['file'] as Map) : data);
+    if (photo.id != fileId) throw const ProtocolCompatibilityException('file_id', '响应与请求照片不一致');
+    return photo.version;
   }
 
   Future<void> save(

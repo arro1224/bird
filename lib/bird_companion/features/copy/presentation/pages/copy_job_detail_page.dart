@@ -14,9 +14,14 @@ import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
 import 'package:aves/bird_companion/features/copy/presentation/copy_job_detail_cubit.dart';
 import 'package:aves/bird_companion/features/copy/presentation/copy_metadata_page.dart';
 import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_job_timeline.dart';
+import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_v4b_api_helpers.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_design_components.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_nature_background.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_home_sections.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class CopyJobDetailPage extends StatefulWidget {
@@ -86,14 +91,18 @@ class _CopyJobDetailPageState extends State<CopyJobDetailPage> {
                   }),
         onReconnect: widget.onReconnect ?? (dependencies == null ? null : () => dependencies.deviceSessionCubit.verifySavedSession(expectedDeviceId: deviceId, restart: true, intent: 'copy_retry')),
       ),
-      child: _CopyJobDetailView(createdJob: widget.createdJob),
+      child: _CopyJobDetailView(
+        createdJob: widget.createdJob,
+        v4bRepository: repository is CopyV4bExtensionRepository ? repository as CopyV4bExtensionRepository : null,
+      ),
     );
   }
 }
 
 class _CopyJobDetailView extends StatefulWidget {
-  const _CopyJobDetailView({this.createdJob});
+  const _CopyJobDetailView({this.createdJob, this.v4bRepository});
   final CopyJobSummary? createdJob;
+  final CopyV4bExtensionRepository? v4bRepository;
 
   @override
   State<_CopyJobDetailView> createState() => _CopyJobDetailViewState();
@@ -122,74 +131,91 @@ class _CopyJobDetailViewState extends State<_CopyJobDetailView> with WidgetsBind
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CopyJobDetailCubit>();
-    return Scaffold(
-      appBar: AppBar(title: const Text('复制任务详情')),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const TaskNatureBackground(),
-          BlocConsumer<CopyJobDetailCubit, CopyJobDetailState>(
-            listener: (context, state) {
-              final notice = state.notice;
-              if (notice != null) {
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(SnackBar(content: Text(notice)));
-                cubit.consumeNotice();
-              }
-            },
-            builder: (context, state) {
-              final recovering = cubit.recovering;
-              if (state.detail == null) {
-                if (state.loading && state.error == null) return const Center(child: CircularProgressIndicator());
-                final error = state.error;
-                final wrongDevice = cubit.wrongDevice;
-                return _FirstLoadErrorView(
-                  jobId: cubit.copyJobId,
-                  recovering: recovering,
-                  title: recovering
-                      ? '正在恢复连接/同步任务状态'
-                      : !cubit.deviceAvailable
-                      ? wrongDevice
-                            ? '当前连接的是另一个盒子'
-                            : '请连接原盒子'
-                      : state.jobMissing
-                      ? '任务已不存在或已被清理'
-                      : error == null
-                      ? '正在读取任务'
-                      : UserMessageMapper.fromError(error).title,
-                  message: recovering
-                      ? '复制可能仍在盒子端继续，正在重新连接并同步最新进度。'
-                      : !cubit.deviceAvailable
-                      ? wrongDevice
-                            ? '检测到当前连接的不是创建此任务的盒子，请切回原盒子后重试。'
-                            : '连接创建此任务的盒子后，将自动继续读取进度。'
-                      : error == null
-                      ? '正在读取盒子上的任务状态。'
-                      : UserMessageMapper.fromError(error).message,
-                  automatic: recovering || (!state.jobMissing && cubit.deviceAvailable),
-                  onRetry: cubit.retryConnection,
-                  createdJob: widget.createdJob,
-                );
-              }
-              return _DetailView(
-                state: state,
-                deviceAvailable: cubit.deviceAvailable,
-                recovering: recovering,
-                onRefresh: cubit.load,
-                onRetryConnection: cubit.retryConnection,
-                onRetrySupplemental: cubit.retrySupplemental,
-                onAction: cubit.act,
-                onLoadMoreFailed: cubit.loadMoreFailedItems,
-                sourceMissing: state.detail!.errorCode == 'COPY_SOURCE_NOT_PRESENT' || _knownOffline(state.detail!.sourceDevice, state.sourceNameSnapshot, state.devices, state.devicesFresh),
-                targetMissing: state.detail!.errorCode == 'COPY_TARGET_NOT_PRESENT' || _knownOffline(state.detail!.targetDevice, state.targetNameSnapshot, state.devices, state.devicesFresh),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: TaskUi.canvas,
+        body: BlocConsumer<CopyJobDetailCubit, CopyJobDetailState>(
+          listener: (context, state) {
+            final notice = state.notice;
+            if (notice != null) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(notice)));
+              cubit.consumeNotice();
+            }
+          },
+          builder: (context, state) {
+            final recovering = cubit.recovering;
+            if (state.detail == null) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _CopyDetailV5TopBar(
+                    title: '存盘进度',
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onHelp: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
+                  ),
+                  const Divider(height: 1, thickness: 1, color: TaskUi.sep),
+                  Expanded(
+                    child: state.loading && state.error == null
+                        ? const Center(child: CircularProgressIndicator(color: TaskUi.brand))
+                        : _FirstLoadErrorView(
+                            jobId: cubit.copyJobId,
+                            recovering: recovering,
+                            title: recovering
+                                ? '正在恢复连接/同步任务状态'
+                                : !cubit.deviceAvailable
+                                ? cubit.wrongDevice
+                                      ? '当前连接的是另一个盒子'
+                                      : '请连接原盒子'
+                                : state.jobMissing
+                                ? '任务已不存在或已被清理'
+                                : state.error == null
+                                ? '正在读取任务'
+                                : UserMessageMapper.fromError(state.error!).title,
+                            message: recovering
+                                ? '复制可能仍在盒子端继续，正在重新连接并同步最新进度。'
+                                : !cubit.deviceAvailable
+                                ? cubit.wrongDevice
+                                      ? '检测到当前连接的不是创建此任务的盒子，请切回原盒子后重试。'
+                                      : '连接创建此任务的盒子后，将自动继续读取进度。'
+                                : state.error == null
+                                ? '正在读取盒子上的任务状态。'
+                                : UserMessageMapper.fromError(state.error!).message,
+                            automatic: recovering || (!state.jobMissing && cubit.deviceAvailable),
+                            onRetry: cubit.retryConnection,
+                            createdJob: widget.createdJob,
+                          ),
+                  ),
+                ],
               );
-            },
-          ),
-        ],
+            }
+            return _DetailView(
+              state: state,
+              v4bRepository: widget.v4bRepository,
+              deviceAvailable: cubit.deviceAvailable,
+              recovering: recovering,
+              onRefresh: cubit.load,
+              onRetryConnection: cubit.retryConnection,
+              onRetrySupplemental: cubit.retrySupplemental,
+              onAction: cubit.act,
+              onLoadMoreFailed: cubit.loadMoreFailedItems,
+              sourceMissing: state.detail!.errorCode == 'COPY_SOURCE_NOT_PRESENT' || _knownOffline(state.detail!.sourceDevice, state.sourceNameSnapshot, state.devices, state.devicesFresh),
+              targetMissing: state.detail!.errorCode == 'COPY_TARGET_NOT_PRESENT' || _knownOffline(state.detail!.targetDevice, state.targetNameSnapshot, state.devices, state.devicesFresh),
+            );
+          },
+        ),
       ),
     );
   }
+}
+
+/// 安全回到当前 Tab 的任务首页，避免误 pop 根路由导致 `_history.isNotEmpty` 断言失败。
+void _returnToTaskHome(BuildContext context) {
+  final navigator = Navigator.of(context);
+  if (!navigator.canPop()) return;
+  navigator.popUntil((route) => route.isFirst);
 }
 
 /// Only explicit offline rows certify removal; a storage provider may filter
@@ -287,6 +313,7 @@ class _FirstLoadErrorView extends StatelessWidget {
 class _DetailView extends StatelessWidget {
   const _DetailView({
     required this.state,
+    this.v4bRepository,
     required this.deviceAvailable,
     required this.recovering,
     required this.onRefresh,
@@ -298,6 +325,7 @@ class _DetailView extends StatelessWidget {
     this.targetMissing = false,
   });
   final CopyJobDetailState state;
+  final CopyV4bExtensionRepository? v4bRepository;
   final bool deviceAvailable, recovering, sourceMissing, targetMissing;
   final Future<void> Function() onRefresh, onRetryConnection, onRetrySupplemental;
   final ValueChanged<CopyAllowedAction> onAction;
@@ -307,86 +335,185 @@ class _DetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     final detail = state.detail!;
     final progress = _progressFor(detail, state.report);
-    final retryInCard = detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0 ? detail.allowedActions.contains(CopyAllowedAction.retryFailed) : false;
+    final retryInCard = detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0
+        ? detail.allowedActions.contains(CopyAllowedAction.retryFailed)
+        : false;
+    final partial = state.report?.isPartialSuccess ?? false;
+    final done = detail.state == CopyJobState.completed && !partial;
+    final rawTargetLabel = detail.targetDeviceLabel?.trim().isNotEmpty == true
+        ? detail.targetDeviceLabel!.trim()
+        : (state.report?.targetDeviceLabel?.trim().isNotEmpty == true ? state.report!.targetDeviceLabel!.trim() : null);
+    final targetName =
+        rawTargetLabel ??
+        copyTaskDeviceName(
+          source: false,
+          snapshot: state.targetNameSnapshot ?? detail.targetDevice,
+          reportSnapshot: state.report?.targetDevice,
+          devices: state.devices,
+          devicesFresh: state.devicesFresh,
+        );
+    final targetFolderPath = detail.targetFolderPath?.trim().isNotEmpty == true
+        ? detail.targetFolderPath!.trim()
+        : (state.report?.targetFolderPath?.trim().isNotEmpty == true ? state.report!.targetFolderPath!.trim() : null);
+    final skippedDuplicateCount = detail.skippedDuplicateCount ?? state.report?.skippedDuplicateCount;
+    final estimatedCopyBytes = detail.estimatedCopyBytes ?? state.report?.estimatedCopyBytes;
+    final unit = detail.isFullBackup ? '个文件' : '张';
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: EdgeInsets.zero,
         children: [
-          _WaitingBanner(state: detail.state, errorMessage: detail.errorMessage, copiedCount: progress.copied),
-          _FailureCard(
+          _StateHeader(
             detail: detail,
-            report: state.report,
-            acting: state.acting || !deviceAvailable || state.jobMissing,
-            onAction: onAction,
+            state: state,
+            v4bRepository: v4bRepository,
+            deviceAvailable: deviceAvailable,
           ),
-          _StateHeader(detail: detail, state: state),
-          if (detail.parentSessionId != null)
-            OutlinedButton.icon(
-              key: const Key('copy-open-parent-session'),
-              onPressed: deviceAvailable ? () => Navigator.of(context).pushNamed(BirdRoutes.smartFollowRun, arguments: detail.parentSessionId) : null,
-              icon: const Icon(Icons.account_tree_outlined),
-              label: const Text('查看所属智能复制主任务'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 14, TaskUi.gutter, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _WaitingBanner(state: detail.state, errorMessage: detail.errorMessage, copiedCount: progress.copied),
+                _FailureCard(
+                  detail: detail,
+                  report: state.report,
+                  acting: state.acting || !deviceAvailable || state.jobMissing,
+                  onAction: onAction,
+                ),
+                if (recovering)
+                  _RecoveringNotice(onRetry: onRetryConnection)
+                else if (state.error != null)
+                  ErrorNotice(
+                    title: state.jobMissing
+                        ? '任务已不存在或已被清理'
+                        : deviceAvailable
+                        ? '暂时无法读取最新进度'
+                        : '请连接原盒子',
+                    message: '以上为最后一次读取的状态。连接创建此任务的盒子后可继续读取。',
+                    onRetry: deviceAvailable ? onRefresh : onRetryConnection,
+                  ),
+                if (!done || detail.state.isTerminal) ...[
+                  TaskV4bHairlineRow(
+                    key: const Key('copy-job-v4b-ledger-target'),
+                    label: detail.isFullBackup ? '备份到' : '存到哪块盘',
+                    value: targetName,
+                    subtitle: targetFolderPath,
+                  ),
+                  if (skippedDuplicateCount != null)
+                    TaskV4bHairlineRow(
+                      key: const Key('copy-job-v4b-ledger-skipped'),
+                      label: '重名跳过',
+                      value: '$skippedDuplicateCount $unit',
+                    ),
+                  if (estimatedCopyBytes != null && estimatedCopyBytes > 0)
+                    TaskV4bHairlineRow(
+                      key: const Key('copy-job-v4b-ledger-size'),
+                      label: '预计大小',
+                      value: formatV4bStorageBytes(estimatedCopyBytes),
+                    ),
+                  if (!done)
+                    TaskV4bHairlineRow(
+                      label: '任务状态',
+                      value: detail.state.label,
+                    ),
+                  const SizedBox(height: 18),
+                ],
+                _ActionsSection(
+                  detail: detail,
+                  acting: state.acting || !deviceAvailable || state.jobMissing,
+                  onAction: onAction,
+                  sourceMissing: sourceMissing,
+                  targetMissing: targetMissing,
+                  excluded: {
+                    if (retryInCard) CopyAllowedAction.retryFailed,
+                    // 顶部完成卡片已提供 V5 一键「安全拔卡 / 已安全断开」主操作，避免下方重复出现「安全移除目标设备」。
+                    if (done && v4bRepository != null) ...{
+                      CopyAllowedAction.safeRemoveTarget,
+                      CopyAllowedAction.safeRemoveSource,
+                    },
+                  },
+                ),
+                if (detail.state.isTerminal && !done && !(detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0)) ...[
+                  const SizedBox(height: 14),
+                  TaskV4bPrimaryButton(
+                    key: const Key('copy-job-v4b-finish-home'),
+                    label: '完成，返回首页',
+                    onPressed: () => _returnToTaskHome(context),
+                  ),
+                ],
+                if (detail.parentSessionId != null) ...[
+                  const SizedBox(height: 10),
+                  TaskV4bSecondaryButton(
+                    key: const Key('copy-open-parent-session'),
+                    label: '查看所属智能复制主任务',
+                    onPressed: deviceAvailable ? () => Navigator.of(context).pushNamed(BirdRoutes.smartFollowRun, arguments: detail.parentSessionId) : null,
+                  ),
+                ],
+                if (detail.state.isTerminal && v4bRepository != null && !state.jobMissing) ...[
+                  const SizedBox(height: 12),
+                  _DeleteHistorySection(
+                    copyJobId: detail.copyJobId,
+                    v4bRepository: v4bRepository!,
+                    enabled: deviceAvailable && !state.acting,
+                  ),
+                ],
+                if (state.eventsError != null || state.reportError != null || state.failedItemsError != null) ...[
+                  const SizedBox(height: 12),
+                  ErrorNotice(
+                    title: '有一部分信息暂时读不到',
+                    message: '任务本身不受影响，稍后会自动重试读取。',
+                    onRetry: onRetrySupplemental,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(top: 8, bottom: 16),
+                    title: const Text(
+                      '查看详细记录',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.muted),
+                    ),
+                    children: [
+                      if (detail.state.isTerminal && deviceAvailable && BirdCompanionScope.maybeOf(context) != null)
+                        Builder(
+                          builder: (context) {
+                            final deps = BirdCompanionScope.of(context);
+                            String? contextKey() => deps.deviceSessionCubit.state.isConnected ? '${deps.deviceSessionCubit.state.device?.id}|${deps.apiClient.baseUri}|${deps.smartFollowRepository.deviceGeneration}' : null;
+                            final key = contextKey();
+                            if (key == null) return const SizedBox.shrink();
+                            return CopyMetadataEntry(
+                              key: ValueKey(('copy-metadata', detail.copyJobId, key)),
+                              createController: () => CopyMetadataController(client: deps.apiClient, storage: deps.cache, copyJobId: detail.copyJobId, deviceKey: key, currentKey: contextKey, expectedTargetMediaId: detail.targetDevice?.mediaId),
+                            );
+                          },
+                        ),
+                      _ProgressCard(detail: detail, report: state.report),
+                      const SizedBox(height: 12),
+                      CopyJobTimeline(
+                        timeline: CopyTimeline.compute(state: detail.state, stats: detail.stats, report: state.report, reviewExportEnabled: detail.reviewExportEnabled, events: state.events),
+                      ),
+                      const SizedBox(height: 12),
+                      _DeviceSnapshotCard(detail: detail, report: state.report, devices: state.devices, devicesFresh: state.devicesFresh, sourceSnapshot: state.sourceNameSnapshot, targetSnapshot: state.targetNameSnapshot),
+                      if (state.failedItems.isNotEmpty || detail.state.isTerminal) ...[
+                        const SizedBox(height: 12),
+                        _FailedItemsSection(state: state, onLoadMore: onLoadMoreFailed),
+                      ],
+                      if (state.report != null) ...[
+                        const SizedBox(height: 12),
+                        _ReportCard(report: state.report!, taskState: detail.state, timing: CopyTaskTiming.forTask(detail, state.report)),
+                      ],
+                      const SizedBox(height: 12),
+                      _EventsSection(state: state),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          if (detail.state.isTerminal && deviceAvailable && BirdCompanionScope.maybeOf(context) != null)
-            Builder(
-              builder: (context) {
-                final deps = BirdCompanionScope.of(context);
-                String? contextKey() => deps.deviceSessionCubit.state.isConnected ? '${deps.deviceSessionCubit.state.device?.id}|${deps.apiClient.baseUri}|${deps.smartFollowRepository.deviceGeneration}' : null;
-                final key = contextKey();
-                if (key == null) return const SizedBox.shrink();
-                return CopyMetadataEntry(
-                  key: ValueKey(('copy-metadata', detail.copyJobId, key)),
-                  createController: () => CopyMetadataController(client: deps.apiClient, storage: deps.cache, copyJobId: detail.copyJobId, deviceKey: key, currentKey: contextKey, expectedTargetMediaId: detail.targetDevice?.mediaId),
-                );
-              },
-            ),
-          if (recovering)
-            _RecoveringNotice(onRetry: onRetryConnection)
-          else if (state.error != null)
-            ErrorNotice(
-              title: state.jobMissing
-                  ? '任务已不存在或已被清理'
-                  : deviceAvailable
-                  ? '暂时无法读取最新进度'
-                  : '请连接原盒子',
-              message: '以上为最后一次读取的状态。连接创建此任务的盒子后可继续读取。',
-              onRetry: deviceAvailable ? onRefresh : onRetryConnection,
-            ),
-          _ProgressCard(detail: detail, report: state.report),
-          const SizedBox(height: 12),
-          CopyJobTimeline(
-            timeline: CopyTimeline.compute(state: detail.state, stats: detail.stats, report: state.report, reviewExportEnabled: detail.reviewExportEnabled, events: state.events),
           ),
-          const SizedBox(height: 12),
-          _DeviceSnapshotCard(detail: detail, report: state.report, devices: state.devices, devicesFresh: state.devicesFresh, sourceSnapshot: state.sourceNameSnapshot, targetSnapshot: state.targetNameSnapshot),
-          const SizedBox(height: 12),
-          _ActionsSection(
-            detail: detail,
-            acting: state.acting || !deviceAvailable || state.jobMissing,
-            onAction: onAction,
-            sourceMissing: sourceMissing,
-            targetMissing: targetMissing,
-            // 失败卡里已经有一个「重新复制这 N 张」，这里不再重复给第二个主动作。
-            excluded: retryInCard ? {CopyAllowedAction.retryFailed} : const {},
-          ),
-          if (state.eventsError != null || state.reportError != null || state.failedItemsError != null)
-            ErrorNotice(
-              title: '有一部分信息暂时读不到',
-              message: '任务本身不受影响，稍后会自动重试读取。',
-              onRetry: onRetrySupplemental,
-            ),
-          if (state.failedItems.isNotEmpty || detail.state.isTerminal) ...[
-            const SizedBox(height: 12),
-            _FailedItemsSection(state: state, onLoadMore: onLoadMoreFailed),
-          ],
-          if (state.report != null) ...[
-            const SizedBox(height: 12),
-            _ReportCard(report: state.report!, taskState: detail.state, timing: CopyTaskTiming.forTask(detail, state.report)),
-          ],
-          const SizedBox(height: 12),
-          _EventsSection(state: state),
         ],
       ),
     );
@@ -426,17 +553,17 @@ class _WaitingBanner extends StatelessWidget {
     final saved = (copiedCount ?? 0) > 0 ? '已经复制的 $copiedCount 张在硬盘里。' : null;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.amberLight.withValues(alpha: .96),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.warning.withValues(alpha: .4)),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: const BoxDecoration(
+        color: TaskUi.amberBand,
+        borderRadius: BorderRadius.all(Radius.circular(10)),
+        border: Border(left: BorderSide(color: TaskUi.amber, width: 3.5)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.usb_off_outlined, color: AppColors.warning, size: 22),
+          const Icon(Icons.usb_off_outlined, color: TaskUi.amber, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -444,18 +571,18 @@ class _WaitingBanner extends StatelessWidget {
               children: [
                 Text(
                   copy.title,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.ink),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   copy.line,
-                  style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink),
+                  style: const TextStyle(fontSize: 14.5, height: 1.4, color: TaskUi.ink2),
                 ),
                 if (saved != null) ...[
                   const SizedBox(height: 4),
                   Text(
                     saved,
-                    style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.inkMuted),
+                    style: const TextStyle(fontSize: 14, height: 1.4, color: TaskUi.brandInk, fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -491,67 +618,55 @@ class _FailureCard extends StatelessWidget {
     final retryAction = detail.allowedActions.contains(CopyAllowedAction.retryFailed) ? CopyAllowedAction.retryFailed : null;
     final show = detail.state == CopyJobState.failed || (failed ?? 0) > 0;
     if (!show) return const SizedBox.shrink();
-    final title = (failed ?? 0) > 0 ? '有 $failed 张没复制成功' : '这次复制没能全部完成';
+    final title = (failed ?? 0) > 0 ? '有 $failed 张没存进去' : '这次存盘没能全部完成';
     final why = _failureReason(detail, failed);
-    final saved = (copied ?? 0) > 0 ? '已经复制好的 $copied 张都在硬盘里，没有丢。' : null;
+    final saved = (copied ?? 0) > 0 ? '其余 $copied 张都在硬盘里，原片没丢' : '相机卡上的原片都在，没有丢';
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       key: const Key('copy-job-failure-reason'),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.danger.withValues(alpha: .38), width: 1.5),
+        color: TaskUi.dangerBand,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.danger, height: 1.35),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(why, style: const TextStyle(fontSize: 15, height: 1.55, color: AppColors.ink)),
-          if (saved != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.only(top: 10),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: AppColors.danger.withValues(alpha: .3))),
-              ),
-              child: Text(
-                saved,
-                key: const Key('copy-job-failure-safe'),
-                style: const TextStyle(fontSize: 14.5, height: 1.45, fontWeight: FontWeight.w700, color: AppColors.ink),
-              ),
+          TaskV4bLeftAnchorError(title: title, detail: why),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Text(
+              saved,
+              key: const Key('copy-job-failure-safe'),
+              style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
             ),
-          ],
+          ),
           if (retryAction != null) ...[
             const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
-              height: 52,
+              height: TaskUi.primaryButtonHeight,
               child: FilledButton(
                 key: const Key('copy-job-failure-retry'),
                 onPressed: acting ? null : () => onAction(retryAction),
-                style: FilledButton.styleFrom(backgroundColor: AppColors.forestPrimary),
-                child: Text(
-                  (failed ?? 0) > 0 ? '重新复制这 $failed 张' : '重新复制没成功的部分',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style: FilledButton.styleFrom(
+                  backgroundColor: TaskUi.brand,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
                 ),
+                child: Text((failed ?? 0) > 0 ? '重试这 $failed 张' : '重试没成功的部分'),
               ),
             ),
           ],
+          const SizedBox(height: 10),
+          TaskV4bSecondaryButton(
+            key: const Key('copy-job-v4b-finish-home'),
+            label: '完成，返回首页',
+            onPressed: () => _returnToTaskHome(context),
+          ),
         ],
       ),
     );
@@ -582,54 +697,368 @@ CopyTaskProgress _progressFor(CopyJobDetail detail, CopyReport? report) {
   return CopyTaskProgress.fromStats(detail.stats, detail.state);
 }
 
-class _StateHeader extends StatelessWidget {
-  const _StateHeader({required this.detail, required this.state});
+class _StateHeader extends StatefulWidget {
+  const _StateHeader({
+    required this.detail,
+    required this.state,
+    this.v4bRepository,
+    this.deviceAvailable = true,
+  });
 
   final CopyJobDetail detail;
   final CopyJobDetailState state;
+  final CopyV4bExtensionRepository? v4bRepository;
+  final bool deviceAvailable;
+
+  @override
+  State<_StateHeader> createState() => _StateHeaderState();
+}
+
+class _StateHeaderState extends State<_StateHeader> {
+  bool _safeRemoving = false;
+  CopySafeRemoval? _safeRemoval;
+  String? _safeRemoveError;
+  Timer? _safeRemovalExpireTimer;
+
+  bool get _safeEjected {
+    final removal = _safeRemoval;
+    if (removal == null || !removal.safeToRemove) return false;
+    final until = removal.keepUntil;
+    if (until != null && !until.isAfter(DateTime.now())) return false;
+    return true;
+  }
+
+  @override
+  void dispose() {
+    _safeRemovalExpireTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleKeepUntilExpiry(DateTime? keepUntil) {
+    _safeRemovalExpireTimer?.cancel();
+    if (keepUntil == null) return;
+    final remaining = keepUntil.difference(DateTime.now());
+    if (remaining <= Duration.zero) return;
+    _safeRemovalExpireTimer = Timer(remaining, () {
+      if (!mounted) return;
+      setState(() => _safeRemoval = null);
+    });
+  }
+
+  Future<void> _handleSafeRemove() async {
+    if (_safeRemoving) return;
+    final repo = widget.v4bRepository;
+    if (repo == null) {
+      setState(() => _safeRemoveError = '当前连接暂不支持安全拔卡接口，先别拔卡。');
+      return;
+    }
+    setState(() {
+      _safeRemoving = true;
+      _safeRemoveError = null;
+    });
+    try {
+      final result = await repo.safeRemoveCompletedJob(widget.detail.copyJobId);
+      if (!mounted) return;
+      if (result.safeToRemove) {
+        _scheduleKeepUntilExpiry(result.keepUntil);
+        setState(() {
+          _safeRemoval = result;
+          _safeRemoving = false;
+          _safeRemoveError = null;
+        });
+      } else {
+        setState(() {
+          _safeRemoval = null;
+          _safeRemoving = false;
+          _safeRemoveError = '暂时无法确认所有磁盘都已断开，请先别拔卡，稍后再试。';
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _safeRemoval = null;
+        _safeRemoving = false;
+        _safeRemoveError = describeV4bSafeRemoveError(error);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final detail = widget.detail;
+    final state = widget.state;
     final partial = state.report?.isPartialSuccess ?? false;
-    final color = switch (detail.state.wire) {
-      'completed' when !partial => AppColors.success,
-      'completed' when partial => AppColors.warning,
-      'completed_with_errors' => AppColors.warning,
-      'failed' => AppColors.danger,
-      'cancelled' => AppColors.inkMuted,
-      _ => AppColors.forestPrimary,
+    final done = detail.state == CopyJobState.completed && !partial;
+    final running = detail.state == CopyJobState.running || detail.state == CopyJobState.queued;
+    final progress = _progressFor(detail, state.report);
+    final accent = switch (detail.state.wire) {
+      'completed' when !partial => TaskUi.brandInk,
+      'completed' when partial => TaskUi.amber,
+      'completed_with_errors' => TaskUi.amber,
+      'failed' => TaskUi.danger,
+      'cancelled' => TaskUi.ink2,
+      _ => TaskUi.amber,
     };
-    return TaskSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final statusText = done && _safeEjected
+        ? '已安全断开'
+        : detail.state == CopyJobState.completed && partial
+        ? '部分完成'
+        : detail.state.label;
+    final unit = detail.isFullBackup ? '个文件' : '张';
+    final total = progress.total;
+    final processed = progress.processed ?? progress.copied ?? 0;
+    final remaining = total != null ? (total - processed).clamp(0, total) : null;
+    final targetName =
+        (detail.targetDeviceLabel?.trim().isNotEmpty == true
+            ? detail.targetDeviceLabel!.trim()
+            : state.report?.targetDeviceLabel?.trim().isNotEmpty == true
+            ? state.report!.targetDeviceLabel!.trim()
+            : null) ??
+        copyTaskDeviceName(
+          source: false,
+          snapshot: detail.targetDevice,
+          reportSnapshot: state.report?.targetDevice,
+          devices: state.devices,
+        );
+    final targetLabel = targetName.trim().isNotEmpty ? targetName.trim() : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CopyDetailV5TopBar(
+          title: detail.isFullBackup ? '备份整张卡' : '存进硬盘',
+          onBack: () => Navigator.of(context).maybePop(),
+          onHelp: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 16, TaskUi.gutter, 18),
+          decoration: const BoxDecoration(
+            color: TaskUi.band,
+            border: Border(
+              top: BorderSide(color: TaskUi.sep, width: 1),
+              bottom: BorderSide(color: TaskUi.sep, width: 1),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  detail.isFullBackup ? '全量备份' : '照片复制',
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.forestDeep),
-                ),
+              Row(
+                children: [
+                  Icon(
+                    done ? Icons.check_circle_outline_rounded : Icons.schedule_rounded,
+                    size: 17,
+                    color: accent,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    statusText,
+                    style: TextStyle(color: accent, fontWeight: FontWeight.w500, fontSize: 18.5),
+                  ),
+                ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .12),
+              const SizedBox(height: 10),
+              if (running && total != null && total > 0) ...[
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      '$processed',
+                      style: const TextStyle(
+                        fontSize: 44,
+                        fontWeight: FontWeight.w700,
+                        color: TaskUi.ink,
+                        height: 1.0,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '/ $total $unit',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+                      ),
+                    ),
+                  ],
+                ),
+                if (remaining != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    '还剩 $remaining $unit',
+                    style: const TextStyle(fontSize: 18, color: TaskUi.ink2),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                ClipRRect(
                   borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress.percent ?? (processed / total).clamp(0.0, 1.0),
+                    minHeight: 7,
+                    backgroundColor: TaskUi.sep,
+                    valueColor: const AlwaysStoppedAnimation<Color>(TaskUi.brand),
+                  ),
                 ),
-                child: Text(
-                  detail.state == CopyJobState.completed && partial ? '部分完成' : detail.state.label,
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12.5),
+                const SizedBox(height: 12),
+                const TaskV5SafetyAnchor(text: '存完前别拔卡和硬盘'),
+              ] else ...[
+                Text(
+                  done
+                      ? (_safeEjected
+                          ? '现在可以拔卡了'
+                          : (detail.isFullBackup ? '整张卡都备份好了' : '都存进硬盘了'))
+                      : (detail.isFullBackup ? '备份整张卡' : '存进硬盘'),
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.25),
                 ),
-              ),
+                const SizedBox(height: 6),
+                Text(
+                  done
+                      ? (progress.copied != null ? '${progress.copied} $unit已全部进硬盘' : '相机卡原片没动，可安全拔卡')
+                      : (detail.state.isTerminal ? '可在下方查看本次结果明细' : '存完前别拔卡和硬盘'),
+                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: done ? TaskUi.brandInk : TaskUi.ink2),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            '任务编号 ${detail.copyJobId}',
-            style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
+        ),
+        if (done) ...[
+          Padding(
+            key: const Key('copy-job-v4b-done-card'),
+            padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 16, TaskUi.gutter, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_safeEjected)
+                  Container(
+                    key: const Key('copy-job-v4b-safe-ejected'),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: TaskUi.brandSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle_rounded, size: 22, color: TaskUi.brand),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '相机卡和${targetLabel ?? '外置盘'}已断开',
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                '现在直接拔下即可，放心离开',
+                                style: TextStyle(fontSize: 16.5, color: TaskUi.ink2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  const TaskV5SafetyAnchor(text: '相机卡原片没动，点下方就能安全拔卡'),
+                  const SizedBox(height: 12),
+                  if (_safeRemoveError != null) ...[
+                    Container(
+                      key: const Key('copy-job-v4b-safe-eject-error'),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                      decoration: const BoxDecoration(
+                        color: TaskUi.dangerBand,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                        border: Border(left: BorderSide(color: TaskUi.danger, width: 3.5)),
+                      ),
+                      child: Text(
+                        _safeRemoveError!,
+                        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w500, color: TaskUi.danger, height: 1.45),
+                      ),
+                    ),
+                  ],
+                  TaskV4bPrimaryButton(
+                    key: const Key('copy-job-v4b-safe-eject'),
+                    label: _safeRemoving ? '正在断开磁盘…' : '安全拔卡',
+                    loading: _safeRemoving,
+                    onPressed: (_safeRemoving || !widget.deviceAvailable) ? null : _handleSafeRemove,
+                  ),
+                ],
+                const SizedBox(height: 10),
+                if (_safeEjected)
+                  TaskV4bPrimaryButton(
+                    key: const Key('copy-job-v4b-finish-home'),
+                    label: '完成，返回首页',
+                    onPressed: () => _returnToTaskHome(context),
+                  )
+                else
+                  TaskV4bSecondaryButton(
+                    key: const Key('copy-job-v4b-finish-home'),
+                    label: '完成，返回首页',
+                    onPressed: () => _returnToTaskHome(context),
+                  ),
+              ],
+            ),
           ),
+          const TaskV5BandGap(),
         ],
+      ],
+    );
+  }
+}
+
+class _CopyDetailV5TopBar extends StatelessWidget {
+  const _CopyDetailV5TopBar({
+    required this.title,
+    required this.onBack,
+    required this.onHelp,
+  });
+
+  final String title;
+  final VoidCallback onBack;
+  final VoidCallback onHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Container(
+      color: TaskUi.canvas,
+      padding: EdgeInsets.fromLTRB(4, topPad + 2, 4, 2),
+      child: SizedBox(
+        height: 58,
+        child: NavigationToolbar(
+          centerMiddle: true,
+          middleSpacing: 4,
+          leading: TextButton.icon(
+            onPressed: onBack,
+            icon: const Icon(Icons.chevron_left_rounded, size: 26),
+            label: const Text('返回'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+          ),
+          middle: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink),
+          ),
+          trailing: TextButton.icon(
+            onPressed: onHelp,
+            icon: const Icon(Icons.help_outline_rounded, size: 21),
+            label: const Text('帮助'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink2,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -817,47 +1246,91 @@ class _ActionsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final actions = detail.allowedActions.where((action) => !excluded.contains(action)).toList(growable: false);
     if (actions.isEmpty) return const SizedBox.shrink();
-    return TaskSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const TaskSectionTitle('任务操作'),
-          if (!detail.stateVersionKnown) const Text('任务版本暂不可用，请刷新后再操作。'),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
+    final primaryActions = actions
+        .where((a) => a == CopyAllowedAction.resume || a == CopyAllowedAction.retryFailed)
+        .toList(growable: false);
+    final secondaryActions = actions
+        .where((a) => a != CopyAllowedAction.resume && a != CopyAllowedAction.retryFailed)
+        .toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!detail.stateVersionKnown)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Text(
+              '任务状态正在同步，请稍后操作。',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
+            ),
+          ),
+        for (var i = 0; i < primaryActions.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _ActionButton(
+            action: primaryActions[i],
+            fullBackup: detail.isFullBackup,
+            primary: true,
+            enabled: _actionsEnabled,
+            onAction: onAction,
+          ),
+        ],
+        if (primaryActions.isNotEmpty && secondaryActions.isNotEmpty) const SizedBox(height: 12),
+        if (secondaryActions.length == 2)
+          Row(
             children: [
-              for (final action in actions)
-                _ActionButton(
-                  action: action,
+              Expanded(
+                child: _ActionButton(
+                  action: secondaryActions[0],
+                  fullBackup: detail.isFullBackup,
+                  primary: false,
                   enabled: _actionsEnabled,
                   onAction: onAction,
                 ),
-            ],
-          ),
-          if (acting) ...[
-            const SizedBox(height: 10),
-            const Text('正在发送指令…', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
-          ],
-          if (_missingHint != null) ...[
-            const SizedBox(height: 10),
-            Row(
-              key: const Key('copy-job-missing-device-hint'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.usb_off_outlined, size: 16, color: AppColors.warning),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _missingHint!,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.pending, height: 1.35),
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ActionButton(
+                  action: secondaryActions[1],
+                  fullBackup: detail.isFullBackup,
+                  primary: false,
+                  enabled: _actionsEnabled,
+                  onAction: onAction,
                 ),
-              ],
+              ),
+            ],
+          )
+        else
+          for (var i = 0; i < secondaryActions.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _ActionButton(
+              action: secondaryActions[i],
+              fullBackup: detail.isFullBackup,
+              primary: false,
+              enabled: _actionsEnabled,
+              onAction: onAction,
             ),
           ],
+        if (acting) ...[
+          const SizedBox(height: 10),
+          const Text('正在发送指令…', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.muted)),
         ],
-      ),
+        if (_missingHint != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('copy-job-missing-device-hint'),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            decoration: const BoxDecoration(
+              color: TaskUi.amberSoft,
+              borderRadius: BorderRadius.all(Radius.circular(12)),
+              border: Border(left: BorderSide(color: TaskUi.amber, width: 4)),
+            ),
+            child: Text(
+              _missingHint!,
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.amber, height: 1.4),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -865,38 +1338,41 @@ class _ActionsSection extends StatelessWidget {
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.action,
+    required this.fullBackup,
+    required this.primary,
     required this.enabled,
     required this.onAction,
   });
 
   final CopyAllowedAction action;
+  final bool fullBackup;
+  final bool primary;
   final bool enabled;
   final ValueChanged<CopyAllowedAction> onAction;
+
+  String get _v4bLabel => switch (action.wire) {
+    'pause' => fullBackup ? '暂停备份' : '暂停存入',
+    'resume' => fullBackup ? '继续备份' : '继续存入',
+    'cancel' => fullBackup ? '取消备份' : '取消存入',
+    'retry_failed' => '重试失败项',
+    _ => action.label,
+  };
 
   @override
   Widget build(BuildContext context) {
     final destructive = action == CopyAllowedAction.cancel;
-    return OutlinedButton.icon(
+    if (primary) {
+      return TaskV4bPrimaryButton(
+        key: Key('copy-job-action-${action.wire}'),
+        label: _v4bLabel,
+        onPressed: enabled ? () => _run(context) : null,
+      );
+    }
+    return TaskV4bSecondaryButton(
       key: Key('copy-job-action-${action.wire}'),
+      label: _v4bLabel,
+      dangerSoft: destructive,
       onPressed: enabled ? () => _run(context) : null,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: destructive ? AppColors.danger : AppColors.forestPrimary,
-        side: BorderSide(
-          color: (destructive ? AppColors.danger : AppColors.forestPrimary).withValues(alpha: .5),
-        ),
-      ),
-      icon: Icon(
-        switch (action.wire) {
-          'pause' => Icons.pause_circle_outline,
-          'resume' => Icons.play_circle_outline,
-          'cancel' => Icons.cancel_outlined,
-          'retry_failed' => Icons.replay,
-          'safe_remove_source' || 'safe_remove_target' => Icons.usb_outlined,
-          _ => Icons.touch_app_outlined,
-        },
-        size: 18,
-      ),
-      label: Text(action.label),
     );
   }
 
@@ -1188,4 +1664,96 @@ class _EventsSection extends StatelessWidget {
     final local = time.toLocal();
     return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
   }
+}
+
+/// B3 终态删除/隐藏历史记录（只删任务记录，绝不删相机卡或硬盘里的照片）。
+class _DeleteHistorySection extends StatefulWidget {
+  const _DeleteHistorySection({
+    required this.copyJobId,
+    required this.v4bRepository,
+    required this.enabled,
+  });
+
+  final String copyJobId;
+  final CopyV4bExtensionRepository v4bRepository;
+  final bool enabled;
+
+  @override
+  State<_DeleteHistorySection> createState() => _DeleteHistorySectionState();
+}
+
+class _DeleteHistorySectionState extends State<_DeleteHistorySection> {
+  bool _deleting = false;
+
+  Future<void> _confirmAndDelete() async {
+    if (_deleting) return;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: TaskUi.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '删掉这条记录？',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: TaskUi.ink),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '只会从以前的任务里隐藏这条记录，绝不会删掉相机卡或硬盘里的任何照片。',
+                style: TextStyle(fontSize: 16.5, height: 1.5, color: TaskUi.muted, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 20),
+              TaskV4bSecondaryButton(
+                key: const Key('copy-job-v4b-delete-history-confirm'),
+                label: '确认删记录',
+                dangerSoft: true,
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+              const SizedBox(height: 10),
+              TaskV4bSecondaryButton(
+                label: '先留着',
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await widget.v4bRepository.hideCopyHistory(widget.copyJobId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('这条记录已删掉，照片都在硬盘里。')));
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      final info = describeV4bHideHistoryError(error);
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(info.message)));
+      if (info.alreadyGone) {
+        Navigator.of(context).pop(true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TaskV4bSecondaryButton(
+    key: const Key('copy-job-v4b-delete-history'),
+    label: _deleting ? '正在删记录…' : '删这条记录',
+    dangerSoft: true,
+    onPressed: (!widget.enabled || _deleting) ? null : _confirmAndDelete,
+  );
 }

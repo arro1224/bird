@@ -70,8 +70,10 @@ class LocalCache implements DiagnosticStorage {
           await remove(key);
         }
       }
-      for (final key in keysWithPrefix('album:multibird-gallery:v1:${Uri.encodeComponent(device)}:${Uri.encodeComponent(id)}:')) {
-        await remove(key);
+      for (final prefix in ['multibird-gallery:v1', 'review-undo']) {
+        for (final key in keysWithPrefix('album:$prefix:${Uri.encodeComponent(device)}:${Uri.encodeComponent(id)}:')) {
+          await remove(key);
+        }
       }
       for (final prefix in ['view', 'project-version', 'batch-summary', 'scenes']) {
         await remove('album:$prefix:$device:$id');
