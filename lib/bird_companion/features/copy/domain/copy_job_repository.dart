@@ -5,6 +5,18 @@ abstract interface class ActiveCopyJobQuery {
   Future<CopyJobPage> listActiveJobs({String? cursor});
 }
 
+/// V4B B1–B3 扩展仓库接口（12-10 后端交接协议）。
+abstract interface class CopyV4bExtensionRepository {
+  /// B1: POST /api/v1/copy-jobs/{copy_job_id}/safe-remove
+  Future<CopySafeRemoval> safeRemoveCompletedJob(String copyJobId);
+
+  /// B2: GET /api/v1/storage/default-target
+  Future<DefaultTargetStorage?> defaultTargetStorage();
+
+  /// B3: DELETE /api/v1/copy-jobs/{copy_job_id}
+  Future<void> hideCopyHistory(String copyJobId);
+}
+
 /// RC3 复制任务闭环仓库接口（§13.5/§13.6）。
 ///
 /// 刻意独立于 `CopyRepository`：既有测试 fake（如

@@ -165,6 +165,7 @@ class MockBoxServer {
   // birdbox-copy-v1 RC3 任务闭环内存态（§13.5/§13.6）：copy 任务不进通用
   // /api/v1/jobs 表（审计 P0-3），独立存储、惰性时间推进。
   final Map<String, Map<String, dynamic>> _copyJobsV1 = {};
+  final Set<String> _hiddenCopyJobsV1 = {};
   final Map<String, List<Map<String, dynamic>>> _previewItemsByToken = {};
   final Map<String, String> _safeRemovedDevicesV1 = {};
   final Map<String, _CachedHttpResponse> _idempotentResponses = {};
@@ -643,6 +644,10 @@ class MockBoxServer {
       await _serveStorageDevices(request);
       return;
     }
+    if (method == 'GET' && path == '/api/v1/storage/default-target') {
+      await _serveDefaultTargetStorage(request);
+      return;
+    }
     // RC3 联调补齐（B6 验收 2026-10-23 §3：独立模拟器已补、仓库 mock 缺失）。
     if (method == 'GET' && path == '/api/v1/storage/source') {
       await _serveStorageSource(request);
@@ -706,6 +711,13 @@ class MockBoxServer {
       await _copyJobActionV1(request, copyJobAction.group(1)!, copyJobAction.group(2)!);
       return;
     }
+    final copyJobSafeRemove = RegExp(
+      r'^/api/v1/copy-jobs/([^/]+)/safe-remove$',
+    ).firstMatch(path);
+    if (method == 'POST' && copyJobSafeRemove != null) {
+      await _serveCopyJobSafeRemove(request, copyJobSafeRemove.group(1)!);
+      return;
+    }
     final safeRemove = RegExp(
       r'^/api/v1/storage/devices/([^/]+)/safe-remove$',
     ).firstMatch(path);
@@ -716,6 +728,10 @@ class MockBoxServer {
     final copyJobDetailV1 = RegExp(r'^/api/v1/copy-jobs/([^/]+)$').firstMatch(path);
     if (method == 'GET' && copyJobDetailV1 != null) {
       await _serveCopyJobDetail(request, copyJobDetailV1.group(1)!);
+      return;
+    }
+    if (method == 'DELETE' && copyJobDetailV1 != null) {
+      await _hideCopyJobV1(request, copyJobDetailV1.group(1)!);
       return;
     }
 
@@ -1196,6 +1212,19 @@ class MockBoxServer {
     });
   }
 
+  Future<void> _serveDefaultTargetStorage(HttpRequest request) async {
+    const mediaId = 'media_7f9a76e6c97690b61aedf6fd';
+    final online = !_safeRemovedDevicesV1.containsKey(mediaId);
+    await _json(request, HttpStatus.ok, {
+      'default_target_storage': {
+        'media_id': mediaId,
+        'label': _aliases[mediaId] ?? 'U 盘 Ee',
+        'available_bytes': 30500000000,
+        'online': online,
+      },
+    });
+  }
+
   Future<void> _serveStorageSource(HttpRequest request) async {
     await _json(request, HttpStatus.ok, {
       'source_media_id': 'media_2d6dee77bb5ecc73e3d34787',
@@ -1242,35 +1271,44 @@ class MockBoxServer {
   }
 
   Future<void> _serveCopyScopeOptions(HttpRequest request) async {
-    await _requestJson(request);
-    // RC3：固定五个复制范围；selected_assets 无相册选择时不可用，全量备份未开放。
+    final body = await _requestJson(request);
+    final selectionId = body['selection_id']?.toString().trim();
+    final hasSelection = selectionId != null && selectionId.isNotEmpty;
+    final selectedCount = hasSelection ? _selectionAssets[selectionId]?.toSet().length : null;
+    final keptCount = _photos.where((p) => p['keep_state'] == 'keep' || p['keep_state'] == 'featured').length;
+    final recognizedCount = _photos.where((p) {
+      final state = p['analysis_state']?.toString();
+      return state == 'completed' && p['keep_state'] != 'discard';
+    }).length;
+    // RC3：固定五个复制范围；selected_assets 传入有效 selection_id 时可用。
     await _json(request, HttpStatus.ok, {
       'options': [
         {
           'scope': 'selected_assets',
-          'available': false,
-          'count_state': 'selection_required',
-          'unavailable_reason': 'selection_required',
-          'navigation_action': 'go_to_selection',
+          'available': hasSelection,
+          'logical_assets': ?selectedCount,
+          'count_state': hasSelection ? 'known' : 'selection_required',
+          'unavailable_reason': hasSelection ? null : 'selection_required',
+          'navigation_action': hasSelection ? 'none' : 'go_to_selection',
         },
         {
           'scope': 'filtered_assets',
           'available': true,
-          'logical_assets': 21,
+          'logical_assets': embeddedDemo ? keptCount : 21,
           'count_state': 'known',
           'navigation_action': 'none',
         },
         {
           'scope': 'recognized_assets',
           'available': true,
-          'logical_assets': 47,
+          'logical_assets': embeddedDemo ? recognizedCount : 47,
           'count_state': 'known',
           'navigation_action': 'none',
         },
         {
           'scope': 'batch_all_assets',
           'available': true,
-          'logical_assets': 120,
+          'logical_assets': embeddedDemo ? _photos.length : 120,
           'count_state': 'known',
           'navigation_action': 'none',
         },
@@ -1309,16 +1347,31 @@ class MockBoxServer {
       await _copyV1Error(request, HttpStatus.unprocessableEntity, 'COPY_CONFLICT_STRATEGY_REQUIRED');
       return;
     }
+    final keptCount = _photos.where((p) => p['keep_state'] == 'keep' || p['keep_state'] == 'featured').length;
+    final recognizedCount = _photos.where((p) {
+      final state = p['analysis_state']?.toString();
+      return state == 'completed' && p['keep_state'] != 'discard';
+    }).length;
     final logical = switch (scope) {
-      'kept_assets' => 34,
-      'batch_all_assets' => 120,
-      'filtered_assets' => 21,
-      'recognized_assets' => 47,
-      // 全量备份按相机卡全卡计（mock 卡容量 119.2 GB ≈ 2480 个 RAW+JPEG 对）。
-      'media_full_backup' => 2480,
+      'kept_assets' => embeddedDemo ? max(1, keptCount) : 34,
+      'batch_all_assets' => embeddedDemo ? _photos.length : 120,
+      'filtered_assets' => embeddedDemo ? max(1, keptCount) : 21,
+      'recognized_assets' => embeddedDemo ? max(1, recognizedCount) : 47,
+      // 演示版全量备份按本机示例照片量估算（约 2.8 GB < 28.4 GB），便于真机完整跑通全量备份；
+      // 非演示测试环境仍保持原 2480 档位。
+      'media_full_backup' => embeddedDemo ? _photos.length : 2480,
       _ => _selectionAssets[body['selection_id']]?.toSet().length ?? (body['selection_id']?.toString().length ?? 4) % 9 + 2,
     };
-    final files = logical * 2 - 1;
+    final pairPolicy = body['pair_policy']?.toString() ?? _copyPairPolicy;
+    final files = embeddedDemo
+        ? (scope == 'media_full_backup' || pairPolicy == 'both' ? logical * 2 : logical)
+        : logical * 2 - 1;
+    final rawCount = embeddedDemo
+        ? (pairPolicy == 'jpeg_only' && scope != 'media_full_backup' ? 0 : logical)
+        : logical;
+    final jpegCount = embeddedDemo
+        ? (pairPolicy == 'raw_only' && scope != 'media_full_backup' ? 0 : logical)
+        : logical - 1;
     final conflictCount = min(3, max(0, files - 1));
     final skipped = body['conflict_strategy'] == 'skip' ? conflictCount : 0;
     final previewToken = 'preview_mock_${_clock().millisecondsSinceEpoch}';
@@ -1330,12 +1383,15 @@ class MockBoxServer {
           'source_size': 24 * 1024 * 1024,
           'source_mtime_ns': 1726000000000000000 + i * 1000000000,
           'target_relative_directory': '20260901',
-          'target_filename': 'DSC0${5000 + i}${i.isEven ? '.ARW' : '.JPG'}',
+          'target_filename': 'DSC0${5000 + i}${pairPolicy == 'jpeg_only' ? '.JPG' : pairPolicy == 'raw_only' && scope != 'media_full_backup' ? '.ARW' : (i.isEven ? '.ARW' : '.JPG')}',
           'state': 'pending',
           if (i < conflictCount) 'conflict_decision': body['conflict_strategy'],
           'plan_state': i < skipped ? 'skip_conflict' : 'copy',
         },
     ];
+    final pendingReviewCount = embeddedDemo && scope == 'selected_assets'
+        ? 0
+        : min(files, ((_photoSummaryCounts()['pending_review_count'] as int) * (embeddedDemo && pairPolicy != 'both' ? 1 : 2)).clamp(0, files));
     await _json(request, HttpStatus.ok, {
       'preview_token': previewToken,
       'expires_at': _clock().add(const Duration(minutes: 15)).toIso8601String(),
@@ -1344,8 +1400,8 @@ class MockBoxServer {
       'logical_photo_count': logical,
       'actual_file_count': files - skipped,
       'total_bytes': (files - skipped) * 24 * 1024 * 1024,
-      'raw_count': logical,
-      'jpeg_count': logical - 1,
+      'raw_count': rawCount,
+      'jpeg_count': jpegCount,
       'video_count': 0,
       'companion_count': 2,
       'estimated_date_directories': 2,
@@ -1355,8 +1411,8 @@ class MockBoxServer {
       'unsupported_count': 0,
       'missing_count': 1,
       // 后端 P1：本次计划复制的文件里人工 keep_state=pending 的数量，按文件计。
-      // 模拟盒子按当前批次待确认照片折算 RAW+JPEG 对，演示时能真的弹出核对框。
-      'pending_review_count': min(files, ((_photoSummaryCounts()['pending_review_count'] as int) * 2).clamp(0, files)),
+      // 模拟盒子按当前批次待确认照片折算，selected_assets（已确认）在演示态为 0。
+      'pending_review_count': pendingReviewCount,
     });
   }
 
@@ -1515,7 +1571,10 @@ class MockBoxServer {
   }
 
   Future<void> _serveCopyJobList(HttpRequest request) async {
-    final jobs = _copyJobsV1.values.toList()..sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
+    final jobs = _copyJobsV1.values
+        .where((job) => !_hiddenCopyJobsV1.contains(job['copy_job_id']))
+        .toList()
+      ..sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
     await _json(request, HttpStatus.ok, {
       'items': [
         for (final job in jobs) {if (request.uri.queryParameters['grouped'] == 'true') 'kind': 'copy', ..._copyJobListEntry(job)},
@@ -1605,6 +1664,10 @@ class MockBoxServer {
       'bytes_per_second': stats['bytes_per_second'],
       'source_device': job['source_device'],
       'target_device': job['target_device'],
+      'skipped_duplicate_count': stats['skipped_files'] ?? 0,
+      'target_device_label': _copyJobTargetLabel(job),
+      'target_folder_path': _copyJobTargetFolderPath(job),
+      'estimated_copy_bytes': stats['total_bytes'] ?? 0,
       'generated_at': _clock().toIso8601String(),
     });
   }
@@ -1685,6 +1748,114 @@ class MockBoxServer {
     });
   }
 
+  Future<void> _serveCopyJobSafeRemove(HttpRequest request, String copyJobId) async {
+    final job = _copyJobsV1[copyJobId];
+    final legacyJob = job == null ? _jobs[copyJobId] : null;
+    if (job == null && legacyJob == null) {
+      await _copyV1Error(request, HttpStatus.notFound, 'COPY_JOB_NOT_FOUND');
+      return;
+    }
+    if (job != null) {
+      _advanceCopyJob(job, _clock());
+      if (!_copyJobIsTerminal(job['state'] as String)) {
+        await _json(
+          request,
+          HttpStatus.conflict,
+          {
+            'error_code': 'COPY_SAFE_REMOVE_BUSY',
+            'error_message': '复制任务还在运行，先别拔卡和硬盘',
+            'details': {'blocked_role': 'target'},
+          },
+          envelope: false,
+        );
+        return;
+      }
+    }
+    final sourceId = (job?['source_device'] as Map<String, dynamic>?)?['media_id']?.toString() ?? 'media_2d6dee77bb5ecc73e3d34787';
+    final targetId = (job?['target_device'] as Map<String, dynamic>?)?['media_id']?.toString() ?? 'media_7f9a76e6c97690b61aedf6fd';
+    final busy = _copyJobsV1.values.any((other) {
+      if (other['copy_job_id'] == copyJobId) return false;
+      if (_copyJobIsTerminal(other['state'] as String)) return false;
+      final s = (other['source_device'] as Map<String, dynamic>)['media_id'];
+      final t = (other['target_device'] as Map<String, dynamic>)['media_id'];
+      return s == sourceId || s == targetId || t == sourceId || t == targetId;
+    });
+    if (busy) {
+      await _json(
+        request,
+        HttpStatus.conflict,
+        {
+          'error_code': 'COPY_SAFE_REMOVE_BUSY',
+          'error_message': '还有其他任务正在读写磁盘，请先别拔卡',
+          'details': {'blocked_role': 'target'},
+        },
+        envelope: false,
+      );
+      return;
+    }
+    _safeRemovedDevicesV1[sourceId] = 'source';
+    _safeRemovedDevicesV1[targetId] = 'target';
+    final keepUntil = _clock().toUtc().add(const Duration(seconds: 60)).toIso8601String();
+    await _json(request, HttpStatus.ok, {
+      'copy_job_id': copyJobId,
+      'safe_to_remove': true,
+      'devices': {
+        'source': {
+          'media_id': sourceId,
+          'state': 'unmounted',
+          'safe_to_remove': true,
+          'keep_until': keepUntil,
+        },
+        'target': {
+          'media_id': targetId,
+          'state': 'unmounted',
+          'safe_to_remove': true,
+          'keep_until': keepUntil,
+        },
+      },
+    });
+  }
+
+  Future<void> _hideCopyJobV1(HttpRequest request, String copyJobId) async {
+    final job = _copyJobsV1[copyJobId];
+    if (job == null) {
+      await _copyV1Error(request, HttpStatus.notFound, 'COPY_JOB_NOT_FOUND');
+      return;
+    }
+    _advanceCopyJob(job, _clock());
+    if (!_copyJobIsTerminal(job['state'] as String)) {
+      await _json(
+        request,
+        HttpStatus.conflict,
+        {
+          'error_code': 'COPY_JOB_NOT_TERMINAL',
+          'error_message': '任务尚未结束，不能隐藏历史记录',
+        },
+        envelope: false,
+      );
+      return;
+    }
+    _hiddenCopyJobsV1.add(copyJobId);
+    request.response.statusCode = HttpStatus.noContent;
+    await request.response.close();
+  }
+
+  String _copyJobTargetLabel(Map<String, dynamic> job) {
+    final target = job['target_device'] as Map<String, dynamic>?;
+    final mediaId = target?['media_id']?.toString();
+    if (mediaId != null && _aliases[mediaId]?.trim().isNotEmpty == true) {
+      return _aliases[mediaId]!.trim();
+    }
+    final display = target?['display_name']?.toString().trim();
+    return (display != null && display.isNotEmpty) ? display : 'U 盘 Ee';
+  }
+
+  String _copyJobTargetFolderPath(Map<String, dynamic> job) {
+    final created = (job['created_at']?.toString() ?? '').split('T').first;
+    final datePart = created.isNotEmpty ? created : '2026-12-11';
+    return job['scope'] == 'media_full_backup' ? 'FullBackup/$datePart' : 'BirdPhotos/$datePart';
+  }
+
   Map<String, dynamic>? _requireCopyJobV1(HttpRequest request, String copyJobId) {
     final job = _copyJobsV1[copyJobId];
     if (job == null) {
@@ -1695,22 +1866,29 @@ class MockBoxServer {
     return job;
   }
 
-  Map<String, dynamic> _copyJobDetailWire(Map<String, dynamic> job) => {
-    'copy_job_id': job['copy_job_id'],
-    'state': job['state'],
-    'state_version': job['state_version'],
-    'event_seq': job['event_seq'],
-    'scope': job['scope'],
-    'batch_id': job['batch_id'],
-    'selection_id': job['selection_id'],
-    'stats': _copyJobStatsWire(job),
-    'source_device': job['source_device'],
-    'target_device': job['target_device'],
-    'allowed_actions': _copyJobAllowedActions(job['state'] as String).map((action) => action).toList(growable: false),
-    'created_at': job['created_at'],
-    'started_at': job['started_at'],
-    'finished_at': job['finished_at'],
-  };
+  Map<String, dynamic> _copyJobDetailWire(Map<String, dynamic> job) {
+    final stats = _copyJobStatsWire(job);
+    return {
+      'copy_job_id': job['copy_job_id'],
+      'state': job['state'],
+      'state_version': job['state_version'],
+      'event_seq': job['event_seq'],
+      'scope': job['scope'],
+      'batch_id': job['batch_id'],
+      'selection_id': job['selection_id'],
+      'stats': stats,
+      'source_device': job['source_device'],
+      'target_device': job['target_device'],
+      'skipped_duplicate_count': stats['skipped_files'] ?? 0,
+      'target_device_label': _copyJobTargetLabel(job),
+      'target_folder_path': _copyJobTargetFolderPath(job),
+      'estimated_copy_bytes': stats['total_bytes'] ?? 0,
+      'allowed_actions': _copyJobAllowedActions(job['state'] as String).map((action) => action).toList(growable: false),
+      'created_at': job['created_at'],
+      'started_at': job['started_at'],
+      'finished_at': job['finished_at'],
+    };
+  }
 
   List<String> _copyJobAllowedActions(String state) => switch (state) {
     'running' || 'acquiring_target' => ['pause', 'cancel'],
@@ -1793,6 +1971,29 @@ class MockBoxServer {
   /// 惰性推进：queued(1.2s) → acquiring_target(1.2s) → running（文件项串行
   /// 1.8s/个，第 2 项校验失败）→ completed_with_errors，总计约 6.4s。
   /// 循环追赶直到该时刻不再有可推进的转移（读大幅跳跃时一次追平）。
+  /// 仅用于演示工具：一键把当前正在运行的模拟复制任务推进到终态，便于真机验收完成态与安全拔卡。
+  int fastForwardCopyJobs() {
+    var count = 0;
+    final now = _clock();
+    for (final job in _copyJobsV1.values) {
+      final state = job['state'] as String? ?? '';
+      if (state == 'queued' || state == 'acquiring_target' || state == 'running') {
+        if (state != 'running') {
+          _copyJobTransitionTimed(job, 'running', now, '开始复制文件');
+        }
+        final items = job['items'] as List<Map<String, dynamic>>? ?? const [];
+        for (final item in items) {
+          item['will_fail'] = false;
+        }
+        job['running_active_ms'] = (items.length + 2) * 2000;
+        job['running_last_tick'] = now.toIso8601String();
+        _advanceCopyJob(job, now);
+        count++;
+      }
+    }
+    return count;
+  }
+
   void _advanceCopyJob(Map<String, dynamic> job, DateTime now) {
     var progressed = true;
     while (progressed && !_copyJobIsTerminal(job['state'] as String)) {

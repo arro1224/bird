@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/gallery/domain/gallery_timing.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
 
 class PhotoSequencePage {
   const PhotoSequencePage({required this.ids, required this.hasMore});
@@ -167,6 +168,7 @@ class PhotoDetailArgs {
     this.hasMoreSequence = false,
     this.loadMoreSequence,
     this.reviewContext,
+    this.groupMembers = const [],
   });
 
   factory PhotoDetailArgs.fromReview(
@@ -175,6 +177,7 @@ class PhotoDetailArgs {
     int? totalCount,
     bool hasMoreSequence = false,
     PhotoSequenceLoader? loadMoreSequence,
+    List<PhotoSummary> groupMembers = const [],
   }) {
     final resolvedId = fileId ?? context.currentPhotoId ?? '';
     final index = context.photoIds.indexOf(resolvedId);
@@ -186,6 +189,7 @@ class PhotoDetailArgs {
       hasMoreSequence: hasMoreSequence,
       loadMoreSequence: loadMoreSequence,
       reviewContext: index < 0 ? context : context.moveTo(index),
+      groupMembers: groupMembers,
     );
   }
 
@@ -196,6 +200,7 @@ class PhotoDetailArgs {
   final bool hasMoreSequence;
   final PhotoSequenceLoader? loadMoreSequence;
   final ReviewContext? reviewContext;
+  final List<PhotoSummary> groupMembers;
 }
 
 /// 批次复制入口参数（§3.1/§3.2）。

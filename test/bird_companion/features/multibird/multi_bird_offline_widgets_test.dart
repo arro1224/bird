@@ -198,10 +198,10 @@ void main() {
     final deps = _Dependencies(repo, bus);
     addTearDown(deps.dispose);
     await pumpPage(tester, deps);
-    final keep = find.widgetWithText(OutlinedButton, '保留');
+    final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.scrollUntilVisible(keep, 250, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await tester.pumpAndSettle();
-    expect(tester.widget<OutlinedButton>(keep).onPressed, isNull);
+    expect(tester.widget<FilledButton>(keep).onPressed, isNull);
     await repo.cancelDecision(request);
     await tester.pumpAndSettle();
     await tap(tester, keep);
@@ -227,7 +227,7 @@ void main() {
     final result = await repo.synchronizeDecisions();
     expect(result.applied, 1);
     await tester.pumpAndSettle();
-    final keep = find.widgetWithText(OutlinedButton, '保留');
+    final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tap(tester, keep);
     expect(deps.reviewRepository.saved.single.version, 13);
     expect(deps.reviewRepository.loads, greaterThan(1));
@@ -239,7 +239,7 @@ void main() {
       final deps = _Dependencies(repo, bus);
       addTearDown(deps.dispose);
       await pumpPage(tester, deps);
-      await tap(tester, find.widgetWithText(OutlinedButton, '保留'));
+      await tap(tester, find.byKey(const Key('photo-detail-action-keep')));
       await tester.tap(find.byTooltip('更多操作'));
       await tester.pumpAndSettle();
       expect(find.text('撤销最近修改'), findsOneWidget);

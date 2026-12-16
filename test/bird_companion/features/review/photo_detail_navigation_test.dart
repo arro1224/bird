@@ -19,17 +19,18 @@ void main() {
       ..rating = const RatingResult(totalScore: 2.68);
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    expect(find.text('清晰度'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('photo-detail-clarity'))).data, '模糊');
-    expect(tester.widget<Text>(find.byKey(const ValueKey('photo-detail-quality'))).data, '一般');
+    expect(find.textContaining('画面略虚'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
+    await tester.tap(find.text('照片详细信息与标签'));
+    await tester.pumpAndSettle();
     expect(find.text('照片质量：一般'), findsNothing);
   });
   testWidgets('真实详情页恢复 AI 鸟种入口限制重入并保留其他人工字段', (tester) async {
     final repository = _ManualSpeciesRepository();
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('详细指标'), 250);
-    await tester.tap(find.text('详细指标'));
+    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
+    await tester.tap(find.text('照片详细信息与标签'));
     await tester.pumpAndSettle();
     final restore = find.byKey(const ValueKey('restore-ai-species'));
     await tester.ensureVisible(restore);
@@ -51,7 +52,11 @@ void main() {
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
 
-    final action = find.widgetWithText(OutlinedButton, '添加标签');
+    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
+    await tester.tap(find.text('照片详细信息与标签'));
+    await tester.pumpAndSettle();
+
+    final action = find.widgetWithText(OutlinedButton, '添加或管理标签');
     final input = find.byType(TextField);
     final save = find.widgetWithText(FilledButton, '保存标签');
     await tester.scrollUntilVisible(action, 300);
@@ -104,6 +109,8 @@ void main() {
     await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.tap(find.byIcon(Icons.edit_outlined));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('review-v4b-open-full-editor')));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(InputChip, '水鸟'), findsOneWidget);
     expect(find.widgetWithText(InputChip, '湿地'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -113,6 +120,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byIcon(Icons.edit_outlined));
     await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('review-v4b-open-full-editor')));
     await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsNothing);
   });
@@ -234,11 +243,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('保留'),
+      find.text('留这张'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('保留'));
+    await tester.tap(find.text('留这张'));
     await tester.pumpAndSettle();
 
     expect(repository.savedDecisions, hasLength(1));
@@ -259,8 +268,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('保留'), 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('保留'));
+    await tester.scrollUntilVisible(find.text('留这张'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('留这张'));
     await tester.pumpAndSettle();
     expect(repository.loadedIds, everyElement('p1'));
     expect(find.text('保存失败，请稍后重试'), findsOneWidget);

@@ -112,6 +112,11 @@ class DemoRuntime {
     await dependencies.deviceSessionCubit.setConnectedFromStatus(status);
   }
 
+  /// 仅用于演示版真机预览「未连接 / 离线态」（屏 1）。
+  Future<void> disconnect() async {
+    dependencies.deviceSessionCubit.disconnected('演示已手动断开盒子');
+  }
+
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {

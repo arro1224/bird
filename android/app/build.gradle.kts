@@ -66,7 +66,10 @@ val configuredGit = System.getenv("AVES_GIT_SHA")?.trim()?.lowercase()
 require(configuredGit == null || configuredGit == diagnosticGitSha) { "AVES_GIT_SHA differs from actual Git HEAD" }
 val diagnosticDirty = sourceGit("status", "--porcelain").isNotEmpty()
 val sourcePaths = sourceGit("-c", "core.quotepath=false", "ls-files", "--cached", "--others", "--exclude-standard")
-    .lineSequence().filter { it.isNotEmpty() && !it.matches(Regex("^(docs|doc|\\.run)/.*")) && !it.endsWith("/README.md") && it != "README.md" }
+    // Keep this exclusion list in sync with Get-BuildSourceIdentity in
+    // tool/release/build_android_apks.ps1; evidence and scratch directories
+    // differ from machine to machine and must not change the build identity.
+    .lineSequence().filter { it.isNotEmpty() && !it.matches(Regex("^(docs|doc|\\.run|\\.codex-tmp|outputs|qa|work)/.*")) && !it.endsWith("/README.md") && it != "README.md" }
     .distinct().sorted().toList()
 val fingerprintInput = sourcePaths.joinToString("", transform = { path ->
     val file = rootProject.projectDir.parentFile.resolve(path)

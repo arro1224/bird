@@ -23,7 +23,7 @@ const useMockCopyRepository = bool.fromEnvironment(
 ///   自然驱动进度；
 /// - [fullBackupAvailable] 镜像真实后端 `copy-capabilities`：默认 false 时
 ///   全量备份预检返回 COPY_SCOPE_UNSUPPORTED（联调问题 01 §二 P0-2）。
-class MockCopyRepository implements CopyRepository, CopyJobRepository {
+class MockCopyRepository implements CopyRepository, CopyJobRepository, CopyV4bExtensionRepository {
   MockCopyRepository({DateTime Function()? clock, this.fullBackupAvailable = false}) : _now = clock ?? DateTime.now;
 
   /// 惰性推进用的时间源。
@@ -37,6 +37,7 @@ class MockCopyRepository implements CopyRepository, CopyJobRepository {
   final Map<String, String> _aliases = {};
   final Set<String> _createdSelections = {};
   final Map<String, _MockCopyJob> _jobs = {};
+  final Set<String> _hiddenJobIds = {};
   final Map<String, List<CopyJobItem>> _previewItems = {};
   final Set<String> _safeRemovedDevices = {};
 
@@ -332,7 +333,10 @@ class MockCopyRepository implements CopyRepository, CopyJobRepository {
   @override
   Future<CopyJobPage> listJobs({String? cursor}) async {
     await _delay();
-    final jobs = _jobs.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final jobs = _jobs.values
+        .where((job) => !_hiddenJobIds.contains(job.copyJobId))
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final offset = int.tryParse(cursor ?? '') ?? 0;
     final page = jobs.skip(offset).take(_pageSize).toList(growable: false);
     final hasMore = offset + page.length < jobs.length;
@@ -741,6 +745,72 @@ class MockCopyRepository implements CopyRepository, CopyJobRepository {
   int _stableNumber(String seed) => seed.codeUnits.fold(0, (a, b) => a + b);
 
   String _nextToken() => '${DateTime.now().microsecondsSinceEpoch}_${_random.nextInt(0xFFFFFF)}';
+
+  @override
+  Future<DefaultTargetStorage?> defaultTargetStorage() async {
+    await _delay();
+    return DefaultTargetStorage(
+      mediaId: _usbStick.mediaId,
+      label: _aliases[_usbStick.mediaId] ?? _usbStick.displayName,
+      online: !_safeRemovedDevices.contains(_usbStick.mediaId),
+      availableBytes: _usbStick.freeBytes,
+    );
+  }
+
+  @override
+  Future<CopySafeRemoval> safeRemoveCompletedJob(String copyJobId) async {
+    await _delay();
+    final job = _jobs[copyJobId];
+    if (job != null) {
+      job.advance(_now());
+      if (!job.state.isTerminal) {
+        throw const ApiException(
+          statusCode: 409,
+          code: 'COPY_SAFE_REMOVE_BUSY',
+          message: '复制任务还在运行中，先别拔卡。',
+          details: {'blocked_role': 'target'},
+        );
+      }
+    }
+    final sourceId = job?.sourceMediaId ?? _cameraCard.mediaId;
+    final targetId = job?.targetMediaId ?? _usbStick.mediaId;
+    _safeRemovedDevices
+      ..add(sourceId)
+      ..add(targetId);
+    final keepUntil = DateTime.now().toUtc().add(const Duration(seconds: 60)).toIso8601String();
+    return CopySafeRemoval.fromJson({
+      'copy_job_id': copyJobId,
+      'safe_to_remove': true,
+      'devices': {
+        'source': {
+          'media_id': sourceId,
+          'state': 'unmounted',
+          'safe_to_remove': true,
+          'keep_until': keepUntil,
+        },
+        'target': {
+          'media_id': targetId,
+          'state': 'unmounted',
+          'safe_to_remove': true,
+          'keep_until': keepUntil,
+        },
+      },
+    }, expectedCopyJobId: copyJobId);
+  }
+
+  @override
+  Future<void> hideCopyHistory(String copyJobId) async {
+    await _delay();
+    final job = _jobs[copyJobId];
+    if (job == null) {
+      throw const ApiException(statusCode: 404, code: 'COPY_JOB_NOT_FOUND', message: '找不到这条复制记录');
+    }
+    job.advance(_now());
+    if (!job.state.isTerminal) {
+      throw const ApiException(statusCode: 409, code: 'COPY_JOB_NOT_TERMINAL', message: '任务还在运行中');
+    }
+    _hiddenJobIds.add(copyJobId);
+  }
 
   Future<void> _delay() => Future<void>.delayed(const Duration(milliseconds: 260));
 }

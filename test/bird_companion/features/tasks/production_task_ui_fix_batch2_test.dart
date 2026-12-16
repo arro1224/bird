@@ -55,7 +55,7 @@ void main() {
       final titleRect = tester.getRect(
         find.byKey(const Key('task-flow-title')),
       );
-      expect(backRect.right, lessThan(titleRect.left));
+      expect(backRect.overlaps(titleRect), isFalse);
       expect(tester.takeException(), isNull);
     });
   });

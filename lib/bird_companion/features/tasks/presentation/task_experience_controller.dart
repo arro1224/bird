@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aves/bird_companion/core/models/batch_models.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:flutter/foundation.dart';
 
@@ -36,6 +37,9 @@ class TaskExperienceController extends ChangeNotifier {
   String? sdCardErrorMessage;
 
   List<TaskSummary> get tasks => List.unmodifiable(_tasks);
+
+  /// 当前活跃拍摄批次摘要（由生产/演示控制器提供；纯 fixture 单测默认 null）。
+  BatchSummary? get activeBatch => null;
 
   ImportAnalysisTaskProgress? importAnalysisProgress(String taskId) => null;
 

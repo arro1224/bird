@@ -8,7 +8,7 @@ import 'package:aves/bird_companion/features/copy/domain/photo_copy_selection_re
 
 /// 真实后端实现：任务闭环方法直接转发 `CopyApi`（容错模型），
 /// 设备/创建流程沿用 `CopyRepository`（发送端严格解析）。
-class CopyRepositoryImpl implements CopyRepository, CopyJobRepository, ActiveCopyJobQuery, PhotoCopySelectionRepository {
+class CopyRepositoryImpl implements CopyRepository, CopyJobRepository, ActiveCopyJobQuery, CopyV4bExtensionRepository, PhotoCopySelectionRepository {
   CopyRepositoryImpl(this._api);
   final CopyApi _api;
 
@@ -117,4 +117,16 @@ class CopyRepositoryImpl implements CopyRepository, CopyJobRepository, ActiveCop
     role: role,
     expectedCopyJobId: expectedCopyJobId,
   );
+
+  @override
+  Future<CopySafeRemoval> safeRemoveCompletedJob(String copyJobId) =>
+      _api.safeRemoveCompletedJob(copyJobId);
+
+  @override
+  Future<DefaultTargetStorage?> defaultTargetStorage() =>
+      _api.defaultTargetStorage();
+
+  @override
+  Future<void> hideCopyHistory(String copyJobId) =>
+      _api.hideCopyHistory(copyJobId);
 }
