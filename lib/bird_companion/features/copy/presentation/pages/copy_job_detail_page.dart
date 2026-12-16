@@ -18,6 +18,8 @@ import 'package:aves/bird_companion/features/copy/presentation/widgets/copy_v4b_
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_design_components.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_home_sections.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -130,9 +132,9 @@ class _CopyJobDetailViewState extends State<_CopyJobDetailView> with WidgetsBind
   Widget build(BuildContext context) {
     final cubit = context.read<CopyJobDetailCubit>();
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: TaskUi.paper,
+        backgroundColor: TaskUi.canvas,
         body: BlocConsumer<CopyJobDetailCubit, CopyJobDetailState>(
           listener: (context, state) {
             final notice = state.notice;
@@ -149,30 +151,15 @@ class _CopyJobDetailViewState extends State<_CopyJobDetailView> with WidgetsBind
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TaskV4bStageHeader(
-                    includeStatusBar: true,
-                    showBird: false,
-                    child: Row(
-                      children: [
-                        TaskV4bStageBackButton(onPressed: () => Navigator.of(context).maybePop()),
-                        const Expanded(
-                          child: Text(
-                            '存盘进度',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-                          ),
-                        ),
-                        TaskV4bStagePillButton(
-                          icon: Icons.help_outline_rounded,
-                          label: '帮助',
-                          onPressed: () => showTaskV4bHelpSheet(context),
-                        ),
-                      ],
-                    ),
+                  _CopyDetailV5TopBar(
+                    title: '存盘进度',
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onHelp: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
                   ),
+                  const Divider(height: 1, thickness: 1, color: TaskUi.sep),
                   Expanded(
                     child: state.loading && state.error == null
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(child: CircularProgressIndicator(color: TaskUi.brand))
                         : _FirstLoadErrorView(
                             jobId: cubit.copyJobId,
                             recovering: recovering,
@@ -439,7 +426,14 @@ class _DetailView extends StatelessWidget {
                   onAction: onAction,
                   sourceMissing: sourceMissing,
                   targetMissing: targetMissing,
-                  excluded: retryInCard ? {CopyAllowedAction.retryFailed} : const {},
+                  excluded: {
+                    if (retryInCard) CopyAllowedAction.retryFailed,
+                    // 顶部完成卡片已提供 V5 一键「安全拔卡 / 已安全断开」主操作，避免下方重复出现「安全移除目标设备」。
+                    if (done && v4bRepository != null) ...{
+                      CopyAllowedAction.safeRemoveTarget,
+                      CopyAllowedAction.safeRemoveSource,
+                    },
+                  },
                 ),
                 if (detail.state.isTerminal && !done && !(detail.state == CopyJobState.failed || (progress.failed ?? 0) > 0)) ...[
                   const SizedBox(height: 14),
@@ -559,17 +553,17 @@ class _WaitingBanner extends StatelessWidget {
     final saved = (copiedCount ?? 0) > 0 ? '已经复制的 $copiedCount 张在硬盘里。' : null;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.amberLight.withValues(alpha: .96),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.warning.withValues(alpha: .4)),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: const BoxDecoration(
+        color: TaskUi.amberBand,
+        borderRadius: BorderRadius.all(Radius.circular(10)),
+        border: Border(left: BorderSide(color: TaskUi.amber, width: 3.5)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.usb_off_outlined, color: AppColors.warning, size: 22),
+          const Icon(Icons.usb_off_outlined, color: TaskUi.amber, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -577,18 +571,18 @@ class _WaitingBanner extends StatelessWidget {
               children: [
                 Text(
                   copy.title,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: TaskUi.ink),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   copy.line,
-                  style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.ink),
+                  style: const TextStyle(fontSize: 14.5, height: 1.4, color: TaskUi.ink2),
                 ),
                 if (saved != null) ...[
                   const SizedBox(height: 4),
                   Text(
                     saved,
-                    style: const TextStyle(fontSize: 13, height: 1.4, color: AppColors.inkMuted),
+                    style: const TextStyle(fontSize: 14, height: 1.4, color: TaskUi.brandInk, fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -633,12 +627,8 @@ class _FailureCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       key: const Key('copy-job-failure-reason'),
       decoration: BoxDecoration(
-        color: TaskUi.surface,
-        borderRadius: BorderRadius.circular(TaskUi.cardRadius),
-        border: Border.all(color: TaskUi.hair, width: 1.2),
-        boxShadow: const [
-          BoxShadow(color: Color(0x14172721), blurRadius: 16, offset: Offset(0, 6)),
-        ],
+        color: TaskUi.dangerBand,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -646,15 +636,15 @@ class _FailureCard extends StatelessWidget {
           TaskV4bLeftAnchorError(title: title, detail: why),
           const SizedBox(height: 8),
           Padding(
-            padding: const EdgeInsets.only(left: 18),
+            padding: const EdgeInsets.only(left: 16),
             child: Text(
               saved,
               key: const Key('copy-job-failure-safe'),
-              style: const TextStyle(fontSize: 16, height: 1.4, fontWeight: FontWeight.w800, color: TaskUi.forest),
+              style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
             ),
           ),
           if (retryAction != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               height: TaskUi.primaryButtonHeight,
@@ -662,10 +652,10 @@ class _FailureCard extends StatelessWidget {
                 key: const Key('copy-job-failure-retry'),
                 onPressed: acting ? null : () => onAction(retryAction),
                 style: FilledButton.styleFrom(
-                  backgroundColor: TaskUi.forest,
+                  backgroundColor: TaskUi.brand,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
-                  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
                 ),
                 child: Text((failed ?? 0) > 0 ? '重试这 $failed 张' : '重试没成功的部分'),
               ),
@@ -802,12 +792,12 @@ class _StateHeaderState extends State<_StateHeader> {
     final running = detail.state == CopyJobState.running || detail.state == CopyJobState.queued;
     final progress = _progressFor(detail, state.report);
     final accent = switch (detail.state.wire) {
-      'completed' when !partial => TaskUi.stageMint,
-      'completed' when partial => TaskUi.stageGold,
-      'completed_with_errors' => TaskUi.stageGold,
-      'failed' => TaskUi.stageRose,
-      'cancelled' => TaskUi.stageSub,
-      _ => TaskUi.stageGold,
+      'completed' when !partial => TaskUi.brandInk,
+      'completed' when partial => TaskUi.amber,
+      'completed_with_errors' => TaskUi.amber,
+      'failed' => TaskUi.danger,
+      'cancelled' => TaskUi.ink2,
+      _ => TaskUi.amber,
     };
     final statusText = done && _safeEjected
         ? '已安全断开'
@@ -835,45 +825,35 @@ class _StateHeaderState extends State<_StateHeader> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TaskV4bStageHeader(
-          includeStatusBar: true,
-          done: done,
-          overlapBottom: done,
-          showBird: done,
+        _CopyDetailV5TopBar(
+          title: detail.isFullBackup ? '备份整张卡' : '存进硬盘',
+          onBack: () => Navigator.of(context).maybePop(),
+          onHelp: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 16, TaskUi.gutter, 18),
+          decoration: const BoxDecoration(
+            color: TaskUi.band,
+            border: Border(
+              top: BorderSide(color: TaskUi.sep, width: 1),
+              bottom: BorderSide(color: TaskUi.sep, width: 1),
+            ),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  TaskV4bStageBackButton(onPressed: () => Navigator.of(context).maybePop()),
-                  Expanded(
-                    child: Text(
-                      detail.isFullBackup ? '备份整张卡' : '存进硬盘',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: TaskUi.stageText),
-                    ),
-                  ),
-                  TaskV4bStagePillButton(
-                    icon: Icons.help_outline_rounded,
-                    label: '帮助',
-                    onPressed: () => showTaskV4bHelpSheet(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
                   Icon(
-                    done ? Icons.check_rounded : Icons.schedule_rounded,
-                    size: 18,
+                    done ? Icons.check_circle_outline_rounded : Icons.schedule_rounded,
+                    size: 17,
                     color: accent,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     statusText,
-                    style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 16.5),
+                    style: TextStyle(color: accent, fontWeight: FontWeight.w500, fontSize: 18.5),
                   ),
                 ],
               ),
@@ -886,27 +866,27 @@ class _StateHeaderState extends State<_StateHeader> {
                     Text(
                       '$processed',
                       style: const TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.w800,
-                        color: TaskUi.stageText,
+                        fontSize: 44,
+                        fontWeight: FontWeight.w700,
+                        color: TaskUi.ink,
                         height: 1.0,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
+                      padding: const EdgeInsets.only(bottom: 4),
                       child: Text(
                         '/ $total $unit',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: TaskUi.ink2),
                       ),
                     ),
                   ],
                 ),
                 if (remaining != null) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
                   Text(
                     '还剩 $remaining $unit',
-                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.stageSub),
+                    style: const TextStyle(fontSize: 18, color: TaskUi.ink2),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -915,26 +895,12 @@ class _StateHeaderState extends State<_StateHeader> {
                   child: LinearProgressIndicator(
                     value: progress.percent ?? (processed / total).clamp(0.0, 1.0),
                     minHeight: 7,
-                    backgroundColor: Colors.white.withValues(alpha: .16),
-                    valueColor: const AlwaysStoppedAnimation<Color>(TaskUi.stageGold),
+                    backgroundColor: TaskUi.sep,
+                    valueColor: const AlwaysStoppedAnimation<Color>(TaskUi.brand),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(height: 1, color: TaskUi.stageLine),
-                ),
-                const Row(
-                  children: [
-                    Icon(Icons.error_outline_rounded, size: 19, color: TaskUi.stageGold),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '不用盯着，但先别拔卡和硬盘',
-                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.stageGold),
-                      ),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 12),
+                const TaskV5SafetyAnchor(text: '存完前别拔卡和硬盘'),
               ] else ...[
                 Text(
                   done
@@ -942,22 +908,23 @@ class _StateHeaderState extends State<_StateHeader> {
                           ? '现在可以拔卡了'
                           : (detail.isFullBackup ? '整张卡都备份好了' : '都存进硬盘了'))
                       : (detail.isFullBackup ? '备份整张卡' : '存进硬盘'),
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: TaskUi.stageText),
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.25),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   done
                       ? (progress.copied != null ? '${progress.copied} $unit已全部进硬盘' : '相机卡原片没动，可安全拔卡')
-                      : (detail.state.isTerminal ? '点击下方查看结果明细' : '不用盯着，但先别拔卡和硬盘'),
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: done ? TaskUi.stageMint : TaskUi.stageSub),
+                      : (detail.state.isTerminal ? '可在下方查看本次结果明细' : '存完前别拔卡和硬盘'),
+                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: done ? TaskUi.brandInk : TaskUi.ink2),
                 ),
               ],
             ],
           ),
         ),
-        if (done)
-          TaskV4bFocusCard(
+        if (done) ...[
+          Padding(
             key: const Key('copy-job-v4b-done-card'),
+            padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 16, TaskUi.gutter, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -966,30 +933,25 @@ class _StateHeaderState extends State<_StateHeader> {
                     key: const Key('copy-job-v4b-safe-ejected'),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: TaskUi.forestSoft,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: TaskUi.forestBorder, width: 1.2),
+                      color: TaskUi.brandSoft,
+                      borderRadius: BorderRadius.circular(10),
                     ),
                     child: Row(
                       children: [
-                        const CircleAvatar(
-                          radius: 17,
-                          backgroundColor: TaskUi.forest,
-                          child: Icon(Icons.check_rounded, size: 20, color: Colors.white),
-                        ),
-                        const SizedBox(width: 12),
+                        const Icon(Icons.check_circle_rounded, size: 22, color: TaskUi.brand),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 '相机卡和${targetLabel ?? '外置盘'}已断开',
-                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: TaskUi.forest),
+                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               const Text(
                                 '现在直接拔下即可，放心离开',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.ink),
+                                style: TextStyle(fontSize: 16.5, color: TaskUi.ink2),
                               ),
                             ],
                           ),
@@ -998,18 +960,7 @@ class _StateHeaderState extends State<_StateHeader> {
                     ),
                   )
                 else ...[
-                  const Row(
-                    children: [
-                      Icon(Icons.check_rounded, size: 19, color: TaskUi.forest),
-                      SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '相机卡原片没动，点下方就能拔卡',
-                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: TaskUi.ink),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const TaskV5SafetyAnchor(text: '相机卡原片没动，点下方就能安全拔卡'),
                   const SizedBox(height: 12),
                   if (_safeRemoveError != null) ...[
                     Container(
@@ -1017,19 +968,20 @@ class _StateHeaderState extends State<_StateHeader> {
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                       decoration: const BoxDecoration(
-                        color: TaskUi.dangerSoft,
-                        borderRadius: BorderRadius.all(Radius.circular(12)),
-                        border: Border(left: BorderSide(color: TaskUi.danger, width: 4)),
+                        color: TaskUi.dangerBand,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                        border: Border(left: BorderSide(color: TaskUi.danger, width: 3.5)),
                       ),
                       child: Text(
                         _safeRemoveError!,
-                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: TaskUi.danger, height: 1.4),
+                        style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w500, color: TaskUi.danger, height: 1.45),
                       ),
                     ),
                   ],
                   TaskV4bPrimaryButton(
                     key: const Key('copy-job-v4b-safe-eject'),
                     label: _safeRemoving ? '正在断开磁盘…' : '安全拔卡',
+                    loading: _safeRemoving,
                     onPressed: (_safeRemoving || !widget.deviceAvailable) ? null : _handleSafeRemove,
                   ),
                 ],
@@ -1049,7 +1001,65 @@ class _StateHeaderState extends State<_StateHeader> {
               ],
             ),
           ),
+          const TaskV5BandGap(),
+        ],
       ],
+    );
+  }
+}
+
+class _CopyDetailV5TopBar extends StatelessWidget {
+  const _CopyDetailV5TopBar({
+    required this.title,
+    required this.onBack,
+    required this.onHelp,
+  });
+
+  final String title;
+  final VoidCallback onBack;
+  final VoidCallback onHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Container(
+      color: TaskUi.canvas,
+      padding: EdgeInsets.fromLTRB(4, topPad + 2, 4, 2),
+      child: SizedBox(
+        height: 58,
+        child: NavigationToolbar(
+          centerMiddle: true,
+          middleSpacing: 4,
+          leading: TextButton.icon(
+            onPressed: onBack,
+            icon: const Icon(Icons.chevron_left_rounded, size: 26),
+            label: const Text('返回'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+          ),
+          middle: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink),
+          ),
+          trailing: TextButton.icon(
+            onPressed: onHelp,
+            icon: const Icon(Icons.help_outline_rounded, size: 21),
+            label: const Text('帮助'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink2,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

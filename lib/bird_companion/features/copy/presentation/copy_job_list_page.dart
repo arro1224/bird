@@ -10,7 +10,7 @@ import 'package:aves/bird_companion/core/widgets/error_notice.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_repository.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_tokens.dart';
-import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v4b_components.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:aves/bird_companion/features/smart_follow/presentation/run/grouped_copy_history_page.dart';
 
@@ -179,37 +179,30 @@ class _CopyJobListPageState extends State<CopyJobListPage> {
       );
     }
     return Scaffold(
-      backgroundColor: TaskUi.paper,
+      backgroundColor: TaskUi.canvas,
       appBar: AppBar(
-        backgroundColor: TaskUi.paper,
+        backgroundColor: TaskUi.canvas,
         foregroundColor: TaskUi.ink,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: TaskUi.hair),
+          child: Divider(height: 1, thickness: 1, color: TaskUi.sep),
         ),
         title: const Text(
           '复制任务',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: TaskUi.ink),
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: TaskUi.ink),
         ),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: OutlinedButton.icon(
-                onPressed: () => showTaskV4bHelpSheet(context),
-                icon: const Icon(Icons.help_outline_rounded, size: 18, color: TaskUi.ink),
-                label: const Text('帮助'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: TaskUi.ink,
-                  backgroundColor: TaskUi.surface,
-                  side: const BorderSide(color: TaskUi.line, width: 1.2),
-                  shape: const StadiumBorder(),
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-              ),
+          TextButton.icon(
+            onPressed: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
+            icon: const Icon(Icons.help_outline_rounded, size: 19),
+            label: const Text('帮助'),
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.ink2,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
             ),
           ),
         ],

@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 /// V4B 大白话映射：存哪些照片。
 String copyScopeV4bTitle(CopyScope scope) => switch (scope) {
-  CopyScope.batchAllAssets => '本批全部照片（跳过挑片）',
-  CopyScope.recognizedAssets => '已识别和挑好的照片',
+  CopyScope.batchAllAssets => '本批全部照片',
+  CopyScope.recognizedAssets => '已挑好的照片',
   CopyScope.selectedAssets => '已选中的照片',
   CopyScope.filteredAssets => '当前筛选的照片',
   CopyScope.mediaFullBackup => '整张卡全部文件',
@@ -112,17 +112,23 @@ class _ScopeSheetBodyState extends State<_ScopeSheetBody> {
   }
 }
 
-/// V4B 大白话映射：拷哪种照片。
+/// V5 大白话映射：拷哪种照片。
 String copyPairPolicyV4bTitle(PairPolicy policy) => switch (policy) {
   PairPolicy.rawOnly => '只拷原片（RAW）',
   PairPolicy.jpegOnly => '只拷成片（JPEG）',
-  PairPolicy.both => '原片和成片都拷',
+  PairPolicy.both => '原片和成片都拷（RAW+JPEG）',
+};
+
+String copyPairPolicyShortLabel(PairPolicy policy) => switch (policy) {
+  PairPolicy.rawOnly => '仅 RAW',
+  PairPolicy.jpegOnly => '仅 JPEG',
+  PairPolicy.both => 'RAW+JPEG',
 };
 
 String copyPairPolicyV4bSubtitle(PairPolicy policy) => switch (policy) {
-  PairPolicy.rawOnly => '后期自己修图；只拍了成片的不拷',
-  PairPolicy.jpegOnly => '拿出来就能看；只拍了原片的不拷',
-  PairPolicy.both => '最占硬盘空间，但一张不落',
+  PairPolicy.rawOnly => '只保留后期原始底片；只拍了成片的不拷',
+  PairPolicy.jpegOnly => '体积更小，拿出来就能看；只拍了原片的不拷',
+  PairPolicy.both => '画质完整留底，最占硬盘空间但一张不落',
 };
 
 /// V4B 大白话映射：遇到重名怎么办。
@@ -176,12 +182,12 @@ class _PairPolicySheetBodyState extends State<_PairPolicySheetBody> {
         children: [
           const Text(
             '拷哪种照片',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: TaskUi.ink),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: TaskUi.ink),
           ),
           const SizedBox(height: 4),
           const Text(
-            '默认在设置里改，这里只改这一批',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
+            '会记住你的选择；相机卡里的原片和成片都不会被删除',
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: TaskUi.ink2),
           ),
           const SizedBox(height: 12),
           const Divider(height: 1, thickness: 1, color: TaskUi.hair),

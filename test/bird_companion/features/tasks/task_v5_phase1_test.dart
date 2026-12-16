@@ -1,0 +1,298 @@
+import 'dart:io';
+
+import 'package:aves/bird_companion/app/bird_route_args.dart';
+import 'package:aves/bird_companion/app/theme/app_theme.dart';
+import 'package:aves/bird_companion/core/models/photo_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
+import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
+import 'package:aves/bird_companion/features/copy/presentation/copy_config_cubit.dart';
+import 'package:aves/bird_companion/features/copy/presentation/copy_confirmation_page.dart';
+import 'package:aves/bird_companion/features/tasks/demo/demo_task_experience_data_source.dart';
+import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/pages/task_home_page.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('app_shell removes duplicate DisconnectedBanner on task tab', () {
+    final source = File('lib/bird_companion/app/app_shell.dart').readAsStringSync();
+    expect(source, isNot(contains('DisconnectedBanner(')));
+  });
+
+  testWidgets('屏 1 未连接 K7 展台展示手机识鸟入口、最近 2 条历史并触发当页三层帮助抽屉', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
+      ..setConnectionState(TaskConnectionState.disconnected);
+    addTearDown(controller.dispose);
+    var openedHelpCenter = 0;
+
+    await tester.pumpWidget(
+      _scaledApp(
+        scale: 1.35,
+        home: TaskHomePage(
+          controller: controller,
+          onReconnect: () {},
+          onOpenHelpCenter: () => openedHelpCenter++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('task-v5-offline-showcase')), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-phone-bird-id')), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-recent-history')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 打开未连接专属三层帮助抽屉，验证全屏切换与跳转 /settings/help。
+    await tester.tap(find.byKey(const Key('task-help-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('连接盒子 · 随身说明'), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-help-toggle-full')), findsOneWidget);
+    expect(find.text('展开全屏'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('task-v5-help-toggle-full')));
+    await tester.pumpAndSettle();
+    expect(find.text('收起半屏'), findsOneWidget);
+
+    final helpList = find.descendant(
+      of: find.byKey(const Key('task-v5-help-sheet')),
+      matching: find.byType(Scrollable),
+    );
+    final helpCenterRow = find.byKey(const Key('task-v5-help-open-center'));
+    await tester.scrollUntilVisible(helpCenterRow, 200, scrollable: helpList);
+    await tester.tap(helpCenterRow);
+    await tester.pumpAndSettle();
+    expect(openedHelpCenter, 1);
+  });
+
+  testWidgets('屏 2 待挑片展示 1+3 画廊与开放双栏分账，点击挑片优先路由至 /group-review', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
+      ..setConnectionState(TaskConnectionState.connected)
+      ..replaceRepositoryTasks([
+        const TaskSummary(
+          id: 'ai-batch-9',
+          type: TaskType.aiAnalysis,
+          title: '分析照片',
+          processed: 120,
+          total: 120,
+          progressPercent: 100,
+          remainingMinutes: null,
+          state: TaskRunState.completed,
+          sourceBatch: '东滩晨拍',
+          sourceBatchId: 'batch-dongtan',
+          reviewedCount: 102,
+          pendingReviewCount: 18,
+        ),
+      ]);
+    addTearDown(controller.dispose);
+    GroupReviewArgs? routedGroupReview;
+    PhotoSummary? tappedPreviewPhoto;
+
+    final photos = [
+      for (var i = 1; i <= 4; i++)
+        PhotoSummary(
+          id: 'p-$i',
+          filename: 'IMG_000$i.JPG',
+          format: 'jpeg',
+          preview: PreviewRef(thumbnailUri: Uri.parse('http://127.0.0.1/thumb/$i.jpg')),
+          analysisState: AnalysisState.completed,
+          userSpecies: i == 1 ? '白鹭' : '普通翠鸟',
+          speciesSource: 'human',
+        ),
+    ];
+
+    await tester.pumpWidget(
+      _scaledApp(
+        scale: 1.35,
+        home: TaskHomePage(
+          controller: controller,
+          defaultTargetStorage: const DefaultTargetStorage(
+            mediaId: 'dst-t7',
+            label: '三星 T7',
+            online: true,
+            availableBytes: 1280 * 1024 * 1024 * 1024,
+          ),
+          previewPhotos: photos,
+          onOpenGroupReview: (args) => routedGroupReview = args,
+          onOpenPreviewPhoto: (photo) => tappedPreviewPhoto = photo,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('task-v5-telemetry-strip')), findsOneWidget);
+    expect(find.textContaining('三星 T7'), findsWidgets);
+    expect(find.byKey(const Key('task-v5-photo-mosaic')), findsOneWidget);
+    expect(find.text('东滩晨拍'), findsOneWidget);
+    expect(find.text('待你挑片'), findsOneWidget);
+    expect(find.text('18 张'), findsOneWidget);
+    expect(find.text('拿不准'), findsOneWidget);
+    expect(find.text('点图精挑'), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-mosaic-more')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 点画廊中的任意鸟片直达暗室放大精挑。
+    await tester.tap(find.byKey(const Key('task-v5-mosaic-tile-p-2')));
+    await tester.pump();
+    expect(tappedPreviewPhoto?.id, 'p-2');
+
+    // 点 +N 角标跳连拍分组列表。
+    await tester.tap(find.byKey(const Key('task-v5-mosaic-more')));
+    await tester.pump();
+    expect(routedGroupReview?.batchId, 'batch-dongtan');
+    routedGroupReview = null;
+
+    final reviewBtn = find.byKey(const Key('task-need-ai-batch-9'));
+    await tester.ensureVisible(reviewBtn);
+    await tester.tap(reviewBtn);
+    await tester.pump();
+    expect(routedGroupReview?.batchId, 'batch-dongtan');
+  });
+
+  testWidgets('存盘最终确认页展示三账分离，首行切换复制策略触发实时重算回调', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    PairPolicy? switchedPolicy;
+
+    const target = StorageDeviceSummary(
+      mediaId: 'dst-t7',
+      displayName: '三星 T7',
+      kind: 'external_ssd',
+      kindConfidence: 'high',
+      detail: '2 TB · EXFAT',
+      capacityBytes: 2000 * 1024 * 1024 * 1024,
+      freeBytes: 1200 * 1024 * 1024 * 1024,
+      filesystem: 'exfat',
+      label: '三星 T7',
+      roleState: 'available',
+      canBeSource: false,
+      canBeTarget: true,
+      targetBlockReasons: [],
+      identityConfidence: 'stable_uuid',
+    );
+    const source = StorageDeviceSummary(
+      mediaId: 'src-sd',
+      displayName: '相机卡',
+      kind: 'memory_card',
+      kindConfidence: 'high',
+      detail: '128 GB · EXFAT',
+      capacityBytes: 128 * 1024 * 1024 * 1024,
+      freeBytes: 64 * 1024 * 1024 * 1024,
+      filesystem: 'exfat',
+      label: 'SD',
+      roleState: 'available',
+      canBeSource: true,
+      canBeTarget: false,
+      targetBlockReasons: ['当前任务源设备'],
+      identityConfidence: 'stable_uuid',
+    );
+    final preview = CopyPreview(
+      previewToken: 'tok-v5-1',
+      expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+      source: source,
+      target: target,
+      logicalPhotoCount: 156,
+      actualFileCount: 306,
+      skippedFileCount: 6,
+      totalBytes: 15 * 1024 * 1024 * 1024,
+      rawCount: 153,
+      jpegCount: 153,
+      videoCount: 0,
+      companionCount: 0,
+      estimatedDateDirectories: 1,
+      conflictCount: 6,
+      targetFreeBytes: 1200 * 1024 * 1024 * 1024,
+      safetyReserveBytes: 64 * 1024 * 1024,
+    );
+
+    final state = CopyConfigState(
+      scope: CopyScope.recognizedAssets,
+      batchId: 'batch-dongtan',
+      sourceMediaId: source.mediaId,
+      targetMediaId: target.mediaId,
+      pairPolicy: PairPolicy.both,
+      conflictStrategy: ConflictStrategy.skip,
+      loadingDevices: false,
+      devices: const [source, target],
+      preview: preview,
+    );
+
+    await tester.pumpWidget(
+      _scaledApp(
+        scale: 1.35,
+        home: CopyFinalConfirmationStep(
+          state: state,
+          onBack: () {},
+          onRefreshPreview: () {},
+          onSubmit: () {},
+          onPairPolicyChanged: (policy) => switchedPolicy = policy,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('copy-confirm-pair-policy-row')), findsOneWidget);
+    expect(find.byKey(const Key('copy-confirm-ledger-photos')), findsOneWidget);
+    expect(find.text('156 张'), findsOneWidget);
+    expect(find.text('312 个文件'), findsOneWidget);
+    expect(find.textContaining('306 个文件'), findsWidgets);
+    expect(find.textContaining('跳过 6 个重名文件'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // 点首行「更改」切到仅 JPEG。
+    await tester.tap(find.text('更改'));
+    await tester.pumpAndSettle();
+    expect(find.text('会记住你的选择；相机卡里的原片和成片都不会被删除'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('copy-v4b-pair-option-jpegOnly')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('copy-v4b-pair-confirm')));
+    await tester.pumpAndSettle();
+    expect(switchedPolicy, PairPolicy.jpegOnly);
+  });
+
+  testWidgets('三层帮助抽屉按 connected 上下文展示对应说明并可展开第三层', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.connected),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('任务首页 · 随身说明'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('task-v5-help-toggle-full')));
+    await tester.pumpAndSettle();
+    final tier3 = find.byKey(const Key('task-v5-help-tier3'));
+    expect(tier3, findsOneWidget);
+    await tester.tap(tier3);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('安全拔卡'), findsWidgets);
+  });
+}
+
+Widget _scaledApp({required Widget home, double scale = 1.0}) => MaterialApp(
+  theme: AppTheme.light(),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+    child: child!,
+  ),
+  home: home,
+);
+
+Future<void> _setViewport(WidgetTester tester, Size size) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+}

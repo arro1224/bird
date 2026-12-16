@@ -87,9 +87,10 @@ class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
   void _showTools() {
     showModalBottomSheet<void>(
       context: _navigator.currentContext!,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -108,6 +109,31 @@ class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
                   Navigator.pop(context);
                   await widget.runtime.connect();
                   if (mounted) BirdFeedback.success(_navigator.currentContext!, '内置盒子已重新连接。');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_off_rounded),
+                title: const Text('模拟断开盒子（预览离线态）'),
+                subtitle: const Text('切到任务页即可查看未连接 K7 展台'),
+                onTap: () async {
+                  Navigator.pop(context);
+                  await widget.runtime.disconnect();
+                  if (mounted) BirdFeedback.success(_navigator.currentContext!, '已模拟断开内置盒子，可在任务页查看离线态。');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.fast_forward_rounded),
+                title: const Text('加速完成当前存盘（预览终态）'),
+                subtitle: const Text('跳过等待，立刻看「安全拔卡」与完成页'),
+                onTap: () {
+                  Navigator.pop(context);
+                  final count = widget.runtime.server.fastForwardCopyJobs();
+                  if (mounted) {
+                    BirdFeedback.success(
+                      _navigator.currentContext!,
+                      count > 0 ? '已将 $count 个存盘任务推进至完成态。' : '当前没有进行中的存盘任务。',
+                    );
+                  }
                 },
               ),
               ListTile(
