@@ -126,6 +126,7 @@ void main() {
     expect(find.text('绿鹭'), findsOneWidget);
     expect(find.text('中白鹭'), findsNothing);
     expect(find.text('评分信息待确认'), findsOneWidget);
+    expect(find.byKey(const ValueKey('multibird-photo-clarity')), findsOneWidget);
   });
   testWidgets('box toggle hides frames but leaves number selection available', (tester) async {
     await pump(tester, DetailReadRepository());
@@ -176,6 +177,27 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
+  });
+  testWidgets('tapping photo opens fullscreen zoom view while tapping unselected bird switches first', (tester) async {
+    await pump(tester, DetailReadRepository());
+    final second = testSnapshot().subjects[1].id;
+    // First tap on unselected bird switches selection instead of enlarging.
+    await tester.tap(find.byKey(ValueKey('multibird-box-$second')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
+    // Second tap on the now-selected bird opens fullscreen zoom view.
+    await tester.tap(find.byKey(ValueKey('multibird-box-$second')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.text('第 2 只鸟 · 查看大图'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    // Single-bird photo opens fullscreen zoom view directly on first tap.
+    await pump(tester, DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: testSnapshot(count: 1)));
+    await tester.tap(find.byKey(const ValueKey('multibird-photo-hit-area')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
   });
   for (final width in [320.0, 390.0, 426.0]) {
     for (final scale in [1.0, 1.5]) {

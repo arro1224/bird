@@ -244,7 +244,7 @@ class _TabNavigator extends StatelessWidget {
                 immersiveRouteNames: const {
                   BirdRoutes.photoDetail,
                   BirdRoutes.comparisonReview,
-                  'review/fast-pick',
+                  'review/enlarge',
                 },
                 onChanged: onChildRouteChanged!,
               ),

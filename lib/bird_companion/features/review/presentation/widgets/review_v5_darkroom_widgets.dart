@@ -108,6 +108,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
     required this.keepOverrides,
     required this.media,
     required this.onSelectId,
+    this.prefixLabel = '同组',
   });
 
   final List<String> sequence;
@@ -117,6 +118,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
   final Map<String, KeepState> keepOverrides;
   final ReviewMediaContext media;
   final ValueChanged<String> onSelectId;
+  final String prefixLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -128,8 +130,8 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
     final end = (start + maxVisible).clamp(0, sequence.length);
     final window = sequence.sublist(start, end);
     final note = swipeCount < 2
-        ? '同组 ${sequence.length} 张 · 左右滑切换'
-        : '同组 ${sequence.length} 张';
+        ? '$prefixLabel ${sequence.length} 张 · 左右滑切换'
+        : '$prefixLabel ${sequence.length} 张';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
@@ -237,6 +239,7 @@ class _FilmstripCell extends StatelessWidget {
                     cacheHeight: 120,
                     missingBuilder: (_) => _indexStub(index),
                     placeholderBuilder: (_) => _indexStub(index),
+                    failureBuilder: (_, _, _) => _indexStub(index),
                   )
                 else
                   _indexStub(index),

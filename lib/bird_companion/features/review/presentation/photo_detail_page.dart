@@ -3,7 +3,8 @@ import 'dart:async';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
-import 'package:aves/bird_companion/app/theme/app_colors.dart';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
+import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart' show ClarityState, PhotoSummary, SpeciesCandidate;
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/core/models/tag_input.dart';
@@ -387,12 +388,6 @@ class _ViewState extends State<_View> {
                         height: 48,
                         child: _DetailMenuItem(icon: Icons.chevron_right_rounded, label: '下一张'),
                       ),
-                    if (_sequence.length > 1)
-                      const PopupMenuItem(
-                        value: 'fastPick',
-                        height: 48,
-                        child: _DetailMenuItem(icon: Icons.grid_view_rounded, label: '切到快挑'),
-                      ),
                     const PopupMenuItem(
                       value: 'featured',
                       height: 48,
@@ -469,6 +464,50 @@ class _ViewState extends State<_View> {
         final sourceLabel = hasManual ? '已手动修改' : '盒子建议';
         final cueText = _darkHudCue(detail, _keep, isRecommended: _currentIndex == 0 && _sequence.length > 1);
         final actionsLocked = state.saving || state.loading || _sessionInvalidated || _subjectMutationBusy || _hasPendingBirdWrites || !_hasCurrentPhotoVersion(state);
+        // 场景微调 ①：连拍组 / 任务挑片入口（带 groupMembers）显示 6 帧胶片条；相册网格单图浏览不显示，把视野让给大图与多鸟。
+        // 区分真正连拍组（groupId != null）与任务首页精选预览池（groupId == null）的文案，避免概念混淆。
+        final isHomePreviewPool = widget.reviewContext != null && (widget.reviewContext!.groupId?.trim().isEmpty ?? true);
+        final filmstripWidget = widget.groupMembers.isNotEmpty && _sequence.length > 1
+            ? PhotoDetailV5Filmstrip(
+                sequence: _sequence,
+                currentIndex: _currentIndex,
+                swipeCount: _swipeCount,
+                memberLookup: _memberLookup,
+                keepOverrides: _keepOverrides,
+                media: widget.media,
+                prefixLabel: isHomePreviewPool ? '精选预览' : '同组',
+                onSelectId: (id) => unawaited(_openInPlace(context, id)),
+              )
+            : null;
+        final alternateRow = alternate == null
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: TaskUi.darkSep, width: 1)),
+                ),
+                child: Row(
+                  children: [
+                    const Text(
+                      '也可能是',
+                      style: TextStyle(fontSize: 16, color: TaskUi.darkInk2),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: actionsLocked ? null : () => _quickSwapSpecies(context, detail, alternate),
+                      style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFF1A2920),
+                        foregroundColor: const Color(0xFF8AD4A4),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                      ),
+                      child: Text('换${alternate.name}'),
+                    ),
+                  ],
+                ),
+              );
         final legacyContent = Material(
           color: TaskUi.darkBg,
           child: Column(
@@ -476,6 +515,7 @@ class _ViewState extends State<_View> {
             children: [
               // V5 屏 4：全幅无圆角曜石暗室取景器 + 底部 HUD（清晰度提示 + 眼部放大）
               GestureDetector(
+                onTap: () => _openLegacyFullScreen(context, detail),
                 onHorizontalDragEnd: (details) => unawaited(_handleHorizontalSwipe(context, details)),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -517,15 +557,7 @@ class _ViewState extends State<_View> {
                   },
                 ),
               ),
-              PhotoDetailV5Filmstrip(
-                sequence: _sequence,
-                currentIndex: _currentIndex,
-                swipeCount: _swipeCount,
-                memberLookup: _memberLookup,
-                keepOverrides: _keepOverrides,
-                media: widget.media,
-                onSelectId: (id) => unawaited(_openInPlace(context, id)),
-              ),
+              ?filmstripWidget,
               PhotoDetailV5DarkSpeciesRows(
                 species: displaySpecies,
                 sourceLabel: sourceLabel,
@@ -658,22 +690,35 @@ class _ViewState extends State<_View> {
                   ),
                 ),
               if (!_hasCurrentPhotoVersion(state))
-                Card(
+                Container(
                   margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: [
-                        const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。'),
-                        TextButton(onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true), child: const Text('刷新照片信息')),
-                      ],
-                    ),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1D221F),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: TaskUi.darkSep),
+                  ),
+                  child: Column(
+                    children: [
+                      const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。', style: TextStyle(color: TaskUi.darkInk)),
+                      TextButton(
+                        onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true),
+                        style: TextButton.styleFrom(foregroundColor: const Color(0xFF7EE0A3)),
+                        child: const Text('刷新照片信息'),
+                      ),
+                    ],
                   ),
                 ),
               if (_hasPendingBirdWrites)
-                const Card(
-                  margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF262219),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x4DF6C873)),
+                  ),
+                  child: const Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。', style: TextStyle(color: Color(0xFFF6C873))),
                 ),
               if (multiBird == null)
                 legacyContent
@@ -687,6 +732,9 @@ class _ViewState extends State<_View> {
                   manualScore: detail.decision?.userScore,
                   media: widget.media,
                   showBoxes: _showSubjects,
+                  filmstrip: filmstripWidget,
+                  cueText: cueText,
+                  alternateRow: alternateRow,
                   changes: dependencies.dataChangeBus.changes,
                   refreshes: dependencies.refreshCoordinator.changes.map((_) {}),
                   devices: dependencies.deviceSessionCubit.stream.map((s) => s.device?.id),
@@ -728,24 +776,91 @@ class _ViewState extends State<_View> {
     ),
   );
 
-  Widget _moreInformation(BuildContext context, ReviewDetail detail) => Card(
+  Widget _moreInformation(BuildContext context, ReviewDetail detail) => Theme(
+    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
     child: ExpansionTile(
-      leading: const Icon(Icons.info_outline_rounded, color: AppColors.brand),
+      tilePadding: EdgeInsets.zero,
+      iconColor: TaskUi.darkInk2,
+      collapsedIconColor: TaskUi.darkInk2,
+      leading: const Icon(Icons.info_outline_rounded, color: TaskUi.darkInk2, size: 22),
       title: const Text(
         '更多信息',
-        style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandDark),
+        style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      childrenPadding: const EdgeInsets.only(top: 6, bottom: 12),
       children: [
-        ListTile(title: const Text('文件名'), subtitle: Text(detail.photo.summary.filename)),
-        if (detail.photo.summary.capturedAt != null) ListTile(title: const Text('拍摄时间'), subtitle: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
-        ExifPanel(exif: detail.photo.exif),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => guardBirdNavigation(context, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VersionHistoryPage(items: detail.history)))),
-            icon: const Icon(Icons.history_rounded),
-            label: const Text('查看照片修改记录'),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151917),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: TaskUi.darkSep),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _editTags(context, detail),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: TaskUi.darkInk,
+                    side: const BorderSide(color: Color(0x38FFFFFF)),
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('添加或管理标签'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _darkInfoRow('文件名', detail.photo.summary.filename),
+              if (detail.photo.summary.capturedAt != null)
+                _darkInfoRow('拍摄时间', _formatCapturedAt(detail.photo.summary.capturedAt)),
+              const SizedBox(height: 8),
+              Material(
+                color: TaskUi.canvas,
+                borderRadius: BorderRadius.circular(10),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: ExifPanel(exif: detail.photo.exif),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => guardBirdNavigation(context, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VersionHistoryPage(items: detail.history)))),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF7EE0A3),
+                    side: const BorderSide(color: Color(0x4D7EE0A3)),
+                    minimumSize: const Size(0, 46),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  icon: const Icon(Icons.history_rounded, size: 19),
+                  label: const Text('查看照片修改记录'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _darkInfoRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 15, color: TaskUi.darkInk2)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
           ),
         ),
       ],
@@ -773,10 +888,6 @@ class _ViewState extends State<_View> {
     }
     if (value == 'history') {
       guardBirdNavigation(context, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VersionHistoryPage(items: detail.history))));
-      return;
-    }
-    if (value == 'fastPick') {
-      unawaited(_openFastPick(context));
       return;
     }
     if (value == 'featured') {
@@ -924,56 +1035,6 @@ class _ViewState extends State<_View> {
     await context.read<PhotoDetailCubit>().addTags(detail.photo.summary.id, tags);
   }
 
-  Future<void> _openFastPick(BuildContext context) async {
-    final cubit = context.read<PhotoDetailCubit>();
-    final dependencies = BirdCompanionScope.maybeOf(context);
-    await guardBirdNavigation(
-      context,
-      () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          settings: const RouteSettings(name: 'review/fast-pick'),
-          builder: (_) => FastPickV4bPage(
-            photoIds: _sequence,
-            photos: widget.groupMembers,
-            media: widget.media,
-            initialKeepMap: {
-              for (final member in widget.groupMembers)
-                if (member.keepState == 'keep' || member.keepState == 'featured') member.id: KeepState.keep,
-              _currentFileId: _keep,
-            },
-            onJumpToPhoto: (id) => unawaited(_openInPlace(context, id)),
-            onApplyDecisions: (updates) async {
-              final repo = dependencies?.reviewRepository;
-              for (final entry in updates.entries) {
-                if (entry.key == _currentFileId) {
-                  final detail = cubit.state.detail;
-                  if (detail != null) {
-                    setState(() => _keep = entry.value);
-                    await cubit.save(_decision(detail, keepState: entry.value));
-                  }
-                } else if (repo != null) {
-                  try {
-                    final detail = await repo.detail(entry.key);
-                    await repo.save(
-                      UserDecision(
-                        fileId: entry.key,
-                        keepState: entry.value,
-                        userSpeciesId: detail.decision?.userSpeciesId,
-                        userSpecies: detail.decision?.userSpecies,
-                        userScore: detail.decision?.userScore,
-                        userTags: detail.userTags,
-                      ),
-                    );
-                  } catch (_) {}
-                }
-              }
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openEditor(BuildContext context, ReviewDetail detail) async {
     if (!_ownsPhotoContext(context)) return;
     final currentName = _species.text.trim().isNotEmpty
@@ -1031,7 +1092,115 @@ class _ViewState extends State<_View> {
     return owner == null || BirdCompanionScope.of(context).deviceSessionCubit.state.device?.id == owner;
   }
 
+  Future<void> _openLegacyFullScreen(BuildContext context, ReviewDetail detail) => guardBirdNavigation(
+    context,
+    () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'review/enlarge'),
+        builder: (_) => _LegacyDarkEnlargePage(
+          photo: detail.photo.summary,
+          media: widget.media,
+        ),
+      ),
+    ),
+  );
+
   Future<List<SpeciesCandidate>> _searchMultiBirdSpecies(String query) => BirdCompanionScope.of(context).photoRepository.searchSpecies(query);
+}
+
+class _LegacyDarkEnlargePage extends StatefulWidget {
+  const _LegacyDarkEnlargePage({required this.photo, required this.media});
+
+  final PhotoSummary photo;
+  final ReviewMediaContext media;
+
+  @override
+  State<_LegacyDarkEnlargePage> createState() => _LegacyDarkEnlargePageState();
+}
+
+class _LegacyDarkEnlargePageState extends State<_LegacyDarkEnlargePage> {
+  final _transform = TransformationController();
+  Offset? _doubleTapPosition;
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTap(Size viewport) {
+    final currentScale = _transform.value.getMaxScaleOnAxis();
+    if (currentScale > 1.35) {
+      setState(() => _transform.value = Matrix4.identity());
+      return;
+    }
+    const targetScale = 3.0;
+    final focus = _doubleTapPosition ?? Offset(viewport.width / 2, viewport.height / 2);
+    final dx = (viewport.width / 2 - focus.dx * targetScale).clamp(viewport.width * (1 - targetScale), 0.0);
+    final dy = (viewport.height / 2 - focus.dy * targetScale).clamp(viewport.height * (1 - targetScale), 0.0);
+    setState(() {
+      _transform.value = Matrix4.identity()
+        ..translateByDouble(dx, dy, 0, 1)
+        ..scaleByDouble(targetScale, targetScale, 1, 1);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: TaskUi.darkBg,
+      appBar: AppBar(
+        backgroundColor: TaskUi.darkBg,
+        foregroundColor: TaskUi.darkInk,
+        iconTheme: const IconThemeData(color: TaskUi.darkInk),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        leading: const BackButton(color: TaskUi.darkInk),
+        centerTitle: true,
+        title: Text(
+          widget.photo.displaySpecies ?? '查看大图',
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: TaskUi.darkInk),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewport = Size(constraints.maxWidth, constraints.maxHeight);
+            return GestureDetector(
+              onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
+              onDoubleTap: () => _handleDoubleTap(viewport),
+              child: InteractiveViewer(
+                transformationController: _transform,
+                minScale: 1,
+                maxScale: 6,
+                child: SizedBox(
+                  width: viewport.width,
+                  height: viewport.height,
+                  child: ProgressivePhotoImage(
+                    photo: widget.photo,
+                    kind: MediaAssetKind.preview,
+                    loader: widget.media.loader,
+                    coordinator: widget.media.coordinator,
+                    deviceNamespace: widget.media.deviceNamespace,
+                    allowNetworkFallback: widget.media.allowNetworkFallback,
+                    fallbackToThumbnail: true,
+                    fit: BoxFit.contain,
+                    missingBuilder: (_) => const ColoredBox(color: TaskUi.darkBg),
+                    placeholderBuilder: (_) => const ColoredBox(
+                      color: TaskUi.darkBg,
+                      child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF7EE0A3))),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 class _DetailMenuItem extends StatelessWidget {
