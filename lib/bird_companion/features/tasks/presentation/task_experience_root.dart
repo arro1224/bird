@@ -33,6 +33,7 @@ import 'package:aves/bird_companion/features/tasks/presentation/pages/production
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_sync_result_sheet.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_sync_job_summary_sheet.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/repository_task_experience_controller.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_live_slot.dart';
 import 'package:flutter/material.dart';
 
 /// Production task tab backed by the box storage, project and job APIs.
@@ -440,6 +441,18 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               onOpenHelpCenter: () => Navigator.of(context).pushNamed<void>(BirdRoutes.settingsHelp),
               defaultTargetStorage: _defaultTargetStorage,
               previewPhotos: _previewPhotos,
+              liveSlotBuilder: (context, fallback) {
+                final deps = BirdCompanionScope.of(context);
+                return TaskV5LiveCopySlot(
+                  recovery: deps.copyJobRecovery,
+                  smartFollowRepository: deps.smartFollowRepository,
+                  fallback: fallback,
+                  onActiveFinished: () {
+                    unawaited(_refreshDefaultTargetStorage(force: true));
+                    unawaited(_controller?.refreshFromBox());
+                  },
+                );
+              },
             ),
           ),
         ],

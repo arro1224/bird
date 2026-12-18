@@ -121,6 +121,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
     this.onOpenRecommended,
     this.onOpenPreviewPhoto,
     this.onCopyAllDirectly,
+    this.liveSlotBuilder,
   });
 
   final TaskSummary? task;
@@ -131,6 +132,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
   final VoidCallback? onOpenRecommended;
   final ValueChanged<PhotoSummary>? onOpenPreviewPhoto;
   final VoidCallback? onCopyAllDirectly;
+  final Widget Function(BuildContext context, Widget fallback)? liveSlotBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -199,26 +201,15 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
               ),
             ),
           ],
-          if (previewPhotos.isNotEmpty) ...[
+          if (liveSlotBuilder != null) ...[
             const SizedBox(height: 10),
-            TaskV5PhotoMosaic(
-              photos: previewPhotos,
-              totalCount: total > 0 ? total : null,
-              onTapPhoto: onOpenPreviewPhoto ?? (onOpenReview == null ? null : (_) => onOpenReview!()),
-              onTapMore: onOpenReview,
+            liveSlotBuilder!(
+              context,
+              _buildPhotoFallback(total, speciesNames),
             ),
-          ],
-          if (speciesNames != null) ...[
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: onOpenReview,
-              child: Text(
-                speciesNames,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 17, color: TaskUi.ink2, height: 1.35),
-              ),
-            ),
+          ] else if (previewPhotos.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _buildPhotoFallback(total, speciesNames),
           ],
           const SizedBox(height: 12),
           // 开放双栏分账（去小字解释，主数字与分类名大幅放大；细则收进帮助）
@@ -386,6 +377,33 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPhotoFallback(int total, String? speciesNames) {
+    if (previewPhotos.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TaskV5PhotoMosaic(
+          photos: previewPhotos,
+          totalCount: total > 0 ? total : null,
+          onTapPhoto: onOpenPreviewPhoto ?? (onOpenReview == null ? null : (_) => onOpenReview!()),
+          onTapMore: onOpenReview,
+        ),
+        if (speciesNames != null) ...[
+          const SizedBox(height: 8),
+          GestureDetector(
+            onTap: onOpenReview,
+            child: Text(
+              speciesNames,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, color: TaskUi.ink2, height: 1.35),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
