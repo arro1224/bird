@@ -35,6 +35,7 @@ class TaskHomePage extends StatelessWidget {
     this.onOpenHelpCenter,
     this.defaultTargetStorage,
     this.previewPhotos = const [],
+    this.liveSlotBuilder,
   });
 
   final TaskExperienceController controller;
@@ -54,6 +55,7 @@ class TaskHomePage extends StatelessWidget {
   final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
   final List<PhotoSummary> previewPhotos;
+  final Widget Function(BuildContext context, Widget fallback)? liveSlotBuilder;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -107,6 +109,7 @@ class TaskHomePage extends StatelessWidget {
                   defaultTargetStorage: defaultTargetStorage,
                   previewPhotos: previewPhotos,
                   onOpenPreviewPhoto: onOpenPreviewPhoto,
+                  liveSlotBuilder: liveSlotBuilder,
                 ),
                 if (isOffline) ...[
                   _offlineSections(context),

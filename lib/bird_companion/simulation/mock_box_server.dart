@@ -7,6 +7,7 @@ import 'package:aves/bird_companion/features/connection/domain/request_id_factor
 
 import 'repair_acceptance_profile.dart';
 import 'mock_history.dart';
+import 'mock_multibird.dart';
 import 'repair_acceptance_workflow.dart';
 
 export 'repair_acceptance_profile.dart';
@@ -174,6 +175,7 @@ class MockBoxServer {
   final Map<HttpRequest, Map<String, dynamic>> _bufferedBatchBodies = {};
   final Map<String, String> _batchIdempotentParameters = {};
   final Map<String, int> _projectVersions = {};
+  int _projectVersion(String projectId) => _projectVersions[projectId] ?? (embeddedDemo ? 1 : 0);
   final Set<WebSocket> _eventSockets = {};
   final Map<String, int> _assetRevisions = {};
   Future<void> _stateWrite = Future<void>.value();
@@ -407,6 +409,18 @@ class MockBoxServer {
   }
 
   late final _maintenance = MockHistory(_clock);
+  late final _demoMultiBird = MockMultiBird(
+    _clock,
+    deviceId: deviceId,
+    readProjectVersion: _projectVersion,
+    advanceProjectVersion: (projectId) {
+      _advanceProjectVersion(projectId);
+      if (_currentCreatedProjectId != null && _currentCreatedProjectId != projectId) {
+        _advanceProjectVersion(_currentCreatedProjectId!);
+      }
+      return _projectVersion(projectId);
+    },
+  );
 
   Future<void> _handle(HttpRequest request) async {
     if (logRequests) {
@@ -566,6 +580,58 @@ class MockBoxServer {
         'expires_at': _clock().toUtc().add(signedUrlLifetime).toIso8601String(),
       });
       return;
+    }
+    if (embeddedDemo) {
+      if (method == 'GET' && path == '/api/v1/recognition-capabilities') {
+        await _json(request, HttpStatus.ok, _demoMultiBird.capabilitiesData());
+        return;
+      }
+      final mbSnap = RegExp(r'^/api/v1/files/([^/]+)/bird-recognition$').firstMatch(path);
+      if (method == 'GET' && mbSnap != null) {
+        final fileId = Uri.decodeComponent(mbSnap.group(1)!);
+        final photo = _photosById[fileId];
+        if (photo == null) {
+          await _json(request, HttpStatus.notFound, {'error_code': 'not_found', 'error_message': 'Photo not found'}, envelope: false);
+          return;
+        }
+        await _json(request, HttpStatus.ok, _demoMultiBird.snapshotFor(photo, _decisions[fileId]));
+        return;
+      }
+      final mbDecision = RegExp(r'^/api/v1/files/([^/]+)/bird-recognition/subjects/([^/]+)/decision$').firstMatch(path);
+      if (method == 'POST' && mbDecision != null) {
+        final fileId = Uri.decodeComponent(mbDecision.group(1)!);
+        final subjectId = Uri.decodeComponent(mbDecision.group(2)!);
+        final photo = _photosById[fileId];
+        if (photo == null) {
+          await _json(request, HttpStatus.notFound, {'error_code': 'not_found', 'error_message': 'Photo not found'}, envelope: false);
+          return;
+        }
+        final body = await _requestJson(request);
+        final receipt = _demoMultiBird.applyDecision(photo: photo, decision: _decisions[fileId], subjectId: subjectId, body: body);
+        if (receipt == null) {
+          await _json(request, HttpStatus.notFound, {'error_code': 'subject_not_found', 'error_message': 'Subject not found'}, envelope: false);
+          return;
+        }
+        await _persistState();
+        await _json(request, HttpStatus.ok, receipt);
+        return;
+      }
+      final mbHistory = RegExp(r'^/api/v1/files/([^/]+)/bird-recognition/history$').firstMatch(path);
+      if (method == 'GET' && mbHistory != null) {
+        final fileId = Uri.decodeComponent(mbHistory.group(1)!);
+        final after = int.tryParse(request.uri.queryParameters['after_event_seq'] ?? '') ?? 0;
+        final pageSize = int.tryParse(request.uri.queryParameters['page_size'] ?? '') ?? 50;
+        await _json(request, HttpStatus.ok, _demoMultiBird.historyFor(fileId, after: after, pageSize: pageSize));
+        return;
+      }
+      final mbSummaries = RegExp(r'^/api/v1/projects/([^/]+)/bird-recognition-summaries/query$').firstMatch(path);
+      if (method == 'POST' && mbSummaries != null) {
+        final projectId = Uri.decodeComponent(mbSummaries.group(1)!);
+        final body = await _requestJson(request);
+        final fileIds = (body['file_ids'] as List? ?? const []).map((e) => e.toString()).toList(growable: false);
+        await _json(request, HttpStatus.ok, _demoMultiBird.summariesFor(fileIds, _photosById, _decisions, targetProjectId: projectId));
+        return;
+      }
     }
     if (await _handleDemoExtensions(request, method, path)) return;
     if (method == 'GET' && path == '/api/v1/projects/current') {
@@ -870,11 +936,12 @@ class MockBoxServer {
     }
     final projectFiles = RegExp(r'^/api/v1/projects/([^/]+)/files$').firstMatch(path);
     if (method == 'GET' && projectFiles != null) {
-      if (!_isKnownBatch(projectFiles.group(1)!)) {
-        await _notFound(request, 'Unknown project: ${projectFiles.group(1)}');
+      final projectId = Uri.decodeComponent(projectFiles.group(1)!);
+      if (!_isKnownBatch(projectId)) {
+        await _notFound(request, 'Unknown project: $projectId');
         return;
       }
-      await _json(request, HttpStatus.ok, _photoPage(request.uri.queryParameters));
+      await _json(request, HttpStatus.ok, _photoPage(request.uri.queryParameters, projectId: projectId));
       return;
     }
 
@@ -2756,7 +2823,7 @@ class MockBoxServer {
   Map<String, dynamic> _currentBatch() {
     return {
       'project_id': 'mock-batch-current',
-      'version': _projectVersions['mock-batch-current'] ?? 0,
+      'version': _projectVersion('mock-batch-current'),
       'name': acceptanceProfile == null ? '2026.07.16 崇明东滩' : '返修验收 ${acceptanceProfile!.total} 张',
       'created_at': '2026-07-16T06:12:00Z',
       'state': 'ready_to_review',
@@ -2773,7 +2840,7 @@ class MockBoxServer {
   List<Map<String, dynamic>> _historyBatches() => [
     {
       'project_id': 'mock-batch-history-01',
-      'version': _projectVersions['mock-batch-history-01'] ?? 0,
+      'version': _projectVersion('mock-batch-history-01'),
       'name': '杭州湾湿地',
       'created_at': '2026-07-10T06:30:00Z',
       'state': 'completed',
@@ -2892,13 +2959,14 @@ class MockBoxServer {
       ) ??
       '';
 
-  Map<String, dynamic> _photoPage(Map<String, String> query) {
+  Map<String, dynamic> _photoPage(Map<String, String> query, {String? projectId}) {
     var items = _photos.where((photo) => _matches(photo, query)).toList(growable: false);
     items = [...items]..sort((left, right) => _compare(left, right, query['sort']));
     final pageSize = (int.tryParse(query['page_size'] ?? '') ?? 60).clamp(1, 200);
     final cursor = (int.tryParse(query['cursor'] ?? '') ?? 0).clamp(0, items.length);
     final end = min(cursor + pageSize, items.length);
     return {
+      if (projectId != null) 'version': _projectVersion(projectId),
       'items': items.sublist(cursor, end).map(_withFreshSignedReferences).toList(growable: false),
       'has_more': end < items.length,
       if (end < items.length) 'next_cursor': '$end',
@@ -3087,7 +3155,7 @@ class MockBoxServer {
   }
 
   void _advanceProjectVersion(String projectId) {
-    final next = (_projectVersions[projectId] ?? 0) + 1;
+    final next = _projectVersion(projectId) + 1;
     _projectVersions[projectId] = next;
     _createdProjects[projectId]?['version'] = next;
   }
@@ -3098,7 +3166,7 @@ class MockBoxServer {
       await _notFound(request, 'Unknown project: $projectId');
       return;
     }
-    final currentVersion = _projectVersions[projectId] ?? 0;
+    final currentVersion = _projectVersion(projectId);
     if (body['version'] is! int || (body['version'] as int) < 0) {
       await _json(request, HttpStatus.unprocessableEntity, {'error_code': 'project_version_required', 'error_message': 'A project version is required.'}, envelope: false);
       return;
@@ -3157,7 +3225,7 @@ class MockBoxServer {
     await _json(request, HttpStatus.ok, {
       'succeeded_ids': succeeded,
       'failed': failed,
-      'version': _projectVersions[projectId] ?? 0,
+      'version': _projectVersion(projectId),
     });
   }
 
