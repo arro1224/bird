@@ -59,13 +59,13 @@ void main() {
   testWidgets('multi-target badge and primary species preserve photo-level score', (tester) async {
     await tile(tester, summaryFor('photo', 12));
     expect(find.text('多目标 · 4'), findsOneWidget);
-    expect(find.text('主鸟 · 白鹭'), findsOneWidget);
+    expect(find.text('白鹭'), findsOneWidget);
     expect(find.text('4.7'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('single bird has primary summary without a multi-target badge', (tester) async {
     await tile(tester, summaryFor('photo', 12, count: 1));
-    expect(find.text('主鸟 · 白鹭'), findsOneWidget);
+    expect(find.text('白鹭'), findsOneWidget);
     expect(find.textContaining('多目标'), findsNothing);
   });
   for (final id in ['summary_zero', 'summary_pending', 'summary_processing', 'summary_failed']) {
@@ -131,7 +131,7 @@ void main() {
     expect(find.text('4目标'), findsOneWidget);
     final score = tester.getRect(find.text('4.7'));
     final status = tester.getRect(find.text('需要确认'));
-    final species = tester.getRect(find.text('主鸟 · 白鹭'));
+    final species = tester.getRect(find.text('白鹭'));
     expect(score.overlaps(status), false);
     expect(score.overlaps(species), false);
   });

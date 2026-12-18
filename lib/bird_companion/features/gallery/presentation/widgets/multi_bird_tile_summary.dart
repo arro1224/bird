@@ -12,9 +12,7 @@ class MultiBirdTileSummary extends StatelessWidget {
   String? get speciesLabel => summary.availability == MultiBirdSummaryAvailability.ready && summary.candidateCount! > 0
       ? summary.primarySubjectId == null
             ? '未指定主鸟'
-            : summary.primaryDisplaySpecies == null
-            ? '主鸟待识别'
-            : '主鸟 · ${summary.primaryDisplaySpecies}'
+            : summary.primaryDisplaySpecies ?? '主鸟待识别'
       : null;
 
   String? get badgeLabel => switch (summary.availability) {

@@ -91,6 +91,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
         if (widget.showBoxes && aligned && focus == null)
           if (!widget.inspection) ...snapshot!.subjects else ?selected,
       ];
+      final showOrdinals = (snapshot?.candidateCount ?? 0) > 1;
       final limitedFrames = allSubjects.length > MultiBirdPhotoCanvas.maxPaintedSubjects;
       final subjects = limitedFrames ? allSubjects.take(MultiBirdPhotoCanvas.maxPaintedSubjects - 1).toList() : allSubjects;
       if (limitedFrames) {
@@ -163,20 +164,21 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                       ),
                     ),
                   ),
-                  Positioned(
-                    left: geometry.subjectRect(subject.box).left.clamp(geometry.imageRect.left, (geometry.imageRect.right - 72).clamp(geometry.imageRect.left, double.infinity)),
-                    top: (geometry.subjectRect(subject.box).top - 24).clamp(geometry.imageRect.top, (geometry.imageRect.bottom - 24).clamp(geometry.imageRect.top, double.infinity)),
-                    child: IgnorePointer(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(color: subject.id == widget.selectedId ? AppColors.brand : AppColors.paperStrong.withValues(alpha: .92), borderRadius: BorderRadius.circular(5)),
-                        child: Text(
-                          '${subject.ordinal}${!widget.inspection && subject.id == snapshot!.primarySubjectId ? ' 主鸟' : ''}',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: subject.id == widget.selectedId ? Colors.white : AppColors.ink),
+                  if (showOrdinals)
+                    Positioned(
+                      left: geometry.subjectRect(subject.box).left.clamp(geometry.imageRect.left, (geometry.imageRect.right - 72).clamp(geometry.imageRect.left, double.infinity)),
+                      top: (geometry.subjectRect(subject.box).top - 24).clamp(geometry.imageRect.top, (geometry.imageRect.bottom - 24).clamp(geometry.imageRect.top, double.infinity)),
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(color: subject.id == widget.selectedId ? AppColors.brand : AppColors.paperStrong.withValues(alpha: .92), borderRadius: BorderRadius.circular(5)),
+                          child: Text(
+                            subject.ordinal.toString(),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: subject.id == widget.selectedId ? Colors.white : AppColors.ink),
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
                 if (limitedFrames)
                   const Positioned(
