@@ -21,7 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-/// V5 屏 3：连拍组列表（纯白缩进细线高密列表 + 三栏分账 + 快选模式 + 底部存盘栏）。
+/// V5 屏 3：连拍组列表（纯白缩进细线高密列表 + 三栏分账 + 一键留首推 + 底部存盘栏）。
 class GroupReviewPage extends StatelessWidget {
   const GroupReviewPage({
     super.key,
@@ -87,7 +87,6 @@ class _GroupReviewV5View extends StatefulWidget {
 class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
   GroupReviewBucket _bucket = GroupReviewBucket.uncertain;
   bool _bucketInitialized = false;
-  bool _quickMode = false;
   int _quota = 1;
 
   String get _quotaLabel => switch (_quota) {
@@ -140,7 +139,14 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _topBar(context, title: title, totalCount: groups.length),
+              _topBar(
+                context,
+                title: title,
+                totalCount: groups.length,
+                busy: state.actingGroupId != null,
+                canKeepRecommended: visible.isNotEmpty && state.actingGroupId == null,
+                onKeepRecommended: () => _keepVisibleRecommended(context, visible),
+              ),
               GroupReviewV5TabsLine(
                 active: _bucket,
                 uncertainCount: uncertain.length,
@@ -170,7 +176,14 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
     ),
   );
 
-  Widget _topBar(BuildContext context, {required String title, required int totalCount}) {
+  Widget _topBar(
+    BuildContext context, {
+    required String title,
+    required int totalCount,
+    required bool busy,
+    required bool canKeepRecommended,
+    required VoidCallback onKeepRecommended,
+  }) {
     final topPad = MediaQuery.paddingOf(context).top;
     return Container(
       color: TaskUi.canvas,
@@ -202,7 +215,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
                 style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink, height: 1.18),
               ),
               Text(
-                _quickMode ? '快选模式' : '共 $totalCount 处',
+                '共 $totalCount 处连拍',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -215,15 +228,16 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
             ],
           ),
           trailing: TextButton(
-            key: const Key('group-review-v5-toggle-quick'),
-            onPressed: () => setState(() => _quickMode = !_quickMode),
+            key: const Key('group-review-v5-keep-recommended'),
+            onPressed: canKeepRecommended ? onKeepRecommended : null,
             style: TextButton.styleFrom(
               foregroundColor: TaskUi.brandInk,
+              disabledForegroundColor: TaskUi.ink3,
               minimumSize: const Size(0, TaskUi.minTouch),
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+              textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w600),
             ),
-            child: Text(_quickMode ? '回组看' : '切快选'),
+            child: Text(busy ? '处理中' : '留首推'),
           ),
         ),
       ),
@@ -310,11 +324,8 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
         return GroupReviewV5BurstRow(
           group: group,
           media: widget.media,
-          quickMode: _quickMode,
-          busy: state.actingGroupId != null,
           showDivider: index != visible.length - 1,
           onOpenGroup: () => _openGroupDarkroom(context, group),
-          onQuickKeep: () => _quickKeepGroup(context, group),
         );
       },
     );
@@ -353,13 +364,17 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
     }
   }
 
-  Future<void> _quickKeepGroup(BuildContext context, BirdGroup group) async {
-    final orderedIds = _orderedPhotoIds(group);
-    if (orderedIds.isEmpty) return;
+  Future<void> _keepVisibleRecommended(BuildContext context, List<BirdGroup> groups) async {
+    if (groups.isEmpty) return;
     final cubit = context.read<GroupReviewCubit>();
-    final takeCount = _quota == 0 ? 1 : _quota.clamp(1, orderedIds.length);
-    for (final id in orderedIds.take(takeCount)) {
-      await cubit.markFile(group, id, KeepState.keep);
+    for (final group in groups) {
+      final orderedIds = _orderedPhotoIds(group);
+      if (orderedIds.isEmpty) continue;
+      final takeCount = _quota == 0 ? 1 : _quota.clamp(1, orderedIds.length);
+      for (final id in orderedIds.take(takeCount)) {
+        await cubit.markFile(group, id, KeepState.keep);
+        if (!mounted) return;
+      }
     }
   }
 

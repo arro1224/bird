@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('屏 3 连拍分组页：3 Tab 筛选、配额弹层、快选模式与底栏同步', (tester) async {
+  testWidgets('屏 3 连拍分组页：3 Tab 筛选、配额弹层、一键留首推与底栏同步', (tester) async {
     final repo = _V5ReviewRepository();
     await tester.pumpWidget(
       _wrap(
@@ -47,13 +47,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('2 张'), findsWidgets);
 
-    // 切快选模式并点快捷保留，底栏数量即时更新
-    await tester.tap(find.byKey(const Key('group-review-v5-toggle-quick')));
+    // 点击右上角「留首推」按当前配额（每组 2 张）一键保留可见组首选，底栏数量即时更新
+    expect(find.text('留首推'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('group-review-v5-keep-recommended')));
     await tester.pumpAndSettle();
-    expect(find.text('回组看'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('group-review-quick-keep-g1')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('2 张'), findsWidgets);
+    expect(find.textContaining('3 张'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

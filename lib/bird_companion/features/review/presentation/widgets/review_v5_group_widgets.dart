@@ -160,20 +160,14 @@ class GroupReviewV5BurstRow extends StatelessWidget {
     super.key,
     required this.group,
     required this.media,
-    required this.quickMode,
-    required this.busy,
     required this.showDivider,
     required this.onOpenGroup,
-    this.onQuickKeep,
   });
 
   final BirdGroup group;
   final ReviewMediaContext media;
-  final bool quickMode;
-  final bool busy;
   final bool showDivider;
   final VoidCallback onOpenGroup;
-  final VoidCallback? onQuickKeep;
 
   @override
   Widget build(BuildContext context) {
@@ -302,7 +296,7 @@ class GroupReviewV5BurstRow extends StatelessWidget {
                                   ),
                                 ),
                                 Text(
-                                  quickMode ? '进组细看' : (frameCount > 1 ? '进组对比' : '进暗室看'),
+                                  frameCount > 1 ? '进组对比' : '进暗室看',
                                   style: const TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w500,
@@ -320,22 +314,6 @@ class GroupReviewV5BurstRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (quickMode && onQuickKeep != null) ...[
-                const SizedBox(width: 8),
-                TextButton(
-                  key: Key('group-review-quick-keep-${group.id}'),
-                  onPressed: busy ? null : onQuickKeep,
-                  style: TextButton.styleFrom(
-                    foregroundColor: TaskUi.brandInk,
-                    backgroundColor: TaskUi.brandSoft,
-                    minimumSize: const Size(0, TaskUi.minTouch),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  child: const Text('留暂推'),
-                ),
-              ],
             ],
           ),
         ),
@@ -478,7 +456,7 @@ Future<int?> showGroupQuotaV5Sheet(BuildContext context, {required int currentQu
   ),
   builder: (sheetContext) {
     const options = [
-      (quota: 1, label: '每组默认留 1 张精选', sub: '最省硬盘空间，快选时留每组第 1 推荐'),
+      (quota: 1, label: '每组默认留 1 张精选', sub: '最省硬盘空间，留首推时保留每组第 1 推荐'),
       (quota: 2, label: '每组默认留 2 张精选', sub: '姿态难分时保留前 2 张清晰照片'),
       (quota: 0, label: '不限张数，组内自行选', sub: '完全由你进暗室逐张定夺'),
     ];
