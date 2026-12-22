@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('multibird-box-$second')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '池鹭');
-    expect(find.text('主鸟：1 号'), findsOneWidget);
+    expect(find.text('主要对象：1 号'), findsOneWidget);
     expect(saves, 0);
     expect(repo.reads, 1);
     await tester.ensureVisible(find.text('保留照片'));

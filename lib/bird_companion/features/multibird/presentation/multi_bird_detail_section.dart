@@ -34,6 +34,9 @@ class MultiBirdDetailSection extends StatefulWidget {
     this.filmstrip,
     this.cueText,
     this.alternateRow,
+    this.pinPhotoHeader = false,
+    this.pinBottomActions = false,
+    this.topBanners = const [],
     this.changes,
     this.refreshes,
     this.devices,
@@ -56,6 +59,9 @@ class MultiBirdDetailSection extends StatefulWidget {
   final Widget legacyContent, photoActions, moreInformation;
   final Widget? filmstrip, alternateRow;
   final String? cueText;
+  final bool pinPhotoHeader;
+  final bool pinBottomActions;
+  final List<Widget> topBanners;
   final ReviewMediaContext media;
   final bool showBoxes, navigationEnabled;
   final Stream<AppDataChange>? changes;
@@ -74,6 +80,7 @@ class MultiBirdDetailSection extends StatefulWidget {
 class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
   late MultiBirdDetailCubit _cubit;
   final _detailsKey = GlobalKey();
+  final _infoScrollController = ScrollController();
   bool _openingEditor = false;
   bool _eyeZoomed = false;
   StreamSubscription<void>? _decisionChanges;
@@ -230,6 +237,7 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository || oldWidget.projectId != widget.projectId || oldWidget.photo.summary.id != widget.photo.summary.id || oldWidget.media.deviceNamespace != widget.media.deviceNamespace) {
       _eyeZoomed = false;
+      if (_infoScrollController.hasClients) _infoScrollController.jumpTo(0);
       unawaited(_cubit.close());
       _create();
     } else {
@@ -241,6 +249,7 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
   void dispose() {
     unawaited(_decisionChanges?.cancel());
     unawaited(_cubit.close());
+    _infoScrollController.dispose();
     super.dispose();
   }
 
@@ -276,38 +285,48 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
     listener: (_, state) {
       if (state.phase == MultiBirdDetailPhase.sessionChanged) widget.onSessionChanged?.call();
     },
-    builder: (context, state) {
-      final pending = _pending;
-      MultiBirdPendingWrite? last;
-      try {
-        last = _offline?.lastAppliedDecision(widget.projectId, widget.photo.summary.id);
-      } catch (_) {
-        /* An unreadable journal never enables undo. */
-      }
-      if (state.phase == MultiBirdDetailPhase.unsupported) {
-        final historyDevice = widget.media.deviceNamespace;
-        final history = _actions != null && state.result?.capabilities?.history == true && historyDevice != null;
-        if (pending == null && !history) return widget.legacyContent;
-        return Column(children: [if (pending != null) _pendingNotice(pending), if (history) _historyLink(historyDevice), widget.legacyContent]);
-      }
-      final snapshot = state.snapshot;
-      final active = state.selected;
-      final blocked = state.phase == MultiBirdDetailPhase.sessionChanged;
-      final canEditActive = _actions != null &&
-          !blocked &&
-          pending == null &&
-          (state.result?.source == MultiBirdReadSource.remote || _offline != null && state.result?.source == MultiBirdReadSource.cache) &&
-          state.result?.capabilities?.subjectDecision == true &&
-          active?.classification.canEditSpecies == true;
-      final isMultiTarget = snapshot != null && (snapshot.subjects.length > 1 || snapshot.primarySubjectId == null);
-
-      return Material(
-        color: TaskUi.darkBg,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (snapshot != null && (state.result!.isStale || snapshot.truncated))
-              Padding(
+    builder: (context, state) => LayoutBuilder(
+      builder: (context, constraints) {
+        final minPinnedHeight = widget.pinBottomActions ? 440.0 : 380.0;
+        final usePinnedLayout = widget.pinPhotoHeader && constraints.hasBoundedHeight && constraints.maxHeight >= minPinnedHeight;
+        final photoMaxHeight = usePinnedLayout
+            ? (constraints.maxHeight * (widget.pinBottomActions ? 0.38 : 0.44)).clamp(180.0, widget.pinBottomActions ? 290.0 : 340.0)
+            : null;
+        final pending = _pending;
+        MultiBirdPendingWrite? last;
+        try {
+          last = _offline?.lastAppliedDecision(widget.projectId, widget.photo.summary.id);
+        } catch (_) {
+          /* An unreadable journal never enables undo. */
+        }
+        if (state.phase == MultiBirdDetailPhase.unsupported) {
+          final historyDevice = widget.media.deviceNamespace;
+          final history = _actions != null && state.result?.capabilities?.history == true && historyDevice != null;
+          if (pending == null && !history) return widget.legacyContent;
+          if (usePinnedLayout) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (pending != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: _pendingNotice(pending)),
+                if (history) Align(alignment: Alignment.centerLeft, child: _historyLink(historyDevice)),
+                Expanded(child: widget.legacyContent),
+              ],
+            );
+          }
+          return Column(children: [if (pending != null) _pendingNotice(pending), if (history) _historyLink(historyDevice), widget.legacyContent]);
+        }
+        final snapshot = state.snapshot;
+        final active = state.selected;
+        final blocked = state.phase == MultiBirdDetailPhase.sessionChanged;
+        final canEditActive = _actions != null &&
+            !blocked &&
+            pending == null &&
+            (state.result?.source == MultiBirdReadSource.remote || _offline != null && state.result?.source == MultiBirdReadSource.cache) &&
+            state.result?.capabilities?.subjectDecision == true &&
+            active?.classification.canEditSpecies == true;
+        final isMultiTarget = snapshot != null && (snapshot.subjects.length > 1 || snapshot.primarySubjectId == null);
+        final staleOrTruncatedBanner = snapshot != null && (state.result!.isStale || snapshot.truncated)
+            ? Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,169 +347,174 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
                       ),
                   ],
                 ),
-              ),
-            MultiBirdPhotoCanvas(
-              photo: widget.photo,
-              snapshot: snapshot,
-              selectedId: state.selectedId,
-              onSelect: _cubit.select,
-              showBoxes: state.showBoxes,
-              media: widget.media,
-              imageBuilder: widget.imageBuilder,
-              onPrevious: widget.onPrevious,
-              onNext: widget.onNext,
-              navigationEnabled: widget.navigationEnabled && !blocked,
-              onEnlarge: blocked ? null : _enlarge,
-              cueText: widget.cueText,
-              eyeZoomed: _eyeZoomed,
-              onToggleEyeZoom: () => setState(() => _eyeZoomed = !_eyeZoomed),
+              )
+            : null;
+        final photoStage = MultiBirdPhotoCanvas(
+          key: const Key('photo-detail-pinned-stage'),
+          photo: widget.photo,
+          snapshot: snapshot,
+          selectedId: state.selectedId,
+          onSelect: _cubit.select,
+          showBoxes: state.showBoxes,
+          media: widget.media,
+          imageBuilder: widget.imageBuilder,
+          onPrevious: widget.onPrevious,
+          onNext: widget.onNext,
+          navigationEnabled: widget.navigationEnabled && !blocked,
+          onEnlarge: blocked ? null : _enlarge,
+          cueText: widget.cueText,
+          eyeZoomed: _eyeZoomed,
+          onToggleEyeZoom: () => setState(() => _eyeZoomed = !_eyeZoomed),
+          maxHeight: photoMaxHeight,
+        );
+        final infoChildren = <Widget>[
+          ...widget.topBanners,
+          if (usePinnedLayout && staleOrTruncatedBanner != null) staleOrTruncatedBanner,
+          // 紧贴大图下方的轻量暗室工具细带：目标摘要 + 看大图(看这只/看原图) + 隐藏鸟框
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: TaskUi.darkSep, width: 1)),
             ),
-            // 紧贴大图下方的轻量暗室工具细带：目标摘要 + 看大图(看这只/看原图) + 隐藏鸟框
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: TaskUi.darkSep, width: 1)),
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 2,
-                children: [
-                  snapshot == null
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 10),
-                          child: Text('正在读取画面目标…', style: TextStyle(fontSize: 14, color: TaskUi.darkInk2)),
-                        )
-                      : Wrap(
-                          spacing: 10,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              snapshot.detectionStatus != MultiBirdDetectionStatus.completed || snapshot.candidateCount == 0
-                                  ? '照片识别结果'
-                                  : snapshot.truncated
-                                  ? '显示 ${snapshot.candidateCount} 个目标'
-                                  : snapshot.candidateCount == 1
-                                  ? '单鸟目标'
-                                  : '${snapshot.candidateCount} 个目标',
-                              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
-                            ),
-                            Text(
-                              snapshot.primarySubject == null ? '暂无主鸟' : '主鸟：${snapshot.primarySubject!.ordinal} 号',
-                              style: const TextStyle(fontSize: 14, color: TaskUi.darkInk2),
-                            ),
-                          ],
-                        ),
-                  Wrap(
-                    spacing: 2,
-                    runSpacing: 0,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (!blocked)
-                        TextButton.icon(
-                          key: const ValueKey('multibird-enlarge'),
-                          onPressed: _enlarge,
-                          style: TextButton.styleFrom(
-                            foregroundColor: TaskUi.darkInk2,
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                snapshot == null
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 10),
+                        child: Text('正在识别照片中的鸟…', style: TextStyle(fontSize: 14.5, color: TaskUi.darkInk2)),
+                      )
+                    : Wrap(
+                        spacing: 10,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            snapshot.detectionStatus != MultiBirdDetectionStatus.completed || snapshot.candidateCount == 0
+                                ? '照片识别结果'
+                                : snapshot.truncated
+                                ? '当前显示 ${snapshot.candidateCount} 只鸟'
+                                : '照片中检测到 ${snapshot.candidateCount} 只鸟',
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
                           ),
-                          icon: const Icon(Icons.fullscreen_rounded, size: 18),
-                          label: const Text('看大图'),
-                        ),
-                      if (snapshot != null && snapshot.subjects.isNotEmpty)
-                        TextButton.icon(
-                          key: const ValueKey('multibird-box-toggle'),
-                          onPressed: () => _cubit.setBoxes(!state.showBoxes),
-                          style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xFF7EE0A3),
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+                          Text(
+                            snapshot.primarySubject == null ? '暂无主要对象' : '主要对象：${snapshot.primarySubject!.ordinal} 号',
+                            style: const TextStyle(fontSize: 14.5, color: TaskUi.darkInk2),
                           ),
-                          icon: Icon(state.showBoxes ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 17),
-                          label: Text(state.showBoxes ? '隐藏鸟框' : '显示鸟框'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            // 场景微调 ①：连拍 / 任务入口自动带 6 帧胶片条，相册入口自动隐藏
-            if (widget.filmstrip != null) widget.filmstrip!,
-            // 场景微调 ②：多鸟照片才显示目标切换胶囊，单鸟不占额外高度
-            if (snapshot != null && snapshot.subjects.isNotEmpty && isMultiTarget)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                child: _Selector(state: state, onSelect: _cubit.select),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (state.phase == MultiBirdDetailPhase.loading)
-                    const _Notice(icon: Icons.hourglass_top, title: '正在读取识别结果', text: '照片级操作仍作用于整张照片。'),
-                  if (state.phase == MultiBirdDetailPhase.failed || state.phase == MultiBirdDetailPhase.unavailable || blocked)
-                    _Notice(
-                      icon: blocked ? Icons.link_off : Icons.info_outline,
-                      title: blocked ? '连接已变化' : '识别结果暂不可用',
-                      text: blocked ? '请返回相册重新打开照片。' : _errorText(state.error),
-                      action: blocked
-                          ? null
-                          : state.error is MultiBirdPhotoVersionChanged
-                          ? '刷新照片'
-                          : '重试',
-                      onAction: blocked
-                          ? null
-                          : state.error is MultiBirdPhotoVersionChanged
-                          ? widget.onReloadPhoto
-                          : () => unawaited(_cubit.load(forceRefresh: true)),
-                    ),
-                  if (snapshot != null && snapshot.detectionStatus != MultiBirdDetectionStatus.completed)
-                    _Notice(
-                      icon: Icons.hourglass_empty,
-                      title: snapshot.detectionStatus == MultiBirdDetectionStatus.failed ? '这次检测未完成' : '正在检测照片',
-                      text: '当前还没有可查看的鸟结果。',
-                      action: '重新加载',
-                      onAction: () => unawaited(_cubit.load(forceRefresh: true)),
-                    ),
-                  if (snapshot != null && snapshot.isNoBird)
-                    _Notice(
-                      icon: Icons.flutter_dash_outlined,
-                      title: state.result!.isStale ? '上次结果未检测到鸟' : '这张照片未检测到鸟',
-                      text: '你仍然可以查看大图、保留照片或添加标签。',
-                      action: '查看大图',
-                      onAction: _enlarge,
-                    ),
-                  if (active != null)
-                    _CurrentSubject(
-                      subject: active,
-                      primaryId: snapshot!.primarySubjectId,
-                      onCandidates: _candidates,
-                      onEnlarge: _enlarge,
-                      onEditSpecies: canEditActive ? (_openingEditor || !widget.navigationEnabled ? null : () => _edit(snapshot, active.id)) : null,
-                      showEditButton: canEditActive,
-                    ),
-                  if (!isMultiTarget && widget.alternateRow != null) widget.alternateRow!,
-                  if (pending != null && !blocked) Padding(padding: const EdgeInsets.only(top: 10), child: _pendingNotice(pending)),
-                  if (last != null && last.undoOf == null && pending == null && !blocked)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const ValueKey('multibird-undo-last'),
-                        style: TextButton.styleFrom(foregroundColor: const Color(0xFFF6C873)),
-                        onPressed: !_openingEditor && widget.navigationEnabled && _offline?.canSynchronizeDecisions == true ? () => _undo(last!) : null,
-                        icon: const Icon(Icons.undo, size: 19),
-                        label: const Text('撤销上次逐鸟修改'),
+                        ],
                       ),
+                Wrap(
+                  spacing: 2,
+                  runSpacing: 0,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!blocked)
+                      TextButton.icon(
+                        key: const ValueKey('multibird-enlarge'),
+                        onPressed: _enlarge,
+                        style: TextButton.styleFrom(
+                          foregroundColor: TaskUi.darkInk2,
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+                        ),
+                        icon: const Icon(Icons.fullscreen_rounded, size: 18),
+                        label: const Text('看大图'),
+                      ),
+                    if (snapshot != null && snapshot.subjects.isNotEmpty)
+                      TextButton.icon(
+                        key: const ValueKey('multibird-box-toggle'),
+                        onPressed: () => _cubit.setBoxes(!state.showBoxes),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF7EE0A3),
+                          minimumSize: const Size(0, 44),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+                        ),
+                        icon: Icon(state.showBoxes ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 17),
+                        label: Text(state.showBoxes ? '隐藏鸟框' : '显示鸟框'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // 场景微调 ①：连拍 / 任务入口自动带 6 帧胶片条，相册入口自动隐藏
+          if (widget.filmstrip != null) widget.filmstrip!,
+          // 场景微调 ②：多鸟照片才显示目标切换胶囊，单鸟不占额外高度
+          if (snapshot != null && snapshot.subjects.isNotEmpty && isMultiTarget)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: _Selector(state: state, onSelect: _cubit.select),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (state.phase == MultiBirdDetailPhase.loading)
+                  const _Notice(icon: Icons.hourglass_top, title: '正在读取识别结果', text: '照片级操作仍作用于整张照片。'),
+                if (state.phase == MultiBirdDetailPhase.failed || state.phase == MultiBirdDetailPhase.unavailable || blocked)
+                  _Notice(
+                    icon: blocked ? Icons.link_off : Icons.info_outline,
+                    title: blocked ? '连接已变化' : '识别结果暂不可用',
+                    text: blocked ? '请返回相册重新打开照片。' : _errorText(state.error),
+                    action: blocked
+                        ? null
+                        : state.error is MultiBirdPhotoVersionChanged
+                        ? '刷新照片'
+                        : '重试',
+                    onAction: blocked
+                        ? null
+                        : state.error is MultiBirdPhotoVersionChanged
+                        ? widget.onReloadPhoto
+                        : () => unawaited(_cubit.load(forceRefresh: true)),
+                  ),
+                if (snapshot != null && snapshot.detectionStatus != MultiBirdDetectionStatus.completed)
+                  _Notice(
+                    icon: Icons.hourglass_empty,
+                    title: snapshot.detectionStatus == MultiBirdDetectionStatus.failed ? '这次检测未完成' : '正在检测照片',
+                    text: '当前还没有可查看的鸟结果。',
+                    action: '重新加载',
+                    onAction: () => unawaited(_cubit.load(forceRefresh: true)),
+                  ),
+                if (snapshot != null && snapshot.isNoBird)
+                  _Notice(
+                    icon: Icons.flutter_dash_outlined,
+                    title: state.result!.isStale ? '上次结果未检测到鸟' : '这张照片未检测到鸟',
+                    text: '你仍然可以查看大图、保留照片或添加标签。',
+                    action: '查看大图',
+                    onAction: _enlarge,
+                  ),
+                if (active != null)
+                  _CurrentSubject(
+                    subject: active,
+                    primaryId: snapshot!.primarySubjectId,
+                    onCandidates: _candidates,
+                    onEnlarge: _enlarge,
+                    onEditSpecies: canEditActive ? (_openingEditor || !widget.navigationEnabled ? null : () => _edit(snapshot, active.id)) : null,
+                    showEditButton: canEditActive,
+                  ),
+                if (!isMultiTarget && widget.alternateRow != null) widget.alternateRow!,
+                if (pending != null && !blocked) Padding(padding: const EdgeInsets.only(top: 10), child: _pendingNotice(pending)),
+                if (last != null && last.undoOf == null && pending == null && !blocked)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('multibird-undo-last'),
+                      style: TextButton.styleFrom(foregroundColor: const Color(0xFFF6C873)),
+                      onPressed: !_openingEditor && widget.navigationEnabled && _offline?.canSynchronizeDecisions == true ? () => _undo(last!) : null,
+                      icon: const Icon(Icons.undo, size: 19),
+                      label: const Text('撤销上次逐鸟修改'),
                     ),
-                  if (snapshot != null && snapshot.subjects.isNotEmpty && active == null)
-                    const _Notice(icon: Icons.touch_app_outlined, title: '选择一个目标查看结果', text: '点选照片中的框或下方编号。'),
+                  ),
+                if (snapshot != null && snapshot.subjects.isNotEmpty && active == null)
+                  const _Notice(icon: Icons.touch_app_outlined, title: '选择一只鸟查看结果', text: '点选照片中的框或下方编号。'),
+                if (!usePinnedLayout || !widget.pinBottomActions) ...[
                   const SizedBox(height: 8),
                   IgnorePointer(
                     ignoring: blocked,
@@ -507,76 +531,125 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
                     )
                   else
                     const SizedBox(height: 6),
-                  if (snapshot != null) ...[
-                    const Divider(height: 1, thickness: 1, color: TaskUi.darkSep),
-                    InkWell(
-                      key: const ValueKey('multibird-details-toggle'),
-                      onTap: () => _cubit.setDetails(!state.detailsExpanded),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.bar_chart_rounded, color: Color(0xFF7EE0A3), size: 22),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                              child: Text(
-                                '详细指标',
-                                style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
-                              ),
+                ] else
+                  const SizedBox(height: 8),
+                if (snapshot != null) ...[
+                  const Divider(height: 1, thickness: 1, color: TaskUi.darkSep),
+                  InkWell(
+                    key: const ValueKey('multibird-details-toggle'),
+                    onTap: () => _cubit.setDetails(!state.detailsExpanded),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.bar_chart_rounded, color: Color(0xFF7EE0A3), size: 22),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              '详细指标',
+                              style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: TaskUi.darkInk),
                             ),
-                            Icon(
-                              state.detailsExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                              color: TaskUi.darkInk2,
-                            ),
-                          ],
-                        ),
+                          ),
+                          Icon(
+                            state.detailsExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                            color: TaskUi.darkInk2,
+                          ),
+                        ],
                       ),
                     ),
-                    if (state.detailsExpanded) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (active != null) ...[
-                              _CandidateList(key: _detailsKey, subject: active),
-                              const SizedBox(height: 12),
-                              _SubjectStatus(subject: active, primary: snapshot.primarySubject),
-                              const SizedBox(height: 12),
-                            ],
-                            _PhotoScore(
-                              snapshot: snapshot,
-                              manualScore: widget.manualScore,
-                              clarityState: widget.photo.summary.clarityState,
-                            ),
-                            const SizedBox(height: 8),
-                            Theme(
-                              data: Theme.of(context).copyWith(
-                                colorScheme: Theme.of(context).colorScheme.copyWith(primary: const Color(0xFF7EE0A3)),
-                              ),
-                              child: SwitchListTile.adaptive(
-                                key: const ValueKey('multibird-box-switch'),
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('标出照片中的鸟', style: TextStyle(color: TaskUi.darkInk, fontSize: 16)),
-                                value: state.showBoxes,
-                                onChanged: _cubit.setBoxes,
-                              ),
-                            ),
-                            if (_actions != null && !blocked && state.result?.capabilities?.history == true) _historyLink(snapshot.deviceId),
+                  ),
+                  if (state.detailsExpanded) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (active != null) ...[
+                            _CandidateList(key: _detailsKey, subject: active),
+                            const SizedBox(height: 12),
+                            _SubjectStatus(subject: active, primary: snapshot.primarySubject),
+                            const SizedBox(height: 12),
                           ],
-                        ),
+                          _PhotoScore(
+                            snapshot: snapshot,
+                            manualScore: widget.manualScore,
+                            clarityState: widget.photo.summary.clarityState,
+                          ),
+                          const SizedBox(height: 8),
+                          Theme(
+                            data: Theme.of(context).copyWith(
+                              colorScheme: Theme.of(context).colorScheme.copyWith(primary: const Color(0xFF7EE0A3)),
+                            ),
+                            child: SwitchListTile.adaptive(
+                              key: const ValueKey('multibird-box-switch'),
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('标出照片中的鸟', style: TextStyle(color: TaskUi.darkInk, fontSize: 16)),
+                              value: state.showBoxes,
+                              onChanged: _cubit.setBoxes,
+                            ),
+                          ),
+                          if (_actions != null && !blocked && state.result?.capabilities?.history == true) _historyLink(snapshot.deviceId),
+                        ],
                       ),
-                    ],
+                    ),
                   ],
-                  const Divider(height: 1, thickness: 1, color: TaskUi.darkSep),
-                  widget.moreInformation,
                 ],
-              ),
+                const Divider(height: 1, thickness: 1, color: TaskUi.darkSep),
+                widget.moreInformation,
+              ],
             ),
-          ],
-        ),
-      );
-    },
+          ),
+        ];
+
+        if (usePinnedLayout) {
+          return Material(
+            color: TaskUi.darkBg,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                photoStage,
+                const Divider(height: 1, thickness: 1, color: TaskUi.darkSep),
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: const Key('photo-detail-info-scroll'),
+                    controller: _infoScrollController,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: infoChildren,
+                    ),
+                  ),
+                ),
+                if (widget.pinBottomActions)
+                  IgnorePointer(
+                    ignoring: blocked,
+                    child: Opacity(opacity: blocked ? .45 : 1, child: widget.photoActions),
+                  ),
+              ],
+            ),
+          );
+        }
+
+        final unpinnedContent = Material(
+          color: TaskUi.darkBg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?staleOrTruncatedBanner,
+              photoStage,
+              ...infoChildren,
+            ],
+          ),
+        );
+        if (widget.pinPhotoHeader) {
+          return SingleChildScrollView(
+            key: const Key('photo-detail-info-scroll'),
+            controller: _infoScrollController,
+            child: unpinnedContent,
+          );
+        }
+        return unpinnedContent;
+      },
+    ),
   );
 }
 
@@ -761,9 +834,22 @@ class _CurrentSubject extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final classified = subject.classification.status == MultiBirdClassificationStatus.classified;
+    final status = subject.classification.status;
+    final classified = status == MultiBirdClassificationStatus.classified;
+    final recognizing = status == MultiBirdClassificationStatus.pending || status == MultiBirdClassificationStatus.processing;
     final manual = subject.humanDecision.hasOverride;
     final color = subject.classification.verdict == MultiBirdVerdict.high ? const Color(0xFF7EE0A3) : const Color(0xFFF6C873);
+    final headlineText = recognizing
+        ? '正在识别'
+        : _species(subject);
+    final sourceHint = recognizing
+        ? '正在识别这只鸟，完成后更新鸟名'
+        : manual
+        ? '人工确认'
+        : classified
+        ? (subject.classification.verdict == MultiBirdVerdict.high ? 'AI 最初识别为 · 把握较高' : 'AI 最初识别为 · 建议核对')
+        : '暂未识别';
+
     return Container(
       padding: const EdgeInsets.only(top: 10, bottom: 10),
       decoration: const BoxDecoration(
@@ -778,18 +864,14 @@ class _CurrentSubject extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '当前查看 · ${subject.ordinal} 号${subject.id == primaryId ? ' · 主鸟' : ''}',
+                '${subject.ordinal} 号鸟${subject.id == primaryId ? ' · 主要拍摄对象' : ''}',
                 key: const ValueKey('multibird-current-target'),
-                style: const TextStyle(fontSize: 14, color: TaskUi.darkInk2),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: TaskUi.darkInk2),
               ),
               Text(
-                manual
-                    ? '人工修正'
-                    : classified
-                    ? 'AI 建议'
-                    : '未分类',
+                sourceHint,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 14.5,
                   color: manual ? const Color(0xFF7EE0A3) : TaskUi.darkInk2,
                   fontWeight: FontWeight.w500,
                 ),
@@ -797,30 +879,31 @@ class _CurrentSubject extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _species(subject),
-                      key: const ValueKey('multibird-current-species'),
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: TaskUi.darkInk),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    headlineText,
+                    key: const ValueKey('multibird-current-species'),
+                    style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w600, color: TaskUi.darkInk),
+                  ),
+                  if (!recognizing && !manual && subject.classification.candidates.isNotEmpty && subject.classification.verdict == MultiBirdVerdict.unknown)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('可能是：${subject.classification.candidates.first.name}', style: const TextStyle(fontSize: 15, color: TaskUi.darkInk2)),
                     ),
-                    if (!manual && subject.classification.candidates.isNotEmpty && subject.classification.verdict == MultiBirdVerdict.unknown)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text('AI 倾向：${subject.classification.candidates.first.name}', style: const TextStyle(fontSize: 14.5, color: TaskUi.darkInk2)),
-                      ),
-                    if (!manual && subject.classification.candidates.firstOrNull?.latinName != null)
-                      Text(
-                        subject.classification.candidates.first.latinName!,
-                        style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: TaskUi.darkInk2),
-                      ),
-                  ],
-                ),
+                  if (!recognizing && !manual && subject.classification.candidates.firstOrNull?.latinName != null)
+                    Text(
+                      subject.classification.candidates.first.latinName!,
+                      style: const TextStyle(fontSize: 13.5, fontStyle: FontStyle.italic, color: TaskUi.darkInk2),
+                    ),
+                ],
               ),
               if (showEditButton)
                 TextButton.icon(
@@ -828,18 +911,18 @@ class _CurrentSubject extends StatelessWidget {
                   onPressed: onEditSpecies,
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF7EE0A3),
-                    minimumSize: const Size(0, TaskUi.minTouch),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
+                    minimumSize: const Size(48, TaskUi.minTouch),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
                   ),
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('改鸟种'),
+                  label: Text('修改 ${subject.ordinal} 号鸟的名称'),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           if (manual)
-            const Text('人工修正不带模型置信度，AI 原始候选保留在详细指标中。', style: TextStyle(fontSize: 14, color: TaskUi.darkInk2))
+            const Text('已采用人工确认名称，AI 原始候选保留在下方详细指标中。', style: TextStyle(fontSize: 14.5, color: TaskUi.darkInk2, height: 1.4))
           else if (classified) ...[
             Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -847,54 +930,34 @@ class _CurrentSubject extends StatelessWidget {
               spacing: 8,
               runSpacing: 2,
               children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      subjectStatus(subject),
-                      style: TextStyle(fontSize: 14.5, color: color, fontWeight: FontWeight.w500),
-                    ),
-                    Text(
-                      _percent(subject.displayModelConfidence),
-                      key: const ValueKey('multibird-current-confidence'),
-                      style: TextStyle(fontSize: 14.5, color: color, fontWeight: FontWeight.w600),
-                    ),
-                  ],
+                Text(
+                  subject.classification.verdict == MultiBirdVerdict.high
+                      ? '鸟种识别把握较高（原始概率见详细指标）'
+                      : '鸟种识别把握一般，建议查看候选核对',
+                  style: TextStyle(fontSize: 14.5, color: color, fontWeight: FontWeight.w500),
                 ),
                 TextButton.icon(
                   key: const ValueKey('multibird-view-candidates'),
                   onPressed: onCandidates,
                   style: TextButton.styleFrom(
-                    foregroundColor: TaskUi.darkInk2,
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+                    foregroundColor: const Color(0xFF8AD4A4),
+                    minimumSize: const Size(48, TaskUi.minTouch),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
                   ),
-                  icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
                   label: const Text('查看候选'),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: subject.displayModelConfidence,
-                minHeight: 4,
-                color: color,
-                backgroundColor: const Color(0xFF222724),
-              ),
-            ),
-          ] else ...[
+          ] else if (!recognizing) ...[
             Text(
               subject.classification.skipReason == MultiBirdSkipReason.tooSmall
-                  ? '画面中目标偏小，尚未分类，可放大看这只鸟细节。'
+                  ? '这只鸟太小，暂时无法识别，可放大看细节。'
                   : subject.classification.skipReason == MultiBirdSkipReason.blurred
-                  ? '这只鸟画面偏柔，尚未分类，可放大核对。'
-                  : '当前还没有这只鸟的分类结果。',
-              style: const TextStyle(fontSize: 14.5, color: TaskUi.darkInk2, height: 1.4),
+                  ? '这只鸟画面较模糊，暂时无法识别，可放大核对。'
+                  : '暂时还没有这只鸟的识别结果。',
+              style: const TextStyle(fontSize: 15, color: TaskUi.darkInk2, height: 1.4),
             ),
             Align(
               alignment: Alignment.centerRight,
@@ -903,11 +966,11 @@ class _CurrentSubject extends StatelessWidget {
                 onPressed: onEnlarge,
                 style: TextButton.styleFrom(
                   foregroundColor: const Color(0xFF7EE0A3),
-                  minimumSize: const Size(0, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
+                  minimumSize: const Size(48, TaskUi.minTouch),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
                 ),
-                icon: const Icon(Icons.fullscreen_rounded, size: 18),
+                icon: const Icon(Icons.fullscreen_rounded, size: 19),
                 label: const Text('看这只'),
               ),
             ),
@@ -1006,26 +1069,26 @@ class _PhotoScore extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('照片评分', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.darkInk)),
+          const Text('照片画质评分（整张照片）', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.darkInk)),
           _Fact(
-            '照片参考分',
+            '系统画质参考分（满分 5）',
             score == null ? '评分信息待确认' : '${score.value.toStringAsFixed(1)} / ${(score.scaleMax == score.scaleMax.roundToDouble() ? score.scaleMax.toStringAsFixed(0) : score.scaleMax.toString())}',
             valueKey: const ValueKey('multibird-photo-score'),
           ),
           _Fact(
-            '清晰度',
+            '清晰度评估',
             _clarityLabel(clarityState),
             valueKey: const ValueKey('multibird-photo-clarity'),
           ),
           _Fact(
-            '人工评分',
+            '人工评分（满分 10）',
             manual == null
                 ? '尚未评分'
                 : manual.isFinite && manual >= 0 && manual <= 10
                 ? '${manual.toStringAsFixed(1)} / 10'
                 : '评分待核对',
           ),
-          const Text('评分与清晰度作用于整张照片，切换查看其他鸟时保持不变。', style: TextStyle(fontSize: 13, color: TaskUi.darkInk2)),
+          const Text('以上为整张照片的画质分，与单只鸟的鸟种识别把握度相互独立。', style: TextStyle(fontSize: 13.5, color: TaskUi.darkInk2, height: 1.4)),
         ],
       ),
     );

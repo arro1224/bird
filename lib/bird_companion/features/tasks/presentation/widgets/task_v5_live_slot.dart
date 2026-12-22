@@ -179,12 +179,14 @@ class TaskV5LiveCopySlot extends StatefulWidget {
     required this.smartFollowRepository,
     required this.fallback,
     this.onActiveFinished,
+    this.onCopyJobFinished,
   });
 
   final CopyJobRecovery recovery;
   final SmartFollowRepository smartFollowRepository;
   final Widget fallback;
   final VoidCallback? onActiveFinished;
+  final ValueChanged<CopyJobDetail>? onCopyJobFinished;
 
   @override
   State<TaskV5LiveCopySlot> createState() => _TaskV5LiveCopySlotState();
@@ -295,6 +297,7 @@ class _TaskV5LiveCopySlotState extends State<TaskV5LiveCopySlot> {
       if (!mounted) return;
       if (detail.state.isTerminal) {
         _liveDetail = null;
+        widget.onCopyJobFinished?.call(detail);
         _syncPolling();
         setState(() {});
       } else {
@@ -326,34 +329,41 @@ class _TaskV5LiveCopySlotState extends State<TaskV5LiveCopySlot> {
       final state = detail?.state ?? first.state;
       final stats = detail?.stats;
       final targetName = detail?.targetDevice?.displayName?.trim();
-      final isBackup = detail?.scopeWire == 'full_card_backup';
+      final isBackup = detail?.isFullBackup == true;
       final title = isBackup
           ? (targetName != null && targetName.isNotEmpty ? '正在备份整张卡到 $targetName' : '正在备份整张卡')
-          : (targetName != null && targetName.isNotEmpty ? '正在存进 $targetName' : '正在存进硬盘');
+          : (targetName != null && targetName.isNotEmpty ? '正在复制到 $targetName' : '正在复制到目标盘');
 
       final total = stats?.totalFiles ?? 0;
-      final done = (stats?.copiedFiles ?? 0) +
-          (stats?.skippedFiles ?? 0) +
-          (stats?.failedFiles ?? 0) +
-          (stats?.notApplicableFiles ?? 0);
-      final ratio = stats?.effectiveProgressPercent ?? (total > 0 ? (done / total).clamp(0.0, 1.0) : null);
-      final progressText = total > 0
-          ? '$done / $total 个文件'
-          : (done > 0 ? '已存入 $done 个文件' : state.label);
+      final copied = stats?.copiedFiles ?? 0;
+      final skipped = detail?.skippedDuplicateCount ?? stats?.skippedFiles ?? 0;
+      final failed = stats?.failedFiles ?? 0;
+      final planned = total > 0 ? (total - skipped).clamp(0, total) : 0;
+      final isQueuedOrAcquiring = state == CopyJobState.queued || state == CopyJobState.acquiringTarget;
+      final ratio = isQueuedOrAcquiring
+          ? null
+          : (planned > 0 ? ((copied + failed) / planned).clamp(0.0, 1.0) : null);
+      final progressText = isQueuedOrAcquiring
+          ? (planned > 0 ? '准备复制 $planned 个文件' : state.label)
+          : (planned > 0 ? '已复制 $copied / $planned 个文件' : (copied > 0 ? '已复制 $copied 个文件' : state.label));
       final etaSeconds = stats?.etaSeconds;
       final subtitle = state.isWaitingDevice
           ? '请确认相机卡和目标盘已插稳 · 点此查看'
           : state == CopyJobState.paused
-          ? '存入已暂停 · 点此继续，下方可照常挑片'
+          ? '复制已暂停 · 点此继续，下方可照常挑片'
+          : isQueuedOrAcquiring
+          ? (skipped > 0 ? '跳过 $skipped 个重名 · 存完前先别拔卡，下方可继续挑片' : '正在准备写入 · 存完前先别拔卡，下方可继续挑片')
           : etaSeconds != null && etaSeconds > 0
-          ? '预计还剩 ${_formatEta(etaSeconds)} · 存完前先别拔卡，下方可继续挑片'
-          : '正在后台写入 · 存完前先别拔卡，下方可继续挑片';
+          ? (skipped > 0
+              ? '跳过 $skipped 个重名 · 预计还剩 ${_formatEta(etaSeconds)}，下方可继续挑片'
+              : '预计还剩 ${_formatEta(etaSeconds)} · 存完前先别拔卡，下方可继续挑片')
+          : (skipped > 0 ? '跳过 $skipped 个重名 · 存完前先别拔卡，下方可继续挑片' : '正在后台写入 · 存完前先别拔卡，下方可继续挑片');
 
       return TaskV5LiveTaskCard(
         title: title,
         statusLabel: state.label,
         progressText: progressText,
-        percentLabel: ratio == null ? null : '${(ratio * 100).round().clamp(0, 100)}%',
+        percentLabel: null,
         ratio: ratio,
         isWarning: state == CopyJobState.paused || state.isWaitingDevice,
         extraRunningCount: (activeCopies.length - 1) + activeFollows.length,

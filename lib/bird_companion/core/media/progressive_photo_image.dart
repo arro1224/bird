@@ -26,6 +26,7 @@ class ProgressivePhotoImage extends StatelessWidget {
     this.fallbackToThumbnail = false,
     this.failureBuilder,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.cacheWidth,
     this.cacheHeight,
     this.legacyCacheVariant,
@@ -46,6 +47,7 @@ class ProgressivePhotoImage extends StatelessWidget {
   final MediaPlaceholderBuilder? missingBuilder;
   final MediaFailureBuilder? failureBuilder;
   final BoxFit fit;
+  final Alignment alignment;
   final int? cacheWidth;
   final int? cacheHeight;
   final String? legacyCacheVariant;
@@ -71,11 +73,13 @@ class ProgressivePhotoImage extends StatelessWidget {
           variant: legacyCacheVariant ?? kind.wireValue,
         ),
         fit: fit,
+        alignment: alignment,
         imageBuilder: onFirstFrame == null
             ? null
             : (_, provider) => Image(
                 image: provider,
                 fit: fit,
+                alignment: alignment,
                 frameBuilder: (context, child, frame, synchronous) {
                   if (synchronous || frame != null) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -123,6 +127,7 @@ class ProgressivePhotoImage extends StatelessWidget {
       coordinator: assetCoordinator,
       allowNetworkFallback: allowNetworkFallback,
       fit: fit,
+      alignment: alignment,
       onFirstFrame: onFirstFrame,
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
@@ -154,6 +159,7 @@ class ProgressivePhotoImage extends StatelessWidget {
         missingBuilder: missingBuilder,
         failureBuilder: (_, _, _) => base,
         fit: fit,
+        alignment: alignment,
         cacheWidth: cacheWidth,
         cacheHeight: cacheHeight,
         legacyCacheVariant: '${legacyCacheVariant ?? 'preview'}-fallback',

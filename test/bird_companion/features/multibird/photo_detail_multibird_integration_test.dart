@@ -152,6 +152,55 @@ void main() {
     expect(dependencies.reviewRepository.saved.single.keepState, KeepState.keep);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('darkroom multibird pins photo stage above scrollable info area at 393x844', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final dependencies = _Dependencies();
+    addTearDown(dependencies.dispose);
+    await tester.pumpWidget(
+      BirdCompanionScope(
+        dependencies: dependencies,
+        child: const MaterialApp(
+          home: PhotoDetailPage(
+            fileId: 'test-file',
+            reviewContext: ReviewContext(batchId: 'test-project', photoIds: ['test-file']),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final stageFinder = find.byKey(const Key('photo-detail-pinned-stage'));
+    final infoScrollFinder = find.byKey(const Key('photo-detail-info-scroll'));
+    expect(stageFinder, findsOneWidget);
+    expect(infoScrollFinder, findsOneWidget);
+    final stageRectBefore = tester.getRect(stageFinder);
+    final infoRectBefore = tester.getRect(infoScrollFinder);
+    expect(infoRectBefore.top, greaterThanOrEqualTo(stageRectBefore.bottom));
+
+    // 展开「详细指标」并向下滚动查看下方信息，验证图片始终固定在上方
+    final detailsToggle = find.byKey(const ValueKey('multibird-details-toggle'));
+    await tester.ensureVisible(detailsToggle);
+    await tester.tap(detailsToggle);
+    await tester.pumpAndSettle();
+
+    final moreInfo = find.text('更多信息');
+    await tester.ensureVisible(moreInfo);
+    await tester.tap(moreInfo);
+    await tester.pumpAndSettle();
+
+    await tester.drag(infoScrollFinder, const Offset(0, -400));
+    await tester.pumpAndSettle();
+
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(of: infoScrollFinder, matching: find.byType(Scrollable)),
+    );
+    expect(scrollState.position.pixels, greaterThan(120));
+    expect(tester.getRect(stageFinder), stageRectBefore);
+    expect(find.text('查看照片修改记录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _Device extends Cubit<DeviceSessionState> implements DeviceSessionCubit {

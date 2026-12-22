@@ -445,7 +445,8 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
         BatchReviewDecisionChanged() => owned(change.deviceId, change.projectId),
         _ => false,
       };
-      if (sourceChanged && !_creating && !state.submitted) _invalidate(CopyPreflightInvalidation.sourceFactsChanged);
+      final hadPreflight = state.preview != null || state.preflightStatus == CopyPreflightStatus.valid || state.preflightStatus == CopyPreflightStatus.loading;
+      if (sourceChanged && hadPreflight && !_creating && !state.submitted) _invalidate(CopyPreflightInvalidation.sourceFactsChanged);
       if (change.affects(AppDataResource.copyPreferences)) _change(state);
       // v10 问题 5：任务终态会释放设备占用，配置页必须重新拉设备可用性。
       if (change.affects(AppDataResource.device) || change.affects(AppDataResource.jobs)) _requestRefresh();
@@ -829,11 +830,14 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
         preferencesVersion: changedPreferences ? preferences.version : null,
         pairPolicy: adoptPreferences ? preferences.pairPolicy : null,
       );
+      final hadPreflight = state.preview != null || state.preflightStatus == CopyPreflightStatus.valid || state.preflightStatus == CopyPreflightStatus.loading;
+      final sourceIdentityChanged = state.sourceMediaId != null && state.sourceMediaId != next.sourceMediaId;
+      final unexpectedTokenChanged = hadPreflight && !renewSourceBinding && state.sourceBindingToken != next.sourceBindingToken;
       final reason =
           _snapshotProblem(next) ??
-          (state.sourceMediaId != next.sourceMediaId || state.sourceBindingToken != next.sourceBindingToken
+          (sourceIdentityChanged || unexpectedTokenChanged
               ? CopyPreflightInvalidation.bindingChanged
-              : changedPreferences
+              : changedPreferences && hadPreflight
               ? CopyPreflightInvalidation.configurationChanged
               : null);
       if (reason != null) {
@@ -909,7 +913,9 @@ class CopyConfigCubit extends Cubit<CopyConfigState> {
     if (isClosed || _creating || state.submitted) return;
     ++_configuration;
     ++_operation;
-    if (state.preflightStatus == CopyPreflightStatus.notRequested && state.preview == null) {
+    if (state.preview == null &&
+        (state.preflightStatus == CopyPreflightStatus.notRequested ||
+            state.invalidationReason == CopyPreflightInvalidation.configurationChanged)) {
       ++_contextVersion;
       emit(next.copyWith(clearError: true, clearInvalidation: true, clearPreview: true, preflightStatus: CopyPreflightStatus.notRequested));
     } else {

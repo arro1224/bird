@@ -41,9 +41,9 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
     Stream<String?>? devices,
   }) : super(MultiBirdDetailState(showBoxes: showBoxes)) {
     _changes = changes?.listen((change) {
-      if (_affects(change)) unawaited(load(forceRefresh: true));
+      if (_affects(change)) unawaited(load(forceRefresh: true, silent: true));
     });
-    _refreshes = refreshes?.listen((_) => unawaited(load(forceRefresh: true)));
+    _refreshes = refreshes?.listen((_) => unawaited(load(forceRefresh: true, silent: true)));
     _devices = devices?.listen((device) {
       if (ownerDeviceId != null && device != ownerDeviceId) {
         _generation++;
@@ -72,13 +72,15 @@ class MultiBirdDetailCubit extends Cubit<MultiBirdDetailState> {
     return change.affects(AppDataResource.cache);
   }
 
-  Future<void> load({bool forceRefresh = false}) async {
+  Future<void> load({bool forceRefresh = false, bool silent = false}) async {
     if (isClosed || state.phase == MultiBirdDetailPhase.sessionChanged) return;
     final generation = ++_generation;
     final old = state;
     final previous = old.snapshot == null ? _lastReady : old;
     bool current() => !isClosed && generation == _generation;
-    emit(MultiBirdDetailState(showBoxes: old.showBoxes, detailsExpanded: old.detailsExpanded));
+    if (!silent || old.snapshot == null) {
+      emit(MultiBirdDetailState(showBoxes: old.showBoxes, detailsExpanded: old.detailsExpanded));
+    }
     try {
       final result = await repository.read(projectId, fileId, forceRefresh: forceRefresh, expectedPhotoVersion: photoVersion);
       if (!current()) return;

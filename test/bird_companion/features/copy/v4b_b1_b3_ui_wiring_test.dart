@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -98,7 +97,7 @@ void main() {
     });
 
     testWidgets('B1 safe remove stays on allSaved on 409 and transitions to safeEjected on confirmed 200', (tester) async {
-      final completedCopy = TaskSummary(
+      const completedCopy = TaskSummary(
         id: 'copy-job-88',
         type: TaskType.copy,
         title: '存盘',
@@ -144,31 +143,31 @@ void main() {
       await tester.tap(find.byKey(const Key('task-v4b-safe-eject')));
       await tester.pumpAndSettle();
       // 409 失败时绝不能切入「已安全断开」。
-      expect(find.text('现在可以拔卡了'), findsNothing);
+      expect(find.textContaining('可以拔出'), findsNothing);
       expect(find.textContaining('外置硬盘'), findsWidgets);
 
       shouldFail = false;
       await tester.tap(find.byKey(const Key('task-v4b-safe-eject')));
       await tester.pumpAndSettle();
-      expect(find.text('现在可以拔卡了'), findsOneWidget);
+      expect(find.textContaining('可以拔出'), findsOneWidget);
     });
   });
 
   group('V4B CopyJobDetailPage B1 & B3 wiring', () {
     testWidgets('B3 displays terminal ledger fields, B1 handles 409 then 200, and delete history confirms before calling DELETE', (tester) async {
       final repo = _FakeV4bCopyRepo(
-        detail: CopyJobDetail(
+        detail: const CopyJobDetail(
           copyJobId: 'copy-b3-1',
           state: CopyJobState.completed,
           stateVersion: 3,
           eventSeq: 2,
           scopeWire: 'recognized_assets',
-          allowedActions: const [],
+          allowedActions: [],
           skippedDuplicateCount: 4,
           targetDeviceLabel: '三星 T7',
           targetFolderPath: 'BirdPhotos/2026-12-11',
           estimatedCopyBytes: 2 * 1024 * 1024 * 1024,
-          stats: const CopyJobStats(
+          stats: CopyJobStats(
             totalFiles: 20,
             copiedFiles: 16,
             skippedFiles: 4,
@@ -206,14 +205,15 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      // B3 主区四字段无框账本直接可见，不需要展开「查看详细记录」。
+      // B3 主区账本与首屏三栏结果直接可见，不需要展开「查看详细记录」。
+      expect(find.byKey(const Key('copy-job-v5-result-summary')), findsOneWidget);
       expect(find.byKey(const Key('copy-job-v4b-ledger-target')), findsOneWidget);
       expect(find.text('三星 T7'), findsOneWidget);
       expect(find.text('BirdPhotos/2026-12-11'), findsOneWidget);
-      expect(find.text('4 张'), findsOneWidget);
+      expect(find.text('4 个文件'), findsOneWidget);
       expect(find.text('2.0 GB'), findsOneWidget);
 
-      // B1 409 不切到已安全断开；随后 200 才切。
+      // B1 409 不切到已安全断开；随后 200 才切并提示可拔出具体盘名。
       repo.failSafeRemove = true;
       await tester.tap(find.byKey(const Key('copy-job-v4b-safe-eject')));
       await tester.pumpAndSettle();
@@ -224,12 +224,12 @@ void main() {
       await tester.tap(find.byKey(const Key('copy-job-v4b-safe-eject')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('copy-job-v4b-safe-ejected')), findsOneWidget);
+      expect(find.text('可以拔出 三星 T7'), findsWidgets);
 
-      // B3 终态删除记录：先二次确认，确认后调用 hideCopyHistory 并 pop(true)。
-      final deleteButton = find.byKey(const Key('copy-job-v4b-delete-history'));
-      await tester.scrollUntilVisible(deleteButton, 200, scrollable: find.byType(Scrollable).first);
+      // B3 终态删除记录已收进右上角「更多操作」：先开菜单、二次确认后调用 hideCopyHistory 并 pop(true)。
+      await tester.tap(find.byKey(const Key('copy-job-v4b-more-menu')));
       await tester.pumpAndSettle();
-      await tester.tap(deleteButton);
+      await tester.tap(find.byKey(const Key('copy-job-v4b-delete-history')));
       await tester.pumpAndSettle();
       expect(find.text('删掉这条记录？'), findsOneWidget);
       expect(repo.hiddenIds, isEmpty);
@@ -238,6 +238,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.hiddenIds, ['copy-b3-1']);
       expect(poppedWithRefresh, isTrue);
+    });
+
+    testWidgets('partial failure surfaces 18/3/1 outcome summary and failing filename on first screen', (tester) async {
+      final repo = _FakeV4bCopyRepo(
+        detail: const CopyJobDetail(
+          copyJobId: 'copy-partial-1',
+          state: CopyJobState.completedWithErrors,
+          stateVersion: 4,
+          eventSeq: 6,
+          scopeWire: 'recognized_assets',
+          allowedActions: [CopyAllowedAction.retryFailed],
+          skippedDuplicateCount: 3,
+          targetDeviceLabel: 'U 盘 Ee',
+          estimatedCopyBytes: 456 * 1024 * 1024,
+          stats: CopyJobStats(
+            totalFiles: 22,
+            copiedFiles: 18,
+            skippedFiles: 3,
+            failedFiles: 1,
+            notApplicableFiles: 0,
+            totalBytes: 456 * 1024 * 1024,
+            copiedBytes: 432 * 1024 * 1024,
+          ),
+        ),
+        failedItems: const [
+          CopyJobItem(
+            copyItemId: 'item-fail-1',
+            sourceRelativePath: 'DCIM/DSC05021.ARW',
+            targetFilename: 'DSC05021.ARW',
+            state: CopyItemState.failed,
+            errorCode: 'COPY_HASH_MISMATCH',
+            errorMessage: '校验失败',
+          ),
+        ],
+        reportOverride: const CopyReport(
+          copyJobId: 'copy-partial-1',
+          actualFileCount: 22,
+          copiedFiles: 18,
+          skippedFiles: 3,
+          failedFiles: 1,
+          skippedDuplicateCount: 3,
+          targetDeviceLabel: 'U 盘 Ee',
+          estimatedCopyBytes: 456 * 1024 * 1024,
+        ),
+      );
+      await tester.binding.setSurfaceSize(const Size(393, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CopyJobDetailPage(
+            copyJobId: 'copy-partial-1',
+            repository: repo,
+            canRead: () => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('copy-job-v5-result-summary')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('copy-summary-copied'))).data, '18');
+      expect(tester.widget<Text>(find.byKey(const Key('copy-summary-skipped'))).data, '3');
+      expect(tester.widget<Text>(find.byKey(const Key('copy-summary-third'))).data, '1');
+      expect(find.text('校验失败'), findsOneWidget);
+      expect(find.text('DSC05021.ARW 未通过校验'), findsOneWidget);
+      expect(find.text('只重试这 1 个文件'), findsOneWidget);
+      expect(find.text('稍后处理，返回任务页'), findsOneWidget);
+      expect(find.textContaining('盒子没说明具体原因'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -347,9 +416,15 @@ CopySafeRemoval _confirmedSafeRemoval(String copyJobId) {
 }
 
 class _FakeV4bCopyRepo implements CopyJobRepository, CopyV4bExtensionRepository {
-  _FakeV4bCopyRepo({required this.detail});
+  _FakeV4bCopyRepo({
+    required this.detail,
+    this.failedItems = const [],
+    this.reportOverride,
+  });
 
   final CopyJobDetail detail;
+  final List<CopyJobItem> failedItems;
+  final CopyReport? reportOverride;
   bool failSafeRemove = false;
   final List<String> hiddenIds = [];
 
@@ -368,23 +443,28 @@ class _FakeV4bCopyRepo implements CopyJobRepository, CopyV4bExtensionRepository 
   Future<CopyJobDetail> getJob(String copyJobId) async => detail;
 
   @override
-  Future<CopyJobItemPage> jobItems(String copyJobId, {String? state, String? cursor}) async => const CopyJobItemPage(items: [], hasMore: false);
+  Future<CopyJobItemPage> jobItems(String copyJobId, {String? state, String? cursor}) async => CopyJobItemPage(
+    items: state == 'failed' ? failedItems : failedItems,
+    hasMore: false,
+  );
 
   @override
   Future<CopyJobEventPage> jobEvents(String copyJobId, {int? afterSeq}) async => const CopyJobEventPage(events: [], hasMore: false);
 
   @override
-  Future<CopyReport> jobReport(String copyJobId) async => CopyReport(
-    copyJobId: copyJobId,
-    actualFileCount: 20,
-    copiedFiles: 16,
-    skippedFiles: 4,
-    failedFiles: 0,
-    skippedDuplicateCount: 4,
-    targetDeviceLabel: '三星 T7',
-    targetFolderPath: 'BirdPhotos/2026-12-11',
-    estimatedCopyBytes: 2 * 1024 * 1024 * 1024,
-  );
+  Future<CopyReport> jobReport(String copyJobId) async =>
+      reportOverride ??
+      CopyReport(
+        copyJobId: copyJobId,
+        actualFileCount: 20,
+        copiedFiles: 16,
+        skippedFiles: 4,
+        failedFiles: 0,
+        skippedDuplicateCount: 4,
+        targetDeviceLabel: '三星 T7',
+        targetFolderPath: 'BirdPhotos/2026-12-11',
+        estimatedCopyBytes: 2 * 1024 * 1024 * 1024,
+      );
 
   @override
   Future<CopyJobDetail?> jobAction(String copyJobId, String actionWire, {required int expectedStateVersion}) async => detail;

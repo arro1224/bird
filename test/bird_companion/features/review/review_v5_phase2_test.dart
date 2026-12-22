@@ -47,11 +47,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('2 张'), findsWidgets);
 
-    // 点击右上角「留首推」按当前配额（每组 2 张）一键保留可见组首选，底栏数量即时更新
-    expect(find.text('留首推'), findsOneWidget);
+    // 点击「每组保留首选照片」先预览影响范围（涉及 2 组、新增 4 张、保留手选），确认后新增并支持一键撤销
+    expect(find.text('每组保留首选照片'), findsOneWidget);
     await tester.tap(find.byKey(const Key('group-review-v5-keep-recommended')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3 张'), findsWidgets);
+    expect(find.byKey(const Key('group-review-batch-preview-sheet')), findsOneWidget);
+    expect(find.textContaining('将新增保留：4 张'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('group-review-batch-preview-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已确认 4 张'), findsOneWidget);
+    expect(find.byKey(const Key('group-review-batch-undo-bar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('group-review-batch-undo-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('先挑照片再存盘'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -75,9 +83,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('不用这张'), findsOneWidget);
-    expect(find.text('稍后再定'), findsOneWidget);
+    expect(find.text('不选'), findsOneWidget);
+    expect(find.text('稍后再看'), findsOneWidget);
     expect(find.text('留这张'), findsOneWidget);
+    expect(find.byKey(const Key('photo-detail-dock-scope-note')), findsOneWidget);
     expect(find.text('同组 3 张 · 左右滑切换'), findsOneWidget);
 
     // 眼部放大与恢复全图切换
@@ -93,14 +102,71 @@ void main() {
     final stageCenter = Offset(195, tester.getTopLeft(stage).dy - 80);
     await tester.flingFrom(stageCenter, const Offset(-260, 0), 900);
     await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('第 2 张 · 共 3 张'), findsOneWidget);
     expect(find.text('同组 3 张 · 左右滑切换'), findsOneWidget);
 
     await tester.flingFrom(stageCenter, const Offset(-260, 0), 900);
     await tester.pumpAndSettle();
-    expect(find.text('3 / 3'), findsOneWidget);
+    expect(find.text('第 3 张 · 共 3 张'), findsOneWidget);
     expect(find.text('同组 3 张'), findsOneWidget);
     expect(find.text('同组 3 张 · 左右滑切换'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('屏 4 暗室挑片：图片固定上方、下方信息独立滑动且切图时滚动复位', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(393, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _V5ReviewRepository();
+    final members = repo.groupsData.first.members;
+    await tester.pumpWidget(
+      _wrap(
+        repo,
+        PhotoDetailPage(
+          fileId: 'p1',
+          displayIndex: 1,
+          totalCount: 3,
+          sequence: const ['p1', 'p2', 'p3'],
+          groupMembers: members,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final stageFinder = find.byKey(const Key('photo-detail-pinned-stage'));
+    final infoScrollFinder = find.byKey(const Key('photo-detail-info-scroll'));
+    expect(stageFinder, findsOneWidget);
+    expect(infoScrollFinder, findsOneWidget);
+
+    final stageRectBefore = tester.getRect(stageFinder);
+
+    // 展开下方「照片详细信息与标签」并大幅上滑下方信息区
+    final detailToggle = find.text('照片详细信息与标签');
+    await tester.ensureVisible(detailToggle);
+    await tester.tap(detailToggle);
+    await tester.pumpAndSettle();
+
+    await tester.drag(infoScrollFinder, const Offset(0, -360));
+    await tester.pumpAndSettle();
+
+    final scrollState = tester.state<ScrollableState>(
+      find.descendant(of: infoScrollFinder, matching: find.byType(Scrollable)),
+    );
+    expect(scrollState.position.pixels, greaterThan(100));
+    // 上方图片区域坐标必须纹丝不动
+    expect(tester.getRect(stageFinder), stageRectBefore);
+    // 展开的底部信息成功进入可视区
+    await tester.ensureVisible(find.text('查看修改记录'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(stageFinder), stageRectBefore);
+
+    // 在上方图片区左滑切到下一张，下方信息区自动回到顶部，底部判定台始终固定在底部
+    final dockRectBefore = tester.getRect(find.byKey(const Key('photo-detail-pinned-dock')));
+    await tester.flingFrom(stageRectBefore.center, const Offset(-260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('第 2 张 · 共 3 张'), findsOneWidget);
+    expect(scrollState.position.pixels, 0);
+    expect(tester.getRect(stageFinder), stageRectBefore);
+    expect(tester.getRect(find.byKey(const Key('photo-detail-pinned-dock'))), dockRectBefore);
     expect(tester.takeException(), isNull);
   });
 }

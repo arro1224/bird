@@ -1466,6 +1466,7 @@ class MockBoxServer {
       'target': _mockUsbDevice(),
       'logical_photo_count': logical,
       'actual_file_count': files - skipped,
+      'skipped_files': skipped,
       'total_bytes': (files - skipped) * 24 * 1024 * 1024,
       'raw_count': rawCount,
       'jpeg_count': jpegCount,
@@ -1734,7 +1735,7 @@ class MockBoxServer {
       'skipped_duplicate_count': stats['skipped_files'] ?? 0,
       'target_device_label': _copyJobTargetLabel(job),
       'target_folder_path': _copyJobTargetFolderPath(job),
-      'estimated_copy_bytes': stats['total_bytes'] ?? 0,
+      'estimated_copy_bytes': ((stats['total_files'] as int? ?? 0) - (stats['skipped_files'] as int? ?? 0)).clamp(0, stats['total_files'] as int? ?? 0) * 24 * 1024 * 1024,
       'generated_at': _clock().toIso8601String(),
     });
   }
@@ -1774,6 +1775,8 @@ class MockBoxServer {
             if (item['state'] == 'failed') {
               item['state'] = 'pending';
               item['entered_at_ms'] = 0;
+              item.remove('error_code');
+              item.remove('error_message');
             }
           }
           job['running_active_ms'] = 0;
@@ -1949,7 +1952,7 @@ class MockBoxServer {
       'skipped_duplicate_count': stats['skipped_files'] ?? 0,
       'target_device_label': _copyJobTargetLabel(job),
       'target_folder_path': _copyJobTargetFolderPath(job),
-      'estimated_copy_bytes': stats['total_bytes'] ?? 0,
+      'estimated_copy_bytes': ((stats['total_files'] as int? ?? 0) - (stats['skipped_files'] as int? ?? 0)).clamp(0, stats['total_files'] as int? ?? 0) * 24 * 1024 * 1024,
       'allowed_actions': _copyJobAllowedActions(job['state'] as String).map((action) => action).toList(growable: false),
       'created_at': job['created_at'],
       'started_at': job['started_at'],
@@ -1984,7 +1987,7 @@ class MockBoxServer {
       }
     }
     final total = (job['items'] as List).length;
-    const itemBytes = 28 * 1024 * 1024;
+    const itemBytes = 24 * 1024 * 1024;
     final state = job['state'] as String;
     final startedAt = job['started_at'] as String?;
     final now = _clock();
@@ -2337,6 +2340,10 @@ class MockBoxServer {
             if (activeMs >= (item['entered_at_ms'] as int) + 600) {
               final willFail = item['will_fail'] == true;
               item['state'] = willFail ? 'failed' : 'copied';
+              if (willFail) {
+                item['error_code'] = 'COPY_HASH_MISMATCH';
+                item['error_message'] = '副本校验不一致，可重试失败项。';
+              }
               itemStartMs = (item['entered_at_ms'] as int) + 600;
               job['item_start_ms'] = itemStartMs;
               final events = job['events'] as List<Map<String, dynamic>>;
@@ -2366,6 +2373,8 @@ class MockBoxServer {
     'target_relative_directory': item['target_relative_directory'],
     'target_filename': item['target_filename'],
     'state': item['state'],
+    if (item['error_code'] != null) 'error_code': item['error_code'],
+    if (item['error_message'] != null) 'error_message': item['error_message'],
   };
 
   Future<void> _createProject(HttpRequest request) async {

@@ -41,13 +41,13 @@ class TaskV5TopBar extends StatelessWidget {
           TextButton.icon(
             key: const Key('task-help-button'),
             onPressed: onHelp,
-            icon: const Icon(Icons.help_outline_rounded, size: 21),
-            label: const Text('帮助'),
+            icon: const Icon(Icons.help_outline_rounded, size: 20),
+            label: const Text('使用帮助'),
             style: TextButton.styleFrom(
-              foregroundColor: TaskUi.ink2,
+              foregroundColor: TaskUi.brandInk,
               minimumSize: const Size(0, TaskUi.minTouch),
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+              textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -118,42 +118,40 @@ class TaskV5TelemetryStrip extends StatelessWidget {
         ),
     ];
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    return Container(
-      key: const Key('task-v5-telemetry-strip'),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 8),
-      decoration: const BoxDecoration(
-        color: TaskUi.band,
-        border: Border(
-          top: BorderSide(color: TaskUi.sep, width: 1),
-          bottom: BorderSide(color: TaskUi.sep, width: 1),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 6, TaskUi.gutter, 4),
+      child: Container(
+        key: const Key('task-v5-telemetry-strip'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: connectedOk ? TaskUi.brandSoft : TaskUi.dangerBand,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: connectedOk ? TaskUi.brandBorder : TaskUi.danger.withValues(alpha: 0.25),
+            width: 1,
+          ),
         ),
-      ),
-      child: scale >= 1.25
-          ? Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: items,
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i == items.length - 1 && items.length > 1)
-                    Flexible(child: items[i])
-                  else
-                    items[i],
-                  if (i != items.length - 1)
-                    Container(
-                      width: 1,
-                      height: 13,
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      color: const Color(0xFFD7D6CE),
-                    ),
+        child: scale >= 1.25
+            ? Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: items,
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i == items.length - 1 && items.length > 1)
+                      Flexible(child: items[i])
+                    else
+                      items[i],
+                    if (i != items.length - 1) const SizedBox(width: 10),
+                  ],
                 ],
-              ],
-            ),
+              ),
+      ),
     );
   }
 }
@@ -212,6 +210,8 @@ class TaskV5FlatRow extends StatelessWidget {
     this.statusColor,
     this.statusIcon,
     this.trailingText,
+    this.trailingColor,
+    this.trailingIcon,
     this.leading,
     this.onTap,
     this.enabled = true,
@@ -225,6 +225,8 @@ class TaskV5FlatRow extends StatelessWidget {
   final Color? statusColor;
   final IconData? statusIcon;
   final String? trailingText;
+  final Color? trailingColor;
+  final IconData? trailingIcon;
   final Widget? leading;
   final VoidCallback? onTap;
   final bool enabled;
@@ -237,9 +239,9 @@ class TaskV5FlatRow extends StatelessWidget {
       InkWell(
         onTap: enabled ? onTap : null,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: TaskUi.rowMinHeight),
+          constraints: const BoxConstraints(minHeight: 54),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -325,19 +327,27 @@ class TaskV5FlatRow extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (trailingIcon != null && enabled) ...[
+                        Icon(
+                          trailingIcon,
+                          size: 18,
+                          color: trailingColor ?? TaskUi.brandInk,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
                       Text(
                         trailingText!,
                         style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: enabled ? TaskUi.brandInk : TaskUi.ink3,
+                          fontSize: 17.5,
+                          fontWeight: trailingColor != null ? FontWeight.w600 : FontWeight.w500,
+                          color: enabled ? (trailingColor ?? TaskUi.brandInk) : TaskUi.ink3,
                         ),
                       ),
                       const SizedBox(width: 2),
                       Icon(
                         Icons.chevron_right_rounded,
                         size: 21,
-                        color: enabled ? TaskUi.brandInk : TaskUi.ink3,
+                        color: enabled ? (trailingColor ?? TaskUi.brandInk) : TaskUi.ink3,
                       ),
                     ],
                   )
@@ -357,186 +367,339 @@ class TaskV5FlatRow extends StatelessWidget {
   );
 }
 
-/// V5 屏 2 1+3 真实鸟片画廊（仅在有真实缩略图时渲染，点任意鸟片直达暗室放大精挑）。
-class TaskV5PhotoMosaic extends StatelessWidget {
+/// 按主鸟检测框（SubjectBox）与卡片宽高比计算 BoxFit.cover 的对齐焦点，
+/// 着重对准鸟头与上半躯干（水平居中、竖直偏上 35%）；无框时默认温和偏上避免竖图切头。
+Alignment computeBirdFocusAlignment({
+  required PhotoSummary photo,
+  required double cardAspectRatio,
+  SubjectBox? focusBox,
+}) {
+  final fx = focusBox == null ? 0.5 : (focusBox.x + focusBox.width * 0.5).clamp(0.0, 1.0);
+  final fy = focusBox == null ? 0.36 : (focusBox.y + focusBox.height * 0.35).clamp(0.0, 1.0);
+  final w = photo.preview.width;
+  final h = photo.preview.height;
+  if (w != null && h != null && w > 0 && h > 0 && cardAspectRatio > 0) {
+    final imgAspect = w / h;
+    if (imgAspect < cardAspectRatio) {
+      final visH = (imgAspect / cardAspectRatio).clamp(0.05, 0.999);
+      final top = (fy - visH / 2).clamp(0.0, 1.0 - visH);
+      final ay = (top / (1.0 - visH)) * 2.0 - 1.0;
+      return Alignment(0, ay.clamp(-1.0, 1.0));
+    }
+    if (imgAspect > cardAspectRatio) {
+      final visW = (cardAspectRatio / imgAspect).clamp(0.05, 0.999);
+      final left = (fx - visW / 2).clamp(0.0, 1.0 - visW);
+      final ax = (left / (1.0 - visW)) * 2.0 - 1.0;
+      return Alignment(ax.clamp(-1.0, 1.0), 0);
+    }
+  }
+  return Alignment((fx * 2 - 1).clamp(-1.0, 1.0), (fy * 2 - 1).clamp(-1.0, 1.0));
+}
+
+/// V5 屏 2 重叠卡片鸟片预览：正面主卡 + 底部层次叠放卡片，左右滑动或点底边叠层切换下一张，
+/// 自动聚焦鸟头与上半躯干，点主卡直达该照片的暗室精挑。
+class TaskV5PhotoMosaic extends StatefulWidget {
   const TaskV5PhotoMosaic({
     super.key,
     required this.photos,
+    this.focusBoxes = const {},
     this.totalCount,
     this.onTapPhoto,
     this.onTapMore,
   });
 
   final List<PhotoSummary> photos;
+  final Map<String, SubjectBox> focusBoxes;
   final int? totalCount;
   final ValueChanged<PhotoSummary>? onTapPhoto;
   final VoidCallback? onTapMore;
 
   @override
-  Widget build(BuildContext context) {
-    final withThumbs = photos
-        .where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty)
-        .take(4)
-        .toList(growable: false);
-    if (withThumbs.isEmpty) return const SizedBox.shrink();
+  State<TaskV5PhotoMosaic> createState() => _TaskV5PhotoMosaicState();
+}
 
+class _TaskV5PhotoMosaicState extends State<TaskV5PhotoMosaic> with SingleTickerProviderStateMixin {
+  static const double _frontHeight = 188;
+  static const double _stackDepth = 14;
+
+  late final AnimationController _animController;
+  Animation<double>? _offsetAnim;
+  int _activeIndex = 0;
+  double _dragOffset = 0;
+  int _pendingStep = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(vsync: this, duration: const Duration(milliseconds: 210))
+      ..addListener(() {
+        final anim = _offsetAnim;
+        if (anim != null && mounted) setState(() => _dragOffset = anim.value);
+      })
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          final step = _pendingStep;
+          _pendingStep = 0;
+          _offsetAnim = null;
+          setState(() {
+            if (step != 0) _activeIndex += step;
+            _dragOffset = 0;
+          });
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  List<PhotoSummary> _orderedCards() {
+    final rawThumbs = widget.photos
+        .where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty)
+        .toList(growable: false);
+    if (rawThumbs.isEmpty) return const [];
+    int thumbRank(PhotoSummary p) => switch (p.preview.thumbnailStatus) {
+      MediaAssetStatus.ready || MediaAssetStatus.legacy => 0,
+      MediaAssetStatus.failed => 2,
+      _ => 1,
+    };
+    return ([...rawThumbs]..sort((a, b) => thumbRank(a).compareTo(thumbRank(b)))).take(4).toList(growable: false);
+  }
+
+  void _animateOffset({required double target, required int step}) {
+    _pendingStep = step;
+    _offsetAnim = Tween<double>(begin: _dragOffset, end: target).animate(
+      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+    );
+    _animController.forward(from: 0);
+  }
+
+  void _flipStep(double width, int step) {
+    if (_animController.isAnimating) return;
+    final target = step > 0 ? -width * 0.92 : width * 0.92;
+    _animateOffset(target: target, step: step);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = _orderedCards();
+    if (cards.isEmpty) return const SizedBox.shrink();
+
+    final count = cards.length;
+    final currentIdx = ((_activeIndex % count) + count) % count;
     final deps = BirdCompanionScope.maybeOf(context);
     final deviceNamespace = deps?.deviceSessionCubit.state.device?.id;
-    final remaining = totalCount != null && totalCount! > withThumbs.length
-        ? totalCount! - withThumbs.length
-        : 0;
+    final allowNetworkFallback = deps?.deviceSessionCubit.state.isConnected ?? true;
+    final hasStack = count > 1;
+    final totalHeight = hasStack ? _frontHeight + _stackDepth : _frontHeight;
 
-    Widget tile(
-      PhotoSummary photo, {
-      bool showHintPill = false,
-      int moreCount = 0,
-    }) {
-      final speciesLabel = photo.displaySpecies?.trim();
-      final img = ProgressivePhotoImage(
-        photo: photo,
-        kind: MediaAssetKind.thumbnail,
-        loader: deps?.mediaAssetService,
-        coordinator: deps?.mediaAssetCoordinator,
-        deviceNamespace: deviceNamespace,
-        fit: BoxFit.cover,
-        legacyCacheVariant: 'task-home-thumb',
-        placeholderBuilder: (_) => Container(color: TaskUi.band),
-        failureBuilder: (_, _, _) => Container(
-          color: TaskUi.band,
-          alignment: Alignment.center,
-          child: const Icon(Icons.photo_outlined, size: 22, color: TaskUi.ink3),
-        ),
-      );
-      return Semantics(
-        button: onTapPhoto != null,
-        label: speciesLabel != null && speciesLabel.isNotEmpty
-            ? '放大查看并挑片：$speciesLabel'
-            : '放大查看并挑片',
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              key: Key('task-v5-mosaic-tile-${photo.id}'),
-              behavior: HitTestBehavior.opaque,
-              onTap: onTapPhoto == null ? null : () => onTapPhoto!(photo),
-              child: img,
+    return SizedBox(
+      key: const Key('task-v5-photo-mosaic'),
+      height: totalHeight,
+      width: double.infinity,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 360.0;
+          final cardAspect = width / _frontHeight;
+          final dragProgress = (_dragOffset.abs() / (width * 0.55)).clamp(0.0, 1.0);
+          final visibleDepths = count >= 3 ? [2, 1, 0] : (count == 2 ? [1, 0] : [0]);
+
+          Widget buildCardImage(PhotoSummary photo) => ProgressivePhotoImage(
+            photo: photo,
+            kind: MediaAssetKind.thumbnail,
+            loader: deps?.mediaAssetService,
+            coordinator: deps?.mediaAssetCoordinator,
+            deviceNamespace: deviceNamespace,
+            allowNetworkFallback: allowNetworkFallback,
+            fit: BoxFit.cover,
+            alignment: computeBirdFocusAlignment(
+              photo: photo,
+              cardAspectRatio: cardAspect,
+              focusBox: widget.focusBoxes[photo.id],
             ),
-            if (showHintPill && onTapPhoto != null)
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xA60D0F0E),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.zoom_in_rounded, size: 15, color: Colors.white),
-                        SizedBox(width: 4),
-                        Text(
-                          '点图精挑',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white,
-                            height: 1.15,
+            legacyCacheVariant: 'task-home-thumb',
+            placeholderBuilder: (_) => Container(color: TaskUi.band),
+            failureBuilder: (_, _, _) => Container(
+              color: TaskUi.band,
+              alignment: Alignment.center,
+              child: const Icon(Icons.photo_outlined, size: 22, color: TaskUi.ink3),
+            ),
+          );
+
+          Widget buildLayer(int depth) {
+            final photo = cards[(currentIdx + depth) % count];
+            final isFront = depth == 0;
+            final effDepth = isFront ? 0.0 : (depth - dragProgress).clamp(0.0, 2.0);
+            final inset = effDepth * 10.0;
+            final top = effDepth * 7.0;
+            final dimAlpha = isFront ? 0.0 : (effDepth * 0.11).clamp(0.0, 0.24);
+            final speciesLabel = photo.displaySpecies?.trim();
+            final indicatorText = speciesLabel != null && speciesLabel.isNotEmpty
+                ? '$speciesLabel · ${currentIdx + 1}/$count'
+                : '${currentIdx + 1}/$count';
+
+            Widget card = Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isFront ? Colors.white.withValues(alpha: 0.9) : TaskUi.sep,
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color.fromRGBO(13, 15, 14, isFront ? 0.14 : 0.07),
+                    blurRadius: isFront ? 14 : 8,
+                    offset: Offset(0, isFront ? 5 : 3),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildCardImage(photo),
+                    if (dimAlpha > 0) ColoredBox(color: Color.fromRGBO(13, 15, 14, dimAlpha)),
+                    if (isFront && widget.onTapPhoto != null)
+                      Positioned(
+                        left: 10,
+                        bottom: 10,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xA60D0F0E),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.zoom_in_rounded, size: 15, color: Colors.white),
+                                SizedBox(width: 4),
+                                Text(
+                                  '点图预览',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            if (moreCount > 0 && onTapMore != null)
-              Positioned(
-                right: 6,
-                bottom: 6,
-                child: GestureDetector(
-                  key: const Key('task-v5-mosaic-more'),
-                  onTap: onTapMore,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xB80D0F0E),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      '+$moreCount',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 1.15,
-                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
+                    if (isFront && hasStack)
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: IgnorePointer(
+                          child: Container(
+                            key: const Key('task-v5-deck-indicator'),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xA60D0F0E),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.swap_horiz_rounded, size: 15, color: Colors.white),
+                                const SizedBox(width: 4),
+                                Text(
+                                  indicatorText,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white,
+                                    height: 1.15,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+
+            if (isFront) {
+              final angle = (_dragOffset / width) * 0.05;
+              final opacity = (1.0 - dragProgress * 0.25).clamp(0.75, 1.0);
+              card = Semantics(
+                button: widget.onTapPhoto != null,
+                label: speciesLabel != null && speciesLabel.isNotEmpty
+                    ? '放大查看并挑片：$speciesLabel，左右滑动切换照片'
+                    : '放大查看并挑片，左右滑动切换照片',
+                child: GestureDetector(
+                  key: Key('task-v5-mosaic-tile-${photo.id}'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapPhoto == null ? null : () => widget.onTapPhoto!(photo),
+                  onHorizontalDragStart: hasStack
+                      ? (_) {
+                          if (_animController.isAnimating) _animController.stop();
+                        }
+                      : null,
+                  onHorizontalDragUpdate: hasStack
+                      ? (details) => setState(() => _dragOffset += details.delta.dx)
+                      : null,
+                  onHorizontalDragEnd: hasStack
+                      ? (details) {
+                          final vx = details.velocity.pixelsPerSecond.dx;
+                          if (_dragOffset < -width * 0.18 || vx < -260) {
+                            _animateOffset(target: -width * 0.92, step: 1);
+                          } else if (_dragOffset > width * 0.18 || vx > 260) {
+                            _animateOffset(target: width * 0.92, step: -1);
+                          } else {
+                            _animateOffset(target: 0, step: 0);
+                          }
+                        }
+                      : null,
+                  child: Opacity(
+                    opacity: opacity,
+                    child: Transform.translate(
+                      offset: Offset(_dragOffset, 0),
+                      child: Transform.rotate(angle: angle, child: card),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      );
-    }
+              );
+            }
 
-    if (withThumbs.length == 1) {
-      return ClipRRect(
-        key: const Key('task-v5-photo-mosaic'),
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          height: 186,
-          width: double.infinity,
-          child: tile(withThumbs.first, showHintPill: true, moreCount: remaining),
-        ),
-      );
-    }
+            return Positioned(
+              top: top,
+              left: inset,
+              right: inset,
+              height: _frontHeight,
+              child: card,
+            );
+          }
 
-    return ClipRRect(
-      key: const Key('task-v5-photo-mosaic'),
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox(
-        height: 186,
-        child: Row(
-          children: [
-            Expanded(
-              flex: 118,
-              child: SizedBox.expand(
-                child: tile(withThumbs[0], showHintPill: true),
-              ),
-            ),
-            const SizedBox(width: 3),
-            Expanded(
-              flex: 100,
-              child: withThumbs.length == 2
-                  ? SizedBox.expand(child: tile(withThumbs[1], moreCount: remaining))
-                  : Column(
-                      children: [
-                        Expanded(flex: 106, child: SizedBox.expand(child: tile(withThumbs[1]))),
-                        const SizedBox(height: 3),
-                        Expanded(
-                          flex: 100,
-                          child: withThumbs.length == 3
-                              ? SizedBox.expand(child: tile(withThumbs[2], moreCount: remaining))
-                              : Row(
-                                  children: [
-                                    Expanded(child: SizedBox.expand(child: tile(withThumbs[2]))),
-                                    const SizedBox(width: 3),
-                                    Expanded(
-                                      child: SizedBox.expand(
-                                        child: tile(withThumbs[3], moreCount: remaining),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final depth in visibleDepths) buildLayer(depth),
+              if (hasStack)
+                Positioned(
+                  left: 11,
+                  right: 11,
+                  bottom: 0,
+                  height: _stackDepth,
+                  child: GestureDetector(
+                    key: const Key('task-v5-deck-next-edge'),
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => _flipStep(width, 1),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

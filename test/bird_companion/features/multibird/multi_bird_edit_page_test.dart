@@ -168,7 +168,7 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('multibird-save-decision')));
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-target'))).data, contains('2 号'));
     expect(tester.widget<Text>(find.byKey(const ValueKey('multibird-current-species'))).data, '夜鹭');
-    expect(find.text('人工修正'), findsOneWidget);
+    expect(find.text('人工确认'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('history uses one high-water window and keeps old revision labels', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_job_models.dart';
+import 'package:aves/bird_companion/features/copy/presentation/copy_job_recovery.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_history_v4b_page.dart';
@@ -31,10 +32,14 @@ class TaskHomePage extends StatelessWidget {
     this.onReconnect,
     this.onControl,
     this.copyRecoveryBanner,
+    this.copyJobRecovery,
+    this.pendingRetryCopyCount,
+    this.onHistoryClosed,
     this.onSafeRemoveCompletedJob,
     this.onOpenHelpCenter,
     this.defaultTargetStorage,
     this.previewPhotos = const [],
+    this.previewFocusBoxes = const {},
     this.liveSlotBuilder,
   });
 
@@ -51,10 +56,14 @@ class TaskHomePage extends StatelessWidget {
   final VoidCallback? onReconnect;
   final Future<void> Function(String taskId, TaskAction action)? onControl;
   final Widget? copyRecoveryBanner;
+  final CopyJobRecovery? copyJobRecovery;
+  final int? pendingRetryCopyCount;
+  final VoidCallback? onHistoryClosed;
   final Future<CopySafeRemoval> Function(String copyJobId)? onSafeRemoveCompletedJob;
   final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
   final List<PhotoSummary> previewPhotos;
+  final Map<String, SubjectBox> previewFocusBoxes;
   final Widget Function(BuildContext context, Widget fallback)? liveSlotBuilder;
 
   @override
@@ -75,8 +84,9 @@ class TaskHomePage extends StatelessWidget {
               snap.mode == TaskHomeStageMode.needsReview ||
               snap.mode == TaskHomeStageMode.failed ||
               snap.mode == TaskHomeStageMode.paused;
+          final retryNeeds = _retryNeeds();
           final extraNeeds = _needs()
-              .where((item) => !stageCoversNeed || item.taskId != snap.primaryTask?.id)
+              .where((item) => (!stageCoversNeed || item.taskId != snap.primaryTask?.id) && !retryNeeds.any((r) => r.taskId == item.taskId))
               .toList(growable: false);
 
           return SingleChildScrollView(
@@ -108,6 +118,7 @@ class TaskHomePage extends StatelessWidget {
                   onOpenHelpCenter: onOpenHelpCenter,
                   defaultTargetStorage: defaultTargetStorage,
                   previewPhotos: previewPhotos,
+                  previewFocusBoxes: previewFocusBoxes,
                   onOpenPreviewPhoto: onOpenPreviewPhoto,
                   liveSlotBuilder: liveSlotBuilder,
                 ),
@@ -128,7 +139,7 @@ class TaskHomePage extends StatelessWidget {
                     _extraNeedsSection(extraNeeds),
                   ],
                   const TaskV5BandGap(),
-                  _utilitySection(context, snap.mode),
+                  _utilitySection(context, snap.mode, retryNeeds: retryNeeds),
                 ],
                 const SizedBox(height: 24),
               ],
@@ -217,7 +228,11 @@ class TaskHomePage extends StatelessWidget {
 
   // ---------------------------------------------------------------- 屏 2 下方工具与补充区块
 
-  Widget _utilitySection(BuildContext context, TaskHomeStageMode stageMode) {
+  Widget _utilitySection(
+    BuildContext context,
+    TaskHomeStageMode stageMode, {
+    List<_NeedItem> retryNeeds = const [],
+  }) {
     final capabilities = controller.taskHomeCapabilities;
     final importCap = capabilities.where((c) => c.type == TaskType.importIndex).firstOrNull;
     final backupCap = capabilities.where((c) => c.type == TaskType.fullBackup).firstOrNull;
@@ -261,7 +276,7 @@ class TaskHomePage extends StatelessWidget {
             key: const Key('task-action-fullBackup'),
             title: backupCap.label?.trim().isNotEmpty == true ? backupCap.label! : '备份整张卡',
             subtitle: backupCap.enabled ? null : (backupCap.disabledReason ?? '当前暂不可用'),
-            trailingText: '去备份',
+            trailingText: '包括未选照片',
             enabled: backupCap.enabled,
             disabledBadge: _shortReason(backupCap.disabledReason),
             onTap: () => _activateType(TaskType.fullBackup),
@@ -282,15 +297,56 @@ class TaskHomePage extends StatelessWidget {
             trailingText: '全存',
             onTap: onCopyAllDirectly ?? () => _activateType(TaskType.copy),
           ),
-        TaskV5FlatRow(
-          key: const Key('task-history-entry-link'),
-          title: '以前的任务',
-          subtitle: historySub,
-          trailingText: '全部',
-          showBottomDivider: false,
-          onTap: () => _openHistoryPage(context),
+        _buildHistoryEntryRow(
+          context,
+          historySub: historySub,
+          legacyRetryCount: retryNeeds.length,
         ),
       ],
+    );
+  }
+
+  Widget _buildHistoryEntryRow(
+    BuildContext context, {
+    required String? historySub,
+    required int legacyRetryCount,
+  }) {
+    Widget buildRow(int v1RetryCount) {
+      final totalRetryTasks = legacyRetryCount + v1RetryCount;
+      final hasRetry = totalRetryTasks > 0;
+      final subtitle = hasRetry
+          ? (totalRetryTasks == 1 ? '1 个任务有文件未完成' : '$totalRetryTasks 个任务有文件未完成')
+          : historySub;
+      return TaskV5FlatRow(
+        key: const Key('task-history-entry-link'),
+        title: '以前的任务',
+        subtitle: subtitle,
+        trailingText: hasRetry ? '有待重试任务' : '查看记录',
+        trailingColor: hasRetry ? TaskUi.danger : null,
+        trailingIcon: hasRetry ? Icons.error_rounded : null,
+        showBottomDivider: false,
+        onTap: () => _openHistoryPage(context),
+      );
+    }
+
+    final recovery = copyJobRecovery;
+    if (recovery == null) return buildRow(pendingRetryCopyCount ?? 0);
+    return ListenableBuilder(
+      listenable: Listenable.merge([recovery, recovery.store]),
+      builder: (_, _) {
+        final device = recovery.currentDeviceId();
+        final storeCount = device == null
+            ? 0
+            : recovery.store
+                  .forDevice(device)
+                  .where(
+                    (job) =>
+                        !recovery.isFollowChild(device, job.jobId) &&
+                        (job.state == CopyJobState.completedWithErrors || job.state == CopyJobState.failed),
+                  )
+                  .length;
+        return buildRow(pendingRetryCopyCount ?? storeCount);
+      },
     );
   }
 
@@ -373,8 +429,8 @@ class TaskHomePage extends StatelessWidget {
 
   // ---------------------------------------------------------------- 路由与辅助逻辑
 
-  void _openHistoryPage(BuildContext context) {
-    Navigator.of(context).push(
+  Future<void> _openHistoryPage(BuildContext context) async {
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => TaskHistoryV4bPage(
           controller: controller,
@@ -382,9 +438,13 @@ class TaskHomePage extends StatelessWidget {
           onOpenCurrentTask: onOpenCurrentTask,
           onOpenCopyJobs: onOpenCopyJobs,
           copyRecoveryBanner: copyRecoveryBanner,
+          copyJobRecovery: copyJobRecovery,
         ),
       ),
     );
+    unawaited(copyJobRecovery?.recover());
+    unawaited(controller.refreshFromBox());
+    onHistoryClosed?.call();
   }
 
   void _openTask(TaskSummary task) {
@@ -455,6 +515,32 @@ class TaskHomePage extends StatelessWidget {
       return;
     }
     onStartTask?.call(type);
+  }
+
+  /// 终态含失败文件的复制/备份任务（含 completed_with_errors 映射为 completed 但 failedCount > 0 的情况）。
+  List<_NeedItem> _retryNeeds() {
+    final items = <_NeedItem>[];
+    for (final task in controller.tasks) {
+      final isCopy = task.type == TaskType.copy || task.type == TaskType.fullBackup;
+      final failed = task.failedCount ?? 0;
+      final isPendingRetry = isCopy && (failed > 0 || task.state == TaskRunState.failed);
+      if (!isPendingRetry) continue;
+      final done = (task.processed - failed).clamp(0, task.processed);
+      final reason = task.failureReason?.trim().isNotEmpty == true
+          ? task.failureReason!.trim()
+          : (done > 0 ? '其余 $done 个文件已存好，相机卡原片不变' : '相机卡上的原片都在，可只重试失败项');
+      items.add(
+        _NeedItem(
+          taskId: task.id,
+          hot: true,
+          title: failed > 0 ? '有 $failed 个文件待重试' : '${_actionLabel(task.type)}未完成，待重试',
+          subtitle: reason,
+          actionLabel: '去重试',
+          onTap: () => _openTask(task),
+        ),
+      );
+    }
+    return items;
   }
 
   List<_NeedItem> _needs() {

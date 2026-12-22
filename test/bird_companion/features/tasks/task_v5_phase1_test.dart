@@ -12,6 +12,7 @@ import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_home_page.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_home_sections.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_live_slot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +50,7 @@ void main() {
     // 打开未连接专属三层帮助抽屉，验证全屏切换与跳转 /settings/help。
     await tester.tap(find.byKey(const Key('task-help-button')));
     await tester.pumpAndSettle();
-    expect(find.text('连接盒子 · 随身说明'), findsOneWidget);
+    expect(find.text('使用帮助 · 连接设备'), findsOneWidget);
     expect(find.byKey(const Key('task-v5-help-toggle-full')), findsOneWidget);
     expect(find.text('展开全屏'), findsOneWidget);
 
@@ -68,7 +69,7 @@ void main() {
     expect(openedHelpCenter, 1);
   });
 
-  testWidgets('屏 2 待挑片展示 1+3 画廊与开放双栏分账，点击挑片优先路由至 /group-review', (tester) async {
+  testWidgets('屏 2 待挑片展示清晰单张主图、原片不变说明与明确双入口，点击挑片优先路由至 /group-review', (tester) async {
     await _setViewport(tester, const Size(393, 844));
     final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
       ..setConnectionState(TaskConnectionState.connected)
@@ -128,29 +129,105 @@ void main() {
     expect(find.textContaining('三星 T7'), findsWidgets);
     expect(find.byKey(const Key('task-v5-photo-mosaic')), findsOneWidget);
     expect(find.text('东滩晨拍'), findsOneWidget);
-    expect(find.text('待你挑片'), findsOneWidget);
-    expect(find.text('18 张'), findsOneWidget);
-    expect(find.text('拿不准'), findsOneWidget);
-    expect(find.text('点图精挑'), findsOneWidget);
-    expect(find.byKey(const Key('task-v5-mosaic-more')), findsOneWidget);
+    expect(find.text('共 120 张照片'), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-review-safety-note')), findsOneWidget);
+    expect(find.text('分组挑选 18 张待定照片'), findsOneWidget);
+    expect(find.text('点图预览'), findsOneWidget);
+    expect(find.text('拿不准'), findsNothing);
+    expect(find.text('查看记录'), findsOneWidget);
+    expect(find.text('有待重试任务'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // 点画廊中的任意鸟片直达暗室放大精挑。
+    // 点清晰单张主图直达暗室预览；左右滑动叠层卡片可切换下一张。
+    expect(find.byKey(const Key('task-v5-deck-indicator')), findsOneWidget);
+    expect(find.text('白鹭 · 1/4'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('task-v5-mosaic-tile-p-1')));
+    await tester.pump();
+    expect(tappedPreviewPhoto?.id, 'p-1');
+
+    await tester.fling(find.byKey(const Key('task-v5-mosaic-tile-p-1')), const Offset(-260, 0), 900);
+    await tester.pumpAndSettle();
+    expect(find.text('普通翠鸟 · 2/4'), findsOneWidget);
     await tester.tap(find.byKey(const Key('task-v5-mosaic-tile-p-2')));
     await tester.pump();
     expect(tappedPreviewPhoto?.id, 'p-2');
-
-    // 点 +N 角标跳连拍分组列表。
-    await tester.tap(find.byKey(const Key('task-v5-mosaic-more')));
-    await tester.pump();
-    expect(routedGroupReview?.batchId, 'batch-dongtan');
-    routedGroupReview = null;
 
     final reviewBtn = find.byKey(const Key('task-need-ai-batch-9'));
     await tester.ensureVisible(reviewBtn);
     await tester.tap(reviewBtn);
     await tester.pump();
     expect(routedGroupReview?.batchId, 'batch-dongtan');
+  });
+
+  testWidgets('屏 2 存在部分失败的复制任务时，任务首页收敛至「以前的任务 -> 有待重试任务」并在记录页按状态区分', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
+      ..setConnectionState(TaskConnectionState.connected)
+      ..replaceRepositoryTasks([
+        const TaskSummary(
+          id: 'ai-batch-9',
+          type: TaskType.aiAnalysis,
+          title: '分析照片',
+          processed: 60,
+          total: 60,
+          progressPercent: 100,
+          remainingMinutes: null,
+          state: TaskRunState.completed,
+          sourceBatch: '崇明东滩',
+          sourceBatchId: 'batch-dongtan',
+          reviewedCount: 27,
+          pendingReviewCount: 33,
+        ),
+        const TaskSummary(
+          id: 'copy-partial-1',
+          type: TaskType.copy,
+          title: '复制照片',
+          processed: 19,
+          total: 22,
+          progressPercent: 100,
+          remainingMinutes: null,
+          state: TaskRunState.completed,
+          failedCount: 1,
+          failureReason: 'DSC05021.ARW 未通过校验',
+        ),
+      ]);
+    addTearDown(controller.dispose);
+    String? openedTaskId;
+
+    await tester.pumpWidget(
+      _scaledApp(
+        scale: 1.35,
+        home: TaskHomePage(
+          controller: controller,
+          onOpenTask: (id) => openedTaskId = id,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 首页保持整洁：不平铺冗余「待重试任务」区块，在「以前的任务」行以红色感叹号提示。
+    expect(find.byKey(const Key('task-home-pending-retry-section')), findsNothing);
+    final historyLink = find.byKey(const Key('task-history-entry-link'));
+    await tester.ensureVisible(historyLink);
+    expect(find.text('有待重试任务'), findsOneWidget);
+    expect(find.text('查看记录'), findsNothing);
+    expect(find.byIcon(Icons.error_rounded), findsOneWidget);
+
+    // 进入「以前的任务」后顶部按全部/待重试/已完成区分状态，待重试置顶可直达。
+    await tester.tap(historyLink);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('task-history-v4b-page')), findsOneWidget);
+    expect(find.byKey(const Key('task-history-all')), findsOneWidget);
+    expect(find.byKey(const Key('task-history-problems')), findsOneWidget);
+    expect(find.byKey(const Key('task-history-completed')), findsOneWidget);
+    expect(find.text('1 个待重试'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('task-history-problems')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('task-record-copy-partial-1')));
+    await tester.pump();
+    expect(openedTaskId, 'copy-partial-1');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('屏 2 后台复制进行中时原照片槽位替换为实时进度简卡且下方仍可继续挑片', (tester) async {
@@ -211,6 +288,25 @@ void main() {
     await tester.pump();
     expect(routedGroupReview?.batchId, 'batch-dongtan');
     expect(tester.takeException(), isNull);
+  });
+
+  test('computeBirdFocusAlignment 按检测框聚焦鸟头与上半躯干', () {
+    const portraitPhoto = PhotoSummary(
+      id: 'p-sandpiper',
+      filename: 'sandpiper.png',
+      format: 'png',
+      preview: PreviewRef(width: 1024, height: 1792),
+      analysisState: AnalysisState.completed,
+    );
+    final align = computeBirdFocusAlignment(
+      photo: portraitPhoto,
+      cardAspectRatio: 1.78,
+      focusBox: const SubjectBox(x: 0.31, y: 0.18, width: 0.42, height: 0.58),
+    );
+    // 检测框上半区 y=0.383 应明显偏向图片上方（ay < -0.25），避免居中裁掉鸟头。
+    expect(align.x, 0);
+    expect(align.y, lessThan(-0.25));
+    expect(align.y, greaterThan(-0.6));
   });
 
   test('CopyJobStats 归一化比例（0.0-1.0）换算百分比应为 95% 而非 1%', () {
@@ -342,14 +438,14 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('任务首页 · 随身说明'), findsOneWidget);
+    expect(find.text('使用帮助 · 挑片与备份'), findsOneWidget);
     await tester.tap(find.byKey(const Key('task-v5-help-toggle-full')));
     await tester.pumpAndSettle();
     final tier3 = find.byKey(const Key('task-v5-help-tier3'));
     expect(tier3, findsOneWidget);
     await tester.tap(tier3);
     await tester.pumpAndSettle();
-    expect(find.textContaining('安全拔卡'), findsWidgets);
+    expect(find.textContaining('跳过不覆盖'), findsWidgets);
   });
 }
 

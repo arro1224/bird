@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:aves/bird_companion/core/widgets/bird_feedback.dart';
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
 import 'package:aves/bird_companion/core/models/job_models.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
@@ -70,8 +72,11 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
   bool _fetchingDefaultTarget = false;
   List<PhotoSummary> _previewPhotos = const [];
   List<PhotoSummary> _batchPhotosPool = const [];
+  Map<String, SubjectBox> _previewFocusBoxes = const {};
   String? _previewBatchId;
   bool _fetchingPreviewPhotos = false;
+  int? _pendingRetryCopyCount;
+  bool _fetchingRetryCopyCount = false;
   static const _defaultTargetCacheTtl = Duration(seconds: 15);
   bool get _canAutoNavigate => mounted && _visible && !_openingTask && !_openingCopy && !_openingHistory && !_syncing && _controller?.acting != true && (ModalRoute.isCurrentOf(context) ?? true);
   bool _stillCompleted(String jobId) => _controller?.jobs.any((job) => job.id == jobId && job.state == BirdJobState.completed) == true;
@@ -101,6 +106,36 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     unawaited(BirdCompanionScope.of(context).copyJobRecovery.recover());
     unawaited(_refreshDefaultTargetStorage());
     unawaited(_refreshPreviewPhotos());
+    unawaited(_refreshPendingRetryCopyCount());
+  }
+
+  Future<void> _refreshPendingRetryCopyCount() async {
+    if (!mounted || _fetchingRetryCopyCount) return;
+    final controller = _controller;
+    if (controller == null || controller.connectionState != TaskConnectionState.connected) {
+      if (_pendingRetryCopyCount != null) setState(() => _pendingRetryCopyCount = null);
+      return;
+    }
+    final deps = BirdCompanionScope.of(context);
+    final deviceId = deps.deviceSessionCubit.state.device?.id;
+    if (deviceId == null || !deps.copyJobRecovery.canRead(deviceId)) return;
+    _fetchingRetryCopyCount = true;
+    try {
+      final page = await deps.copyJobRepository.listJobs();
+      if (!mounted) return;
+      final count = page.items
+          .where(
+            (item) =>
+                !item.isFollowChild &&
+                (item.state == CopyJobState.completedWithErrors || item.state == CopyJobState.failed),
+          )
+          .length;
+      if (_pendingRetryCopyCount != count) setState(() => _pendingRetryCopyCount = count);
+    } catch (_) {
+      // 读取失败时自动回退至本地缓存计数，不阻断首页。
+    } finally {
+      _fetchingRetryCopyCount = false;
+    }
   }
 
   /// V5 屏 2 1+3 真图画廊：轻量读取活跃批次前 16 张照片，选 4 张展示并保留整池供点图直达暗室挑片。
@@ -113,6 +148,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
         setState(() {
           _previewPhotos = const [];
           _batchPhotosPool = const [];
+          _previewFocusBoxes = const {};
           _previewBatchId = null;
         });
       }
@@ -122,7 +158,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     if (_fetchingPreviewPhotos) return;
     final repo = BirdCompanionScope.of(context).photoRepository;
     const query = PhotoQuery(pageSize: 16);
-    if (!force && repo is PhotoCachedQueryRepository) {
+    if (!force && _previewPhotos.isEmpty && repo is PhotoCachedQueryRepository) {
       final cached = (repo as PhotoCachedQueryRepository).cachedPage(batchId, query);
       if (cached != null && cached.items.isNotEmpty) {
         setState(() {
@@ -130,7 +166,6 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           _batchPhotosPool = cached.items;
           _previewPhotos = _pickDiversePreviewPhotos(cached.items);
         });
-        return;
       }
     }
     _fetchingPreviewPhotos = true;
@@ -138,15 +173,41 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
       final page = await repo.page(batchId, query);
       if (!mounted) return;
       if (_controller?.connectionState != TaskConnectionState.connected || _controller?.activeBatchId?.trim() != batchId) return;
+      final picked = _pickDiversePreviewPhotos(page.items);
       setState(() {
         _previewBatchId = batchId;
         _batchPhotosPool = page.items;
-        _previewPhotos = _pickDiversePreviewPhotos(page.items);
+        _previewPhotos = picked;
       });
+      unawaited(_refreshPreviewFocusBoxes(batchId, picked));
     } catch (_) {
       // 可选画廊预览失败时不报错、不占位、不造假图。
     } finally {
       _fetchingPreviewPhotos = false;
+    }
+  }
+
+  /// 轻量读取首页 4 张叠层卡片的主鸟检测框，用于智能对准鸟头与上半躯干。
+  Future<void> _refreshPreviewFocusBoxes(String batchId, List<PhotoSummary> photos) async {
+    if (!mounted || photos.isEmpty) return;
+    final repo = BirdCompanionScope.of(context).reviewRepository;
+    final next = Map<String, SubjectBox>.of(_previewFocusBoxes);
+    var changed = false;
+    for (final photo in photos.take(4)) {
+      if (next.containsKey(photo.id)) continue;
+      try {
+        final detail = await repo.detail(photo.id);
+        if (!mounted || _previewBatchId != batchId) return;
+        if (detail.photo.subjects.isNotEmpty) {
+          next[photo.id] = detail.photo.subjects.first;
+          changed = true;
+        }
+      } catch (_) {
+        // 单张详情读取失败时保留默认偏上构图，不阻断首页。
+      }
+    }
+    if (changed && mounted && _previewBatchId == batchId) {
+      setState(() => _previewFocusBoxes = next);
     }
   }
 
@@ -185,9 +246,17 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     unawaited(_refreshPreviewPhotos(force: true));
   }
 
-  /// 优先挑选最多 4 张不同鸟种（且带有效缩略图）的照片展示 1+3 画廊。
+  /// 优先挑选最多 4 张不同鸟种（且带有效缩略图、非失败态）的照片供首页预览与直达暗室。
   static List<PhotoSummary> _pickDiversePreviewPhotos(List<PhotoSummary> items) {
-    final withThumb = items.where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty).toList(growable: false);
+    final allWithThumb = items
+        .where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty)
+        .toList(growable: false);
+    int rank(PhotoSummary p) => switch (p.preview.thumbnailStatus) {
+      MediaAssetStatus.ready || MediaAssetStatus.legacy => 0,
+      MediaAssetStatus.failed => 2,
+      _ => 1,
+    };
+    final withThumb = [...allWithThumb]..sort((a, b) => rank(a).compareTo(rank(b)));
     final picked = <PhotoSummary>[];
     final seenSpecies = <String>{};
     for (final photo in withThumb) {
@@ -385,13 +454,16 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           _defaultTargetDeviceId = null;
           _previewPhotos = const [];
           _batchPhotosPool = const [];
+          _previewFocusBoxes = const {};
           _previewBatchId = null;
+          _pendingRetryCopyCount = null;
         });
       }
       return;
     }
     unawaited(_refreshDefaultTargetStorage());
     unawaited(_refreshPreviewPhotos());
+    unawaited(_refreshPendingRetryCopyCount());
   }
 
   @override
@@ -432,15 +504,24 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               onCopyAllDirectly: _copyAllDirectly,
               onOpenCopyJobs: _openCopyJobs,
               onOpenGallery: widget.onOpenGallery,
-              onOpenGroupReview: (args) => Navigator.of(context).pushNamed<void>(BirdRoutes.groupReview, arguments: args),
+              onOpenGroupReview: (args) async {
+                await Navigator.of(context).pushNamed<void>(BirdRoutes.groupReview, arguments: args);
+                if (!mounted) return;
+                unawaited(controller.refreshFromBox());
+                _discoverCopies();
+              },
               onOpenPreviewPhoto: (photo) => unawaited(_openPreviewPhoto(photo)),
               onReconnect: () => openReconnectConnection(context),
               onControl: _control,
               copyRecoveryBanner: _buildCopyOverview(context),
+              copyJobRecovery: BirdCompanionScope.of(context).copyJobRecovery,
+              pendingRetryCopyCount: _pendingRetryCopyCount,
+              onHistoryClosed: () => unawaited(_refreshPendingRetryCopyCount()),
               onSafeRemoveCompletedJob: supportsV4b ? _safeRemoveCompletedJob : null,
               onOpenHelpCenter: () => Navigator.of(context).pushNamed<void>(BirdRoutes.settingsHelp),
               defaultTargetStorage: _defaultTargetStorage,
               previewPhotos: _previewPhotos,
+              previewFocusBoxes: _previewFocusBoxes,
               liveSlotBuilder: (context, fallback) {
                 final deps = BirdCompanionScope.of(context);
                 return TaskV5LiveCopySlot(
@@ -449,8 +530,10 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
                   fallback: fallback,
                   onActiveFinished: () {
                     unawaited(_refreshDefaultTargetStorage(force: true));
+                    unawaited(_refreshPendingRetryCopyCount());
                     unawaited(_controller?.refreshFromBox());
                   },
+                  onCopyJobFinished: _handleBackgroundCopyFinished,
                 );
               },
             ),
@@ -458,6 +541,30 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
         ],
       ),
     );
+  }
+
+  void _handleBackgroundCopyFinished(CopyJobDetail detail) {
+    unawaited(_refreshDefaultTargetStorage(force: true));
+    unawaited(_refreshPendingRetryCopyCount());
+    unawaited(_controller?.refreshFromBox());
+    if (!mounted) return;
+    final targetName = detail.targetDeviceLabel?.trim().isNotEmpty == true
+        ? detail.targetDeviceLabel!.trim()
+        : (detail.targetDevice?.displayName?.trim().isNotEmpty == true ? detail.targetDevice!.displayName!.trim() : '目标盘');
+    final copied = detail.stats?.copiedFiles ?? 0;
+    final failed = detail.stats?.failedFiles ?? 0;
+    if (detail.state == CopyJobState.completedWithErrors || detail.state == CopyJobState.failed || failed > 0) {
+      BirdFeedback.error(
+        context,
+        failed > 0
+            ? '复制到 $targetName 部分完成：已存 $copied 个，$failed 个待重试（见「以前的任务」）'
+            : '复制到 $targetName 未能全部完成，可在「以前的任务」重试',
+      );
+    } else if (detail.state == CopyJobState.completed) {
+      BirdFeedback.success(context, '已全部复制到 $targetName（$copied 个文件），可在「以前的任务」安全拔盘');
+    } else if (detail.state == CopyJobState.cancelled) {
+      BirdFeedback.success(context, '复制到 $targetName 已停止，已存好的 $copied 个副本已保留');
+    }
   }
 
   Widget _buildCopyOverview(BuildContext context) {

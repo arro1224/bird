@@ -157,76 +157,86 @@ class TaskV4bHairlineRow extends StatelessWidget {
   final bool showDivider;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 118,
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w500,
-                  color: TaskUi.ink2,
-                ),
+  Widget build(BuildContext context) {
+    final rowContent = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: TaskUi.ink2,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: actionLabel != null
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.end,
-                children: [
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: actionLabel != null
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.end,
+              children: [
+                Text(
+                  value,
+                  textAlign: actionLabel != null ? TextAlign.start : TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: TaskUi.ink,
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 3),
                   Text(
-                    value,
+                    subtitle!,
                     textAlign: actionLabel != null ? TextAlign.start : TextAlign.end,
                     style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: TaskUi.ink,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w400,
+                      color: TaskUi.ink2,
                     ),
                   ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle!,
-                      textAlign: actionLabel != null ? TextAlign.start : TextAlign.end,
-                      style: const TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w400,
-                        color: TaskUi.ink2,
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: onAction,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: TaskUi.brandInk,
-                  side: const BorderSide(color: TaskUi.brandBorder, width: 1.2),
-                  minimumSize: const Size(0, TaskUi.minTouch),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w600),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 10),
+            OutlinedButton(
+              onPressed: onAction,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TaskUi.brandInk,
+                side: const BorderSide(color: TaskUi.brandBorder, width: 1.2),
+                minimumSize: const Size(0, TaskUi.minTouch),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(actionLabel!),
+                textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
               ),
-            ],
+              child: Text(actionLabel!),
+            ),
           ],
-        ),
+        ],
       ),
-      if (showDivider) const Divider(height: 1, thickness: 1, color: TaskUi.hair),
-    ],
-  );
+    );
+    return Column(
+      children: [
+        if (onAction != null)
+          InkWell(
+            onTap: onAction,
+            borderRadius: BorderRadius.circular(8),
+            child: rowContent,
+          )
+        else
+          rowContent,
+        if (showDivider) const Divider(height: 1, thickness: 1, color: TaskUi.hair),
+      ],
+    );
+  }
 }

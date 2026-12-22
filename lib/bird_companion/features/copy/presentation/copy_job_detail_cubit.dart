@@ -18,6 +18,7 @@ class CopyJobDetailState {
     this.events = const [],
     this.lastEventSeq = 0,
     this.failedItems = const [],
+    this.failedItemsLoaded = false,
     this.failedHasMore = false,
     this.failedCursor,
     this.report,
@@ -43,6 +44,7 @@ class CopyJobDetailState {
 
   /// 失败项累积分页（后端 cursor 分页，不前端去重——迁移对照 §3.6）。
   final List<CopyJobItem> failedItems;
+  final bool failedItemsLoaded;
   final bool failedHasMore;
   final String? failedCursor;
 
@@ -68,6 +70,7 @@ class CopyJobDetailState {
     List<CopyJobEvent>? events,
     int? lastEventSeq,
     List<CopyJobItem>? failedItems,
+    bool? failedItemsLoaded,
     bool? failedHasMore,
     String? failedCursor,
     CopyReport? report,
@@ -92,6 +95,7 @@ class CopyJobDetailState {
     events: events ?? this.events,
     lastEventSeq: lastEventSeq ?? this.lastEventSeq,
     failedItems: failedItems ?? this.failedItems,
+    failedItemsLoaded: failedItemsLoaded ?? this.failedItemsLoaded,
     failedHasMore: failedHasMore ?? this.failedHasMore,
     failedCursor: failedCursor ?? this.failedCursor,
     report: clearReport ? null : report ?? this.report,
@@ -584,7 +588,7 @@ class CopyJobDetailCubit extends Cubit<CopyJobDetailState> {
     _failuresLoaded = false;
     _terminalEventsLoaded = false;
     _timer?.cancel();
-    emit(state.copyWith(acting: true, loading: false, clearNotice: true, clearError: true));
+    emit(state.copyWith(acting: true, loading: false, failedItemsLoaded: false, clearNotice: true, clearError: true));
     try {
       if (action.wire == CopyAllowedAction.safeRemoveSource.wire || action.wire == CopyAllowedAction.safeRemoveTarget.wire) {
         final source = action.wire == CopyAllowedAction.safeRemoveSource.wire;
@@ -718,6 +722,7 @@ class CopyJobDetailCubit extends Cubit<CopyJobDetailState> {
       emit(
         state.copyWith(
           failedItems: page.items,
+          failedItemsLoaded: true,
           failedHasMore: page.hasMore,
           failedCursor: page.nextCursor,
           clearFailedItemsError: true,

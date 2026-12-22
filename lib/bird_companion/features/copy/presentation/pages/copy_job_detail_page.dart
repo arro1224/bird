@@ -357,7 +357,12 @@ class _DetailView extends StatelessWidget {
         : (state.report?.targetFolderPath?.trim().isNotEmpty == true ? state.report!.targetFolderPath!.trim() : null);
     final skippedDuplicateCount = detail.skippedDuplicateCount ?? state.report?.skippedDuplicateCount;
     final estimatedCopyBytes = detail.estimatedCopyBytes ?? state.report?.estimatedCopyBytes;
-    final unit = detail.isFullBackup ? '个文件' : '张';
+    final statsTotalBytes = detail.stats?.totalBytes ?? state.report?.totalBytes;
+    final showSelectedTotalBytes = statsTotalBytes != null &&
+        statsTotalBytes > 0 &&
+        estimatedCopyBytes != null &&
+        (statsTotalBytes - estimatedCopyBytes).abs() > 1024 * 1024;
+    const unit = '个文件';
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
@@ -375,10 +380,25 @@ class _DetailView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _WaitingBanner(state: detail.state, errorMessage: detail.errorMessage, copiedCount: progress.copied),
+                _WaitingBanner(
+                  state: detail.state,
+                  errorMessage: detail.errorMessage,
+                  copiedCount: progress.copied,
+                  targetName: targetName,
+                ),
+                if (detail.state.isTerminal)
+                  _TerminalOutcomeSummaryCard(
+                    detail: detail,
+                    progress: progress,
+                    skippedDuplicateCount: skippedDuplicateCount,
+                    failedItems: state.failedItems,
+                    targetName: targetName,
+                  ),
                 _FailureCard(
                   detail: detail,
                   report: state.report,
+                  failedItems: state.failedItems,
+                  loadingFailedItems: detail.state.isTerminal && !state.failedItemsLoaded && state.failedItemsError == null && state.failedItems.isEmpty,
                   acting: state.acting || !deviceAvailable || state.jobMissing,
                   onAction: onAction,
                 ),
@@ -410,8 +430,9 @@ class _DetailView extends StatelessWidget {
                   if (estimatedCopyBytes != null && estimatedCopyBytes > 0)
                     TaskV4bHairlineRow(
                       key: const Key('copy-job-v4b-ledger-size'),
-                      label: '预计大小',
+                      label: '本次预计写入',
                       value: formatV4bStorageBytes(estimatedCopyBytes),
+                      subtitle: showSelectedTotalBytes ? '所选文件总量 ${formatV4bStorageBytes(statsTotalBytes)}' : null,
                     ),
                   if (!done)
                     TaskV4bHairlineRow(
@@ -422,13 +443,14 @@ class _DetailView extends StatelessWidget {
                 ],
                 _ActionsSection(
                   detail: detail,
+                  targetName: targetName,
                   acting: state.acting || !deviceAvailable || state.jobMissing,
                   onAction: onAction,
                   sourceMissing: sourceMissing,
                   targetMissing: targetMissing,
                   excluded: {
                     if (retryInCard) CopyAllowedAction.retryFailed,
-                    // 顶部完成卡片已提供 V5 一键「安全拔卡 / 已安全断开」主操作，避免下方重复出现「安全移除目标设备」。
+                    // 顶部完成卡片已提供 V5 一键「安全移除 <盘名>」主操作，避免下方重复出现。
                     if (done && v4bRepository != null) ...{
                       CopyAllowedAction.safeRemoveTarget,
                       CopyAllowedAction.safeRemoveSource,
@@ -439,7 +461,7 @@ class _DetailView extends StatelessWidget {
                   const SizedBox(height: 14),
                   TaskV4bPrimaryButton(
                     key: const Key('copy-job-v4b-finish-home'),
-                    label: '完成，返回首页',
+                    label: '返回任务页',
                     onPressed: () => _returnToTaskHome(context),
                   ),
                 ],
@@ -449,14 +471,6 @@ class _DetailView extends StatelessWidget {
                     key: const Key('copy-open-parent-session'),
                     label: '查看所属智能复制主任务',
                     onPressed: deviceAvailable ? () => Navigator.of(context).pushNamed(BirdRoutes.smartFollowRun, arguments: detail.parentSessionId) : null,
-                  ),
-                ],
-                if (detail.state.isTerminal && v4bRepository != null && !state.jobMissing) ...[
-                  const SizedBox(height: 12),
-                  _DeleteHistorySection(
-                    copyJobId: detail.copyJobId,
-                    v4bRepository: v4bRepository!,
-                    enabled: deviceAvailable && !state.acting,
                   ),
                 ],
                 if (state.eventsError != null || state.reportError != null || state.failedItemsError != null) ...[
@@ -521,11 +535,17 @@ class _DetailView extends StatelessWidget {
 }
 
 class _WaitingBanner extends StatelessWidget {
-  const _WaitingBanner({required this.state, this.errorMessage, this.copiedCount});
+  const _WaitingBanner({
+    required this.state,
+    this.errorMessage,
+    this.copiedCount,
+    this.targetName,
+  });
 
   final CopyJobState state;
   final String? errorMessage;
   final int? copiedCount;
+  final String? targetName;
 
   /// 等待态是资源可恢复状态，不是任务失败。文案按 `07_状态与错误提示规范` §3 改写：
   /// 说清「为什么停」「插回去会怎样」，不再复述盒子内部的等待语。
@@ -533,8 +553,11 @@ class _WaitingBanner extends StatelessWidget {
     'waiting_for_source' => (title: '相机卡被拔出来了', line: '插回去会自动接着复制。'),
     'waiting_for_target' => (title: '移动硬盘被拔出来了', line: '插回去会自动接着复制。'),
     'waiting_for_storage' => (title: '盒子暂时读不到存储', line: '正在等它回来，插好以后会自动接着复制。'),
-    'pause_requested' => (title: '马上暂停', line: '当前这张复制完就停下来。'),
-    'cancel_requested' => (title: '正在停止', line: '需要等盒子回话，已经复制好的照片不会删。'),
+    'pause_requested' => (title: '马上暂停', line: '当前文件完成后就停下来，已存好的副本会保留。'),
+    'cancel_requested' => (
+      title: '正在停止',
+      line: '正在停止，请勿拔出相机卡或${targetName?.trim().isNotEmpty == true ? ' ${targetName!.trim()}' : ' U 盘'}。已复制的副本会保留，最终数量以设备返回为准。',
+    ),
     _ => (title: '等待设备', line: '插回去会自动接着复制。'),
   };
 
@@ -550,7 +573,10 @@ class _WaitingBanner extends StatelessWidget {
     }.contains(state.wire);
     if (!known) return const SizedBox.shrink();
     final copy = _copy;
-    final saved = (copiedCount ?? 0) > 0 ? '已经复制的 $copiedCount 张在硬盘里。' : null;
+    // 停止中不把过程数当最终结果展示，避免与设备最终回报冲突。
+    final saved = state.wire == 'cancel_requested'
+        ? null
+        : ((copiedCount ?? 0) > 0 ? '已经复制好的 $copiedCount 个文件在目标盘里。' : null);
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 14),
@@ -594,21 +620,158 @@ class _WaitingBanner extends StatelessWidget {
   }
 }
 
+/// 终态首屏结果明细卡：让用户一眼看懂复制成功、重名跳过、失败/未处理数量。
+class _TerminalOutcomeSummaryCard extends StatelessWidget {
+  const _TerminalOutcomeSummaryCard({
+    required this.detail,
+    required this.progress,
+    required this.skippedDuplicateCount,
+    required this.failedItems,
+    required this.targetName,
+  });
+
+  final CopyJobDetail detail;
+  final CopyTaskProgress progress;
+  final int? skippedDuplicateCount;
+  final List<CopyJobItem> failedItems;
+  final String targetName;
+
+  @override
+  Widget build(BuildContext context) {
+    final copied = progress.copied ?? 0;
+    final skipped = skippedDuplicateCount ?? progress.skipped ?? 0;
+    final failed = progress.failed ?? 0;
+    final total = progress.total ?? (copied + skipped + failed);
+    final unprocessed = progress.unprocessed ?? (total - copied - skipped - failed).clamp(0, total);
+    final isCancelled = detail.state == CopyJobState.cancelled;
+    final hasHashFailure = failedItems.any(
+      (item) => (item.errorCode ?? '').toUpperCase().contains('HASH') || item.failureText.contains('校验'),
+    );
+    final thirdLabel = isCancelled && failed == 0
+        ? '未处理'
+        : hasHashFailure
+        ? '校验失败'
+        : '复制失败';
+    final thirdCount = isCancelled && failed == 0 ? unprocessed : failed;
+    final thirdColor = failed > 0 ? TaskUi.danger : TaskUi.ink2;
+
+    return Container(
+      key: const Key('copy-job-v5-result-summary'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: TaskUi.band,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: TaskUi.sep, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                detail.isFullBackup ? '备份结果' : '复制结果',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: TaskUi.ink),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '目标盘 · $targetName',
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isCancelled
+                ? '停止前共检查 $total 个文件，已存好的副本保留在目标盘'
+                : '已处理 ${progress.processed ?? total} 个文件',
+            style: const TextStyle(fontSize: 15.5, color: TaskUi.ink2),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _statColumn('$copied', '复制成功', TaskUi.brandInk, const Key('copy-summary-copied'))),
+              Expanded(child: _statColumn('$skipped', '重名跳过', TaskUi.ink2, const Key('copy-summary-skipped'))),
+              Expanded(child: _statColumn('$thirdCount', thirdLabel, thirdColor, const Key('copy-summary-third'))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statColumn(String value, String label, Color color, Key valueKey) => Column(
+    children: [
+      Text(
+        value,
+        key: valueKey,
+        style: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: color,
+          height: 1.1,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+      ),
+    ],
+  );
+}
+
 /// 错误四段式（`07` 规范 §2）：哪里错 → 为什么 → 数据安全吗 → 怎么办。
 ///
-/// 不出现错误码：`任务失败原因（COPY_TASK_UNRECOVERABLE）` 这种写法对用户没有意义（§5-1）。
+/// 首屏直接展示具体失败文件名和人话原因，不让用户去翻日志才能决定是否重试。
 class _FailureCard extends StatelessWidget {
   const _FailureCard({
     required this.detail,
     this.report,
+    this.failedItems = const [],
+    this.loadingFailedItems = false,
     required this.acting,
     required this.onAction,
   });
 
   final CopyJobDetail detail;
   final CopyReport? report;
+  final List<CopyJobItem> failedItems;
+  final bool loadingFailedItems;
   final bool acting;
   final ValueChanged<CopyAllowedAction> onAction;
+
+  String _itemHeadline(CopyJobItem item) {
+    final rawName = (item.targetFilename?.trim().isNotEmpty == true
+            ? item.targetFilename!.trim()
+            : item.sourceRelativePath?.trim().isNotEmpty == true
+            ? item.sourceRelativePath!.trim().split('/').last
+            : item.copyItemId);
+    final code = (item.errorCode ?? '').toUpperCase();
+    if (code.contains('HASH') || item.failureText.contains('校验')) {
+      return '$rawName 未通过校验';
+    }
+    return '$rawName 复制失败';
+  }
+
+  String _itemExplain(CopyJobItem item) {
+    final code = (item.errorCode ?? '').toUpperCase();
+    if (code.contains('HASH') || item.failureText.contains('校验')) {
+      return '副本与原片不一致。请保留相机卡上的原片，重新复制这个文件。';
+    }
+    if (code.contains('SPACE') || code.contains('ENOSPC')) {
+      return '目标盘剩余空间不足，腾出空间或换盘后可重试。';
+    }
+    final text = item.failureText.trim();
+    return text.isNotEmpty ? text : '文件未能完整写入，可重新复制。';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -618,9 +781,21 @@ class _FailureCard extends StatelessWidget {
     final retryAction = detail.allowedActions.contains(CopyAllowedAction.retryFailed) ? CopyAllowedAction.retryFailed : null;
     final show = detail.state == CopyJobState.failed || (failed ?? 0) > 0;
     if (!show) return const SizedBox.shrink();
-    final title = (failed ?? 0) > 0 ? '有 $failed 张没存进去' : '这次存盘没能全部完成';
-    final why = _failureReason(detail, failed);
-    final saved = (copied ?? 0) > 0 ? '其余 $copied 张都在硬盘里，原片没丢' : '相机卡上的原片都在，没有丢';
+    final previewFailed = failedItems.take(3).toList(growable: false);
+    final extraFailedCount = loadingFailedItems ? 0 : (failed ?? failedItems.length) - previewFailed.length;
+    final title = previewFailed.length == 1
+        ? _itemHeadline(previewFailed.first)
+        : (failed ?? 0) > 0
+        ? '有 $failed 个文件未能复制成功'
+        : '这次复制没能全部完成';
+    final why = previewFailed.length == 1
+        ? _itemExplain(previewFailed.first)
+        : previewFailed.isNotEmpty
+        ? previewFailed.map((item) => '${_itemHeadline(item)}：${_itemExplain(item)}').join('\n')
+        : loadingFailedItems
+        ? '正在读取失败文件明细…'
+        : _failureReason(detail, failed);
+    final saved = (copied ?? 0) > 0 ? '已复制成功的 $copied 个文件在目标盘里，相机卡上的原片未改动。' : '相机卡上的原片都在，没有丢。';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 16),
@@ -628,19 +803,29 @@ class _FailureCard extends StatelessWidget {
       key: const Key('copy-job-failure-reason'),
       decoration: BoxDecoration(
         color: TaskUi.dangerBand,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TaskV4bLeftAnchorError(title: title, detail: why),
+          if (extraFailedCount > 0) ...[
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: Text(
+                '另有 $extraFailedCount 个失败文件，可展开下方「查看详细记录」核对清单。',
+                style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.only(left: 16),
             child: Text(
               saved,
               key: const Key('copy-job-failure-safe'),
-              style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+              style: const TextStyle(fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
             ),
           ),
           if (retryAction != null) ...[
@@ -655,16 +840,16 @@ class _FailureCard extends StatelessWidget {
                   backgroundColor: TaskUi.brand,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
-                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
+                  textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
-                child: Text((failed ?? 0) > 0 ? '重试这 $failed 张' : '重试没成功的部分'),
+                child: Text((failed ?? 0) > 0 ? '只重试这 $failed 个文件' : '只重试失败的文件'),
               ),
             ),
           ],
           const SizedBox(height: 10),
           TaskV4bSecondaryButton(
             key: const Key('copy-job-v4b-finish-home'),
-            label: '完成，返回首页',
+            label: '稍后处理，返回任务页',
             onPressed: () => _returnToTaskHome(context),
           ),
         ],
@@ -716,6 +901,7 @@ class _StateHeader extends StatefulWidget {
 
 class _StateHeaderState extends State<_StateHeader> {
   bool _safeRemoving = false;
+  bool _deletingHistory = false;
   CopySafeRemoval? _safeRemoval;
   String? _safeRemoveError;
   Timer? _safeRemovalExpireTimer;
@@ -804,10 +990,13 @@ class _StateHeaderState extends State<_StateHeader> {
         : detail.state == CopyJobState.completed && partial
         ? '部分完成'
         : detail.state.label;
-    final unit = detail.isFullBackup ? '个文件' : '张';
+    const unit = '个文件';
     final total = progress.total;
-    final processed = progress.processed ?? progress.copied ?? 0;
-    final remaining = total != null ? (total - processed).clamp(0, total) : null;
+    final copied = progress.copied ?? 0;
+    final failed = progress.failed ?? 0;
+    final skipped = detail.skippedDuplicateCount ?? state.report?.skippedDuplicateCount ?? progress.skipped ?? 0;
+    final plannedToCopy = total != null ? (total - skipped).clamp(0, total) : null;
+    final pendingToCopy = plannedToCopy != null ? (plannedToCopy - copied - failed).clamp(0, plannedToCopy) : null;
     final targetName =
         (detail.targetDeviceLabel?.trim().isNotEmpty == true
             ? detail.targetDeviceLabel!.trim()
@@ -821,14 +1010,21 @@ class _StateHeaderState extends State<_StateHeader> {
           devices: state.devices,
         );
     final targetLabel = targetName.trim().isNotEmpty ? targetName.trim() : null;
+    final canDeleteHistory = detail.state.isTerminal && widget.v4bRepository != null && !state.jobMissing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CopyDetailV5TopBar(
-          title: detail.isFullBackup ? '备份整张卡' : '存进硬盘',
+          title: detail.isFullBackup
+              ? '备份整张卡'
+              : (targetLabel != null ? '复制到 $targetLabel' : '复制到目标盘'),
           onBack: () => Navigator.of(context).maybePop(),
           onHelp: () => showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.copy),
+          onDeleteHistory: canDeleteHistory && widget.deviceAvailable && !state.acting && !_deletingHistory
+              ? () => unawaited(_confirmAndDeleteHistory())
+              : null,
+          showDeleteMenu: canDeleteHistory,
         ),
         Container(
           width: double.infinity,
@@ -864,7 +1060,7 @@ class _StateHeaderState extends State<_StateHeader> {
                   spacing: 6,
                   children: [
                     Text(
-                      '$processed',
+                      '$copied',
                       style: const TextStyle(
                         fontSize: 44,
                         fontWeight: FontWeight.w700,
@@ -876,46 +1072,61 @@ class _StateHeaderState extends State<_StateHeader> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(
-                        '/ $total $unit',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: TaskUi.ink2),
+                        '/ ${plannedToCopy ?? total} $unit已复制',
+                        style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w500, color: TaskUi.ink2),
                       ),
                     ),
                   ],
                 ),
-                if (remaining != null) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    '还剩 $remaining $unit',
-                    style: const TextStyle(fontSize: 18, color: TaskUi.ink2),
-                  ),
-                ],
+                const SizedBox(height: 6),
+                Text(
+                  skipped > 0
+                      ? '已检查 $total 项 · 重名跳过 $skipped 项 · 待复制 ${pendingToCopy ?? 0} 项'
+                      : '还剩 ${pendingToCopy ?? 0} $unit待复制',
+                  key: const Key('copy-job-v5-split-counter'),
+                  style: const TextStyle(fontSize: 16.5, color: TaskUi.ink2, height: 1.4),
+                ),
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(99),
                   child: LinearProgressIndicator(
-                    value: progress.percent ?? (processed / total).clamp(0.0, 1.0),
+                    value: (plannedToCopy != null && plannedToCopy > 0)
+                        ? ((copied + failed) / plannedToCopy).clamp(0.0, 1.0)
+                        : (progress.percent ?? 0),
                     minHeight: 7,
                     backgroundColor: TaskUi.sep,
                     valueColor: const AlwaysStoppedAnimation<Color>(TaskUi.brand),
                   ),
                 ),
                 const SizedBox(height: 12),
-                const TaskV5SafetyAnchor(text: '存完前别拔卡和硬盘'),
+                TaskV5SafetyAnchor(text: '复制完成前请勿拔出相机卡和${targetLabel ?? '目标盘'}'),
               ] else ...[
                 Text(
                   done
                       ? (_safeEjected
-                          ? '现在可以拔卡了'
-                          : (detail.isFullBackup ? '整张卡都备份好了' : '都存进硬盘了'))
-                      : (detail.isFullBackup ? '备份整张卡' : '存进硬盘'),
-                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.25),
+                          ? '可以拔出 ${targetLabel ?? '外置盘'}'
+                          : (detail.isFullBackup ? '整张卡已备份完成' : '照片已全部复制完成'))
+                      : detail.state == CopyJobState.cancelRequested
+                      ? '正在等待设备停止'
+                      : detail.state == CopyJobState.cancelled
+                      ? (detail.isFullBackup ? '备份已停止' : '复制已停止')
+                      : detail.state == CopyJobState.completedWithErrors ||
+                            (detail.state == CopyJobState.completed && partial) ||
+                            detail.state == CopyJobState.failed
+                      ? (failed > 0 ? '$failed 个文件未能复制成功' : '部分文件未能复制成功')
+                      : (detail.isFullBackup ? '备份整张卡' : '复制到 ${targetLabel ?? '目标盘'}'),
+                  style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: TaskUi.ink, height: 1.25),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   done
-                      ? (progress.copied != null ? '${progress.copied} $unit已全部进硬盘' : '相机卡原片没动，可安全拔卡')
-                      : (detail.state.isTerminal ? '可在下方查看本次结果明细' : '存完前别拔卡和硬盘'),
-                  style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.w500, color: done ? TaskUi.brandInk : TaskUi.ink2),
+                      ? (_safeEjected
+                          ? '已收到设备安全断开确认，现在可以直接拔出'
+                          : (progress.copied != null ? '${progress.copied} $unit已写入${targetLabel ?? '目标盘'}，相机卡原片不变' : '相机卡原片不变，请先安全移除再拔盘'))
+                      : detail.state == CopyJobState.cancelRequested
+                      ? '已复制的副本会保留，最终数量以设备返回为准'
+                      : (detail.state.isTerminal ? '下方已列出本次成功、跳过与未完成数量' : '复制完成前请勿拔出相机卡和${targetLabel ?? '目标盘'}'),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: done ? TaskUi.brandInk : TaskUi.ink2, height: 1.4),
                 ),
               ],
             ],
@@ -945,13 +1156,13 @@ class _StateHeaderState extends State<_StateHeader> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '相机卡和${targetLabel ?? '外置盘'}已断开',
+                                '可以拔出 ${targetLabel ?? '外置盘'}',
                                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
                               ),
                               const SizedBox(height: 3),
-                              const Text(
-                                '现在直接拔下即可，放心离开',
-                                style: TextStyle(fontSize: 16.5, color: TaskUi.ink2),
+                              Text(
+                                '相机卡与${targetLabel ?? '外置盘'}均已收到设备安全断开确认，现在直接拔下即可',
+                                style: const TextStyle(fontSize: 16, color: TaskUi.ink2, height: 1.4),
                               ),
                             ],
                           ),
@@ -960,7 +1171,7 @@ class _StateHeaderState extends State<_StateHeader> {
                     ),
                   )
                 else ...[
-                  const TaskV5SafetyAnchor(text: '相机卡原片没动，点下方就能安全拔卡'),
+                  TaskV5SafetyAnchor(text: '相机卡原片不变，点下方按钮安全移除 ${targetLabel ?? 'U 盘'} 后再拔出'),
                   const SizedBox(height: 12),
                   if (_safeRemoveError != null) ...[
                     Container(
@@ -980,7 +1191,7 @@ class _StateHeaderState extends State<_StateHeader> {
                   ],
                   TaskV4bPrimaryButton(
                     key: const Key('copy-job-v4b-safe-eject'),
-                    label: _safeRemoving ? '正在断开磁盘…' : '安全拔卡',
+                    label: _safeRemoving ? '正在移除 ${targetLabel ?? 'U 盘'}…' : '安全移除 ${targetLabel ?? 'U 盘'}',
                     loading: _safeRemoving,
                     onPressed: (_safeRemoving || !widget.deviceAvailable) ? null : _handleSafeRemove,
                   ),
@@ -989,13 +1200,13 @@ class _StateHeaderState extends State<_StateHeader> {
                 if (_safeEjected)
                   TaskV4bPrimaryButton(
                     key: const Key('copy-job-v4b-finish-home'),
-                    label: '完成，返回首页',
+                    label: '完成，返回任务页',
                     onPressed: () => _returnToTaskHome(context),
                   )
                 else
                   TaskV4bSecondaryButton(
                     key: const Key('copy-job-v4b-finish-home'),
-                    label: '完成，返回首页',
+                    label: '完成，返回任务页',
                     onPressed: () => _returnToTaskHome(context),
                   ),
               ],
@@ -1006,6 +1217,76 @@ class _StateHeaderState extends State<_StateHeader> {
       ],
     );
   }
+
+  Future<void> _confirmAndDeleteHistory() async {
+    final repo = widget.v4bRepository;
+    if (repo == null || _deletingHistory) return;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: TaskUi.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '删掉这条记录？',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: TaskUi.ink),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '只会从以前的任务里隐藏这条记录，绝不会删掉相机卡或目标盘里的任何照片。',
+                style: TextStyle(fontSize: 16.5, height: 1.5, color: TaskUi.muted, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 20),
+              TaskV4bSecondaryButton(
+                key: const Key('copy-job-v4b-delete-history-confirm'),
+                label: '确认删记录',
+                dangerSoft: true,
+                onPressed: () => Navigator.of(sheetContext).pop(true),
+              ),
+              const SizedBox(height: 10),
+              TaskV4bSecondaryButton(
+                label: '先留着',
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deletingHistory = true);
+    try {
+      await repo.hideCopyHistory(widget.detail.copyJobId);
+      if (!mounted) return;
+      final deps = BirdCompanionScope.maybeOf(context);
+      final deviceId = deps?.deviceSessionCubit.state.device?.id;
+      if (deps != null && deviceId != null) {
+        unawaited(deps.copyJobRecovery.store.forget(deviceId, widget.detail.copyJobId));
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('这条记录已删掉，照片都在硬盘里。')));
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      final info = describeV4bHideHistoryError(error);
+      setState(() => _deletingHistory = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(info.message)));
+      if (info.alreadyGone) {
+        Navigator.of(context).pop(true);
+      }
+    }
+  }
 }
 
 class _CopyDetailV5TopBar extends StatelessWidget {
@@ -1013,11 +1294,15 @@ class _CopyDetailV5TopBar extends StatelessWidget {
     required this.title,
     required this.onBack,
     required this.onHelp,
+    this.onDeleteHistory,
+    this.showDeleteMenu = false,
   });
 
   final String title;
   final VoidCallback onBack;
   final VoidCallback onHelp;
+  final VoidCallback? onDeleteHistory;
+  final bool showDeleteMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1045,19 +1330,60 @@ class _CopyDetailV5TopBar extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: TaskUi.ink),
           ),
-          trailing: TextButton.icon(
-            onPressed: onHelp,
-            icon: const Icon(Icons.help_outline_rounded, size: 21),
-            label: const Text('帮助'),
-            style: TextButton.styleFrom(
-              foregroundColor: TaskUi.ink2,
-              minimumSize: const Size(0, TaskUi.minTouch),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-            ),
-          ),
+          trailing: showDeleteMenu
+              ? PopupMenuButton<String>(
+                  key: const Key('copy-job-v4b-more-menu'),
+                  tooltip: '更多操作',
+                  icon: const Icon(Icons.more_horiz_rounded, color: TaskUi.ink, size: 24),
+                  color: TaskUi.canvas,
+                  surfaceTintColor: Colors.transparent,
+                  onSelected: (value) {
+                    if (value == 'help') {
+                      onHelp();
+                    } else if (value == 'delete') {
+                      onDeleteHistory?.call();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem<String>(
+                      value: 'help',
+                      height: 48,
+                      child: Row(
+                        children: [
+                          Icon(Icons.help_outline_rounded, size: 20, color: TaskUi.ink2),
+                          SizedBox(width: 10),
+                          Text('使用帮助', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: TaskUi.ink)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      key: const Key('copy-job-v4b-delete-history'),
+                      value: 'delete',
+                      enabled: onDeleteHistory != null,
+                      height: 48,
+                      child: const Row(
+                        children: [
+                          Icon(Icons.delete_outline_rounded, size: 20, color: TaskUi.danger),
+                          SizedBox(width: 10),
+                          Text('删这条记录', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.danger)),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : TextButton.icon(
+                  onPressed: onHelp,
+                  icon: const Icon(Icons.help_outline_rounded, size: 21),
+                  label: const Text('帮助'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: TaskUi.ink2,
+                    minimumSize: const Size(0, TaskUi.minTouch),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+                  ),
+                ),
         ),
       ),
     );
@@ -1221,6 +1547,7 @@ class _ActionsSection extends StatelessWidget {
     required this.detail,
     required this.acting,
     required this.onAction,
+    this.targetName,
     this.sourceMissing = false,
     this.targetMissing = false,
     this.excluded = const {},
@@ -1228,6 +1555,7 @@ class _ActionsSection extends StatelessWidget {
 
   final CopyJobDetail detail;
   final bool acting;
+  final String? targetName;
   final bool sourceMissing, targetMissing;
   final Set<CopyAllowedAction> excluded;
   final ValueChanged<CopyAllowedAction> onAction;
@@ -1269,6 +1597,7 @@ class _ActionsSection extends StatelessWidget {
           _ActionButton(
             action: primaryActions[i],
             fullBackup: detail.isFullBackup,
+            targetName: targetName,
             primary: true,
             enabled: _actionsEnabled,
             onAction: onAction,
@@ -1282,6 +1611,7 @@ class _ActionsSection extends StatelessWidget {
                 child: _ActionButton(
                   action: secondaryActions[0],
                   fullBackup: detail.isFullBackup,
+                  targetName: targetName,
                   primary: false,
                   enabled: _actionsEnabled,
                   onAction: onAction,
@@ -1292,6 +1622,7 @@ class _ActionsSection extends StatelessWidget {
                 child: _ActionButton(
                   action: secondaryActions[1],
                   fullBackup: detail.isFullBackup,
+                  targetName: targetName,
                   primary: false,
                   enabled: _actionsEnabled,
                   onAction: onAction,
@@ -1305,6 +1636,7 @@ class _ActionsSection extends StatelessWidget {
             _ActionButton(
               action: secondaryActions[i],
               fullBackup: detail.isFullBackup,
+              targetName: targetName,
               primary: false,
               enabled: _actionsEnabled,
               onAction: onAction,
@@ -1339,6 +1671,7 @@ class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.action,
     required this.fullBackup,
+    this.targetName,
     required this.primary,
     required this.enabled,
     required this.onAction,
@@ -1346,15 +1679,20 @@ class _ActionButton extends StatelessWidget {
 
   final CopyAllowedAction action;
   final bool fullBackup;
+  final String? targetName;
   final bool primary;
   final bool enabled;
   final ValueChanged<CopyAllowedAction> onAction;
 
+  String get _resolvedTarget => targetName?.trim().isNotEmpty == true ? targetName!.trim() : '目标盘';
+
   String get _v4bLabel => switch (action.wire) {
-    'pause' => fullBackup ? '暂停备份' : '暂停存入',
-    'resume' => fullBackup ? '继续备份' : '继续存入',
-    'cancel' => fullBackup ? '取消备份' : '取消存入',
-    'retry_failed' => '重试失败项',
+    'pause' => fullBackup ? '暂停备份' : '暂停复制',
+    'resume' => fullBackup ? '继续备份' : '继续复制',
+    'cancel' => fullBackup ? '停止备份' : '停止复制',
+    'retry_failed' => '只重试失败的文件',
+    'safe_remove_target' => '安全移除 $_resolvedTarget',
+    'safe_remove_source' => '安全移除相机卡',
     _ => action.label,
   };
 
@@ -1382,8 +1720,10 @@ class _ActionButton extends StatelessWidget {
         unawaited(
           _confirm(
             context,
-            title: '暂停任务',
-            message: '当前文件完成后暂停。已完成的副本保持不变，可随时继续。',
+            title: fullBackup ? '暂停备份？' : '暂停复制？',
+            message: '当前文件完成后会暂停。已复制好的副本会保留在$_resolvedTarget中，随时可以继续。',
+            cancelLabel: fullBackup ? '继续备份' : '继续复制',
+            confirmLabel: fullBackup ? '暂停备份' : '暂停复制',
             onConfirm: () => onAction(action),
           ),
         );
@@ -1391,18 +1731,23 @@ class _ActionButton extends StatelessWidget {
         unawaited(
           _confirm(
             context,
-            title: '取消任务',
-            message: '已完成的副本不会删除，未完成的文件项将停止复制。确定取消吗？',
-            confirmLabel: '取消任务',
+            title: fullBackup ? '停止整卡备份？' : '停止本次复制？',
+            message: '已经复制到$_resolvedTarget的副本会保留，不会删除；尚未复制的文件将不再继续。',
+            cancelLabel: fullBackup ? '继续备份' : '继续复制',
+            confirmLabel: fullBackup ? '停止备份' : '停止复制',
+            destructive: true,
             onConfirm: () => onAction(action),
           ),
         );
       case 'safe_remove_source' || 'safe_remove_target':
+        final devName = action.wire == 'safe_remove_source' ? '相机卡' : _resolvedTarget;
         unawaited(
           _confirm(
             context,
-            title: '安全移除设备',
-            message: '盒子会先确认没有任务在写入该设备，确认后即可拔出。',
+            title: '安全移除 $devName？',
+            message: '盒子会先确认没有任务正在写入 $devName，收到设备确认后再提示你可以拔出。',
+            cancelLabel: '先不移除',
+            confirmLabel: '安全移除 $devName',
             onConfirm: () => onAction(action),
           ),
         );
@@ -1416,19 +1761,34 @@ class _ActionButton extends StatelessWidget {
     required String title,
     required String message,
     required VoidCallback onConfirm,
+    String cancelLabel = '返回',
     String confirmLabel = '确定',
+    bool destructive = false,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
-        content: Text(message),
+        content: Text(message, style: const TextStyle(fontSize: 16, height: 1.45)),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         actions: [
-          TextButton(
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
+            ),
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('再想想'),
+            child: Text(cancelLabel),
           ),
+          const SizedBox(width: 8),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: destructive ? TaskUi.danger : TaskUi.brand,
+              minimumSize: const Size(0, TaskUi.minTouch),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(confirmLabel),
           ),
@@ -1664,96 +2024,4 @@ class _EventsSection extends StatelessWidget {
     final local = time.toLocal();
     return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
   }
-}
-
-/// B3 终态删除/隐藏历史记录（只删任务记录，绝不删相机卡或硬盘里的照片）。
-class _DeleteHistorySection extends StatefulWidget {
-  const _DeleteHistorySection({
-    required this.copyJobId,
-    required this.v4bRepository,
-    required this.enabled,
-  });
-
-  final String copyJobId;
-  final CopyV4bExtensionRepository v4bRepository;
-  final bool enabled;
-
-  @override
-  State<_DeleteHistorySection> createState() => _DeleteHistorySectionState();
-}
-
-class _DeleteHistorySectionState extends State<_DeleteHistorySection> {
-  bool _deleting = false;
-
-  Future<void> _confirmAndDelete() async {
-    if (_deleting) return;
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: TaskUi.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                '删掉这条记录？',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: TaskUi.ink),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                '只会从以前的任务里隐藏这条记录，绝不会删掉相机卡或硬盘里的任何照片。',
-                style: TextStyle(fontSize: 16.5, height: 1.5, color: TaskUi.muted, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 20),
-              TaskV4bSecondaryButton(
-                key: const Key('copy-job-v4b-delete-history-confirm'),
-                label: '确认删记录',
-                dangerSoft: true,
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-              ),
-              const SizedBox(height: 10),
-              TaskV4bSecondaryButton(
-                label: '先留着',
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _deleting = true);
-    try {
-      await widget.v4bRepository.hideCopyHistory(widget.copyJobId);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('这条记录已删掉，照片都在硬盘里。')));
-      Navigator.of(context).pop(true);
-    } catch (error) {
-      if (!mounted) return;
-      final info = describeV4bHideHistoryError(error);
-      setState(() => _deleting = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(info.message)));
-      if (info.alreadyGone) {
-        Navigator.of(context).pop(true);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => TaskV4bSecondaryButton(
-    key: const Key('copy-job-v4b-delete-history'),
-    label: _deleting ? '正在删记录…' : '删这条记录',
-    dangerSoft: true,
-    onPressed: (!widget.enabled || _deleting) ? null : _confirmAndDelete,
-  );
 }

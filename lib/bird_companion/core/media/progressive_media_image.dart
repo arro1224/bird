@@ -27,6 +27,7 @@ class ProgressiveMediaImage extends StatefulWidget {
     required this.placeholderBuilder,
     required this.failureBuilder,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.cacheWidth,
     this.cacheHeight,
     this.allowNetworkFallback = true,
@@ -39,6 +40,7 @@ class ProgressiveMediaImage extends StatefulWidget {
   final MediaPlaceholderBuilder placeholderBuilder;
   final MediaFailureBuilder failureBuilder;
   final BoxFit fit;
+  final AlignmentGeometry alignment;
   final int? cacheWidth;
   final int? cacheHeight;
   final bool allowNetworkFallback;
@@ -253,6 +255,7 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
           '${widget.descriptor.key.kind.wireValue}-${loaded.etag ?? loaded.file.path}',
         ),
         fit: widget.fit,
+        alignment: widget.alignment,
         cacheWidth: widget.cacheWidth,
         cacheHeight: widget.cacheHeight,
         gaplessPlayback: true,

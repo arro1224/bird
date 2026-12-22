@@ -92,7 +92,7 @@ class _ScopeSheetBodyState extends State<_ScopeSheetBody> {
             const SizedBox(height: 16),
             TaskV4bPrimaryButton(
               key: const Key('copy-v4b-scope-confirm'),
-              label: '就选这个',
+              label: _selected == CopyScope.batchAllAssets ? '按本批全部照片复制' : '只复制已识别和挑好的',
               onPressed: () => Navigator.of(context).pop(_selected),
             ),
             const SizedBox(height: 6),
@@ -140,9 +140,15 @@ String copyConflictV4bTitle(ConflictStrategy? strategy) => switch (strategy) {
 };
 
 String copyConflictV4bSubtitle(ConflictStrategy strategy) => switch (strategy) {
-  ConflictStrategy.skip => '保留硬盘里已有的，绝不覆盖旧照片',
-  ConflictStrategy.overwrite => '用新文件替换硬盘里的旧文件',
-  ConflictStrategy.keepBoth => '文件名加序号后缀，两份都保留',
+  ConflictStrategy.skip => '同名文件本次不复制，保留目标盘旧文件（注意同名可能不是同一张图）',
+  ConflictStrategy.overwrite => '新文件会直接替换目标盘上的旧文件，替换后无法恢复',
+  ConflictStrategy.keepBoth => '新文件自动改名加序号（如 _1），旧文件保留，会多占一份空间',
+};
+
+String copyConflictConfirmLabel(ConflictStrategy strategy, {int conflictCount = 0}) => switch (strategy) {
+  ConflictStrategy.skip => '跳过同名文件，保留旧文件',
+  ConflictStrategy.keepBoth => '两份都留着，新文件自动改名',
+  ConflictStrategy.overwrite => conflictCount > 0 ? '覆盖这 $conflictCount 个旧文件' : '确认覆盖目标盘旧文件',
 };
 
 /// V4B 15 屏：弹层 · 拷哪种照片（三选一发丝线单选 + 就选这个）。
@@ -202,7 +208,11 @@ class _PairPolicySheetBodyState extends State<_PairPolicySheetBody> {
           const SizedBox(height: 16),
           TaskV4bPrimaryButton(
             key: const Key('copy-v4b-pair-confirm'),
-            label: '就选这个',
+            label: switch (_selected) {
+              PairPolicy.rawOnly => '确认只拷 RAW 原片',
+              PairPolicy.jpegOnly => '确认只拷 JPEG 成片',
+              PairPolicy.both => '确认 RAW 和 JPEG 都拷',
+            },
             onPressed: () => Navigator.of(context).pop(_selected),
           ),
           const SizedBox(height: 6),
@@ -221,10 +231,11 @@ class _PairPolicySheetBodyState extends State<_PairPolicySheetBody> {
   );
 }
 
-/// V4B 弹层：遇到重名怎么办。
+/// V4B 弹层：遇到重名怎么办（说清后果，确认按钮复述刚选操作，覆盖旧文件二次确认）。
 Future<ConflictStrategy?> showCopyConflictV4bSheet(
   BuildContext context, {
   ConflictStrategy? initial,
+  int conflictCount = 0,
 }) => showModalBottomSheet<ConflictStrategy>(
   context: context,
   isScrollControlled: true,
@@ -232,12 +243,13 @@ Future<ConflictStrategy?> showCopyConflictV4bSheet(
   shape: const RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   ),
-  builder: (sheetContext) => _ConflictSheetBody(initial: initial),
+  builder: (sheetContext) => _ConflictSheetBody(initial: initial, conflictCount: conflictCount),
 );
 
 class _ConflictSheetBody extends StatefulWidget {
-  const _ConflictSheetBody({this.initial});
+  const _ConflictSheetBody({this.initial, this.conflictCount = 0});
   final ConflictStrategy? initial;
+  final int conflictCount;
 
   @override
   State<_ConflictSheetBody> createState() => _ConflictSheetBodyState();
@@ -245,6 +257,35 @@ class _ConflictSheetBody extends StatefulWidget {
 
 class _ConflictSheetBodyState extends State<_ConflictSheetBody> {
   late ConflictStrategy _selected = widget.initial ?? ConflictStrategy.skip;
+
+  Future<void> _confirm() async {
+    if (_selected == ConflictStrategy.overwrite) {
+      final countLine = widget.conflictCount > 0
+          ? '本次预计会覆盖目标盘上的 ${widget.conflictCount} 个同名旧文件。'
+          : '遇到同名文件时，新文件会替换目标盘上的旧文件。';
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('确认覆盖目标盘旧文件？'),
+          content: Text('$countLine 覆盖后旧文件无法找回，相机卡上的原片不受影响。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('返回重选'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: TaskUi.danger),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('确认覆盖旧文件'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(_selected);
+  }
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -261,9 +302,11 @@ class _ConflictSheetBodyState extends State<_ConflictSheetBody> {
             style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: TaskUi.ink),
           ),
           const SizedBox(height: 4),
-          const Text(
-            '硬盘里已有同名照片时的处理方式',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
+          Text(
+            widget.conflictCount > 0
+                ? '目标盘已有 ${widget.conflictCount} 个同名文件，请选择处理方式'
+                : '目标盘已有同名文件时的处理方式',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: TaskUi.muted),
           ),
           const SizedBox(height: 12),
           const Divider(height: 1, thickness: 1, color: TaskUi.hair),
@@ -275,11 +318,41 @@ class _ConflictSheetBodyState extends State<_ConflictSheetBody> {
               subtitle: copyConflictV4bSubtitle(strategy),
               onTap: () => setState(() => _selected = strategy),
             ),
+          if (_selected == ConflictStrategy.overwrite) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: TaskUi.dangerBand,
+                borderRadius: BorderRadius.circular(10),
+                border: const Border(left: BorderSide(color: TaskUi.danger, width: 3.5)),
+              ),
+              child: Text(
+                widget.conflictCount > 0
+                    ? '将会替换目标盘上 ${widget.conflictCount} 个旧文件，点击下方按钮后需再次确认。'
+                    : '覆盖会替换目标盘上的旧文件，点击下方按钮后需再次确认。',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: TaskUi.danger, height: 1.4),
+              ),
+            ),
+          ] else if (_selected == ConflictStrategy.keepBoth) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: TaskUi.band,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                '示例：DSC05021.ARW 会另存为 DSC05021_1.ARW，需要额外占用同等存储空间。',
+                style: TextStyle(fontSize: 14.5, color: TaskUi.ink2, height: 1.4),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           TaskV4bPrimaryButton(
             key: const Key('copy-v4b-conflict-confirm'),
-            label: '就选这个',
-            onPressed: () => Navigator.of(context).pop(_selected),
+            label: copyConflictConfirmLabel(_selected, conflictCount: widget.conflictCount),
+            onPressed: _confirm,
           ),
           const SizedBox(height: 6),
           TextButton(
@@ -448,7 +521,10 @@ class _TargetDiskSheetBodyState extends State<_TargetDiskSheetBody> {
               ),
           const SizedBox(height: 16),
           TaskV4bPrimaryButton(
-            label: '就选这块盘',
+            label: () {
+              final chosen = widget.candidates.where((d) => d.mediaId == _picked).firstOrNull;
+              return chosen == null ? '请选择目标盘' : '复制到 ${chosen.presentationName}';
+            }(),
             onPressed: _picked == null ? null : () => Navigator.of(context).pop(_picked),
           ),
           const SizedBox(height: 6),

@@ -201,8 +201,8 @@ class _MultiBirdEditPageState extends State<MultiBirdEditPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('盒子当前结果：${c.subject.displaySpecies ?? '待确认'}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (c.subject.classification.candidates.isNotEmpty) Text('AI 原始建议：${c.subject.classification.candidates.first.name} · ${(c.subject.classification.candidates.first.confidence * 100).toStringAsFixed(1)}%'),
+                    Text('当前鸟名：${c.subject.displaySpecies ?? '待确认'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (c.subject.classification.candidates.isNotEmpty) Text('AI 最初识别为：${c.subject.classification.candidates.first.name} · ${(c.subject.classification.candidates.first.confidence * 100).toStringAsFixed(1)}%'),
                     const Text('人工选择不带模型置信度，AI 原始候选会保留。', style: TextStyle(color: AppColors.inkMuted)),
                   ],
                 ),

@@ -599,7 +599,7 @@ class CopyContentStep extends StatelessWidget {
     final target = _targetCandidates(state).where((d) => d.mediaId == state.targetMediaId).firstOrNull;
     return _CopyFlowFrame(
       key: const Key('copy-content-step'),
-      title: fullBackup ? '备份整张卡' : '存进硬盘',
+      title: fullBackup ? '备份整张卡' : '复制到目标盘',
       subtitle: fullBackup
           ? '照片视频全留底'
           : following
@@ -762,7 +762,7 @@ class CopyContentStep extends StatelessWidget {
   Widget _v4bQuickSummary(BuildContext context) {
     final candidates = _targetCandidates(state);
     final target = candidates.where((d) => d.mediaId == state.targetMediaId).firstOrNull;
-    final targetName = target?.presentationName ?? (state.loadingDevices ? '正在查找硬盘…' : '点右侧选择硬盘');
+    final targetName = target?.presentationName ?? (state.loadingDevices ? '正在查找硬盘…' : '点右侧选择');
     final targetSub = target == null
         ? null
         : target.freeBytes > 0
@@ -775,7 +775,7 @@ class CopyContentStep extends StatelessWidget {
           TaskV4bHairlineRow(
             label: '存哪些照片',
             value: copyScopeV4bTitle(state.scope),
-            actionLabel: '更换',
+            actionLabel: '选择范围',
             onAction: state.loadingDevices
                 ? null
                 : () async {
@@ -791,7 +791,7 @@ class CopyContentStep extends StatelessWidget {
           label: state.fullBackup ? '备份到' : '存到哪块盘',
           value: targetName,
           subtitle: targetSub,
-          actionLabel: '更换',
+          actionLabel: '选择 U 盘',
           onAction: state.loadingDevices
               ? null
               : () async {
@@ -807,7 +807,7 @@ class CopyContentStep extends StatelessWidget {
           TaskV4bHairlineRow(
             label: '拷哪种照片',
             value: copyPairPolicyV4bTitle(state.pairPolicy),
-            actionLabel: '更换',
+            actionLabel: '选择格式',
             onAction: state.loadingDevices
                 ? null
                 : () async {
@@ -821,11 +821,12 @@ class CopyContentStep extends StatelessWidget {
         TaskV4bHairlineRow(
           label: '遇到重名',
           value: copyConflictV4bTitle(state.conflictStrategy),
-          actionLabel: '更换',
+          actionLabel: '处理重名',
           onAction: () async {
             final picked = await showCopyConflictV4bSheet(
               context,
               initial: state.conflictStrategy,
+              conflictCount: state.preview?.conflictCount ?? 0,
             );
             if (picked != null) onConflictSelected(picked);
           },
@@ -1111,15 +1112,15 @@ class CopyFinalConfirmationStep extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '预计占用 ${_formatBytes(preview.totalBytes)}${skippedCount > 0 ? ' · 跳过 ${_formatCount(skippedCount)} 个重名文件' : ''}',
-                style: const TextStyle(fontSize: 16.5, color: TaskUi.ink2),
+                '本次预计写入 ${_formatBytes(preview.totalBytes)}${skippedCount > 0 ? ' · 已跳过 ${_formatCount(skippedCount)} 个重名文件（共检查 ${_formatCount(checkedFiles)} 项）' : ' · 共检查 ${_formatCount(checkedFiles)} 项'}',
+                style: const TextStyle(fontSize: 16, color: TaskUi.ink2, height: 1.4),
               ),
             ],
           );
 
     return _CopyFlowFrame(
       key: const Key('copy-final-confirmation-step'),
-      title: state.fullBackup ? '备份整张卡' : '存进硬盘',
+      title: state.fullBackup ? '备份整张卡' : '复制到目标盘',
       subtitle: '最后确认',
       loading: state.loadingPreview || state.submitting,
       onBack: onBack,
@@ -1176,7 +1177,11 @@ class CopyFinalConfirmationStep extends StatelessWidget {
                       ? '正在核对…'
                       : state.submitting
                       ? '正在开始…'
-                      : (state.fullBackup ? '开始备份' : '开始存入'),
+                      : preview != null
+                      ? (state.fullBackup ? '备份到 ${preview.target.presentationName}' : '复制到 ${preview.target.presentationName}')
+                      : (state.fullBackup ? '开始备份' : '开始复制'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -1261,21 +1266,23 @@ class CopyFinalConfirmationStep extends StatelessWidget {
             ),
           TaskV4bHairlineRow(
             key: const Key('copy-confirm-ledger-checked'),
-            label: state.fullBackup ? '检查文件数' : '检查文件数',
+            label: '所选文件总量',
             value: '${_formatCount(checkedFiles)} 个文件',
             subtitle: state.fullBackup ? '照片与视频原样核对' : copyPairPolicyShortLabel(state.pairPolicy),
           ),
           TaskV4bHairlineRow(
             key: const Key('copy-confirm-ledger-write'),
-            label: '预计写入',
+            label: '本次预计写入',
             value: '${_formatCount(preview.plannedFileCount)} 个文件（约 ${_formatBytes(preview.totalBytes)}）',
-            subtitle: skippedCount > 0 ? '跳过 ${_formatCount(skippedCount)} 个重名文件 · ${copyConflictV4bTitle(state.conflictStrategy)}' : copyConflictV4bTitle(state.conflictStrategy),
+            subtitle: skippedCount > 0
+                ? '重名跳过 ${_formatCount(skippedCount)} 个文件（${copyConflictV4bTitle(state.conflictStrategy)}，注意同名可能不是同一张图）'
+                : copyConflictV4bTitle(state.conflictStrategy),
           ),
           TaskV4bHairlineRow(
             key: const Key('copy-confirm-ledger-target'),
             label: state.fullBackup ? '备份到' : '目标硬盘',
             value: preview.target.presentationName,
-            subtitle: '剩 ${_formatBytes(preview.targetFreeBytes)} · 存完约剩 ${_formatBytes((preview.targetFreeBytes - preview.totalBytes).clamp(0, preview.targetFreeBytes))}',
+            subtitle: '余 ${_formatBytes(preview.targetFreeBytes)} · 存完约余 ${_formatBytes((preview.targetFreeBytes - preview.totalBytes).clamp(0, preview.targetFreeBytes))}',
           ),
           const SizedBox(height: 12),
           const Padding(

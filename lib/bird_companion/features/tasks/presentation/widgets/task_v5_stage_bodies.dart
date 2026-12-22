@@ -117,6 +117,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
     this.activeBatch,
     required this.pendingCount,
     required this.previewPhotos,
+    this.previewFocusBoxes = const {},
     this.onOpenReview,
     this.onOpenRecommended,
     this.onOpenPreviewPhoto,
@@ -128,6 +129,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
   final BatchSummary? activeBatch;
   final int pendingCount;
   final List<PhotoSummary> previewPhotos;
+  final Map<String, SubjectBox> previewFocusBoxes;
   final VoidCallback? onOpenReview;
   final VoidCallback? onOpenRecommended;
   final ValueChanged<PhotoSummary>? onOpenPreviewPhoto;
@@ -136,71 +138,60 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final batchName = (activeBatch?.name.trim().isNotEmpty == true)
+    final rawBatchName = (activeBatch?.name.trim().isNotEmpty == true)
         ? activeBatch!.name.trim()
         : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
+    // 若批次名已含前缀日期（如「2026.07.16 崇明东滩」），展示时拆成清爽地点名 + 右侧规范日期。
+    final datePrefixMatch = RegExp(r'^\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2}\s+(.+)$').firstMatch(rawBatchName);
+    final batchTitle = datePrefixMatch?.group(1)?.trim().isNotEmpty == true ? datePrefixMatch!.group(1)!.trim() : rawBatchName;
+    final dateLabel = activeBatch != null
+        ? '${activeBatch!.createdAt.toLocal().year} 年 ${activeBatch!.createdAt.toLocal().month} 月 ${activeBatch!.createdAt.toLocal().day} 日'
+        : null;
     final total = activeBatch != null && activeBatch!.totalFiles > 0
         ? activeBatch!.totalFiles
         : ((task?.total ?? 0) > 0 ? task!.total : (task?.processed ?? 0));
     final recommended = activeBatch?.recognizedCount ??
         task?.reviewedCount ??
         (total > pendingCount ? total - pendingCount : 0);
-    final metaParts = <String>[
-      if (activeBatch != null) '${activeBatch!.createdAt.toLocal().month}月${activeBatch!.createdAt.toLocal().day}日',
-      if ((activeBatch?.burstGroupCount ?? 0) > 0) '${formatTaskCount(activeBatch!.burstGroupCount)} 组连拍',
-      if (total > 0) '共 ${formatTaskCount(total)} 张',
-    ];
+    final burstCount = activeBatch?.burstGroupCount ?? 0;
     final speciesNames = _extractSpeciesLine(previewPhotos);
     final buttonKey = task != null ? Key('task-need-${task!.id}') : const Key('task-need-active-batch');
+    final primaryLabel = pendingCount > 0
+        ? '分组挑选 ${formatTaskCount(pendingCount)} 张待定照片'
+        : '分组挑选待定照片';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 12, TaskUi.gutter, 10),
+      padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 10, TaskUi.gutter, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: Text(
-                  batchName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Text(
+                batchTitle,
+                style: const TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: TaskUi.ink,
+                  height: 1.22,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              if (dateLabel != null)
+                Text(
+                  dateLabel,
                   style: const TextStyle(
-                    fontSize: 27,
-                    fontWeight: FontWeight.w700,
-                    color: TaskUi.ink,
-                    height: 1.22,
-                    letterSpacing: -0.3,
+                    fontSize: 16,
+                    color: TaskUi.ink2,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.error_outline_rounded, size: 18, color: TaskUi.amber),
-              const SizedBox(width: 4),
-              const Text(
-                '待你挑片',
-                style: TextStyle(
-                  fontSize: 17.5,
-                  fontWeight: FontWeight.w500,
-                  color: TaskUi.amber,
-                ),
-              ),
             ],
           ),
-          if (metaParts.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              metaParts.join(' · '),
-              style: const TextStyle(
-                fontSize: 17,
-                color: TaskUi.ink2,
-                height: 1.35,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
           if (liveSlotBuilder != null) ...[
             const SizedBox(height: 10),
             liveSlotBuilder!(
@@ -211,170 +202,76 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
             const SizedBox(height: 10),
             _buildPhotoFallback(total, speciesNames),
           ],
-          const SizedBox(height: 12),
-          // 开放双栏分账（去小字解释，主数字与分类名大幅放大；细则收进帮助）
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: TaskUi.sep, width: 1),
-                bottom: BorderSide(color: TaskUi.sep, width: 1),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                total > 0 ? '共 ${formatTaskCount(total)} 张照片' : '当前拍摄照片',
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                  color: TaskUi.ink,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.only(left: 12),
-                      decoration: const BoxDecoration(
-                        border: Border(left: BorderSide(color: Color(0xFFC77614), width: 3.5)),
-                      ),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.end,
-                        spacing: 6,
-                        children: [
-                          Text(
-                            '${formatTaskCount(pendingCount)} 张',
-                            style: const TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w700,
-                              color: TaskUi.amber,
-                              height: 1.05,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              '拿不准',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                                color: TaskUi.amber,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+              if (burstCount > 0)
+                Text(
+                  '${formatTaskCount(burstCount)} 组连拍',
+                  style: const TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w500,
+                    color: TaskUi.ink2,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
-                  Container(
-                    width: 1,
-                    height: 36,
-                    margin: const EdgeInsets.symmetric(horizontal: 12),
-                    color: TaskUi.sep,
-                  ),
-                  Expanded(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 6,
-                      children: [
-                        Text(
-                          '${formatTaskCount(recommended > 0 ? recommended : total)} 张',
-                          style: const TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w700,
-                            color: TaskUi.ink,
-                            height: 1.05,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            recommended > 0 ? '推荐精选' : '已整理',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w500,
-                              color: TaskUi.ink2,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           TaskV4bPrimaryButton(
             key: buttonKey,
-            label: '挑这 ${formatTaskCount(pendingCount)} 张',
+            label: primaryLabel,
             onPressed: onOpenReview,
           ),
-          if (recommended > 0 && onOpenRecommended != null)
-            InkWell(
+          if (recommended > 0 && onOpenRecommended != null) ...[
+            const SizedBox(height: 8),
+            TaskV4bSecondaryButton(
               key: const Key('task-v5-open-recommended'),
-              onTap: onOpenRecommended,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '先看 ${formatTaskCount(recommended)} 张推荐精选',
-                          style: const TextStyle(
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w500,
-                            color: TaskUi.brandInk,
-                          ),
-                        ),
-                      ),
-                      const Text(
-                        '查看',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: TaskUi.brandInk,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(Icons.chevron_right_rounded, size: 21, color: TaskUi.brandInk),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          else if (onCopyAllDirectly != null)
-            InkWell(
-              key: const Key('task-v4b-skip-review-copy-all'),
-              onTap: onCopyAllDirectly,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '跳过挑片，直接全存',
-                          style: TextStyle(
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w500,
-                            color: TaskUi.brandInk,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '去存盘',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: TaskUi.brandInk,
-                        ),
-                      ),
-                      SizedBox(width: 2),
-                      Icon(Icons.chevron_right_rounded, size: 21, color: TaskUi.brandInk),
-                    ],
-                  ),
-                ),
-              ),
+              label: '查看 ${formatTaskCount(recommended)} 张推荐照片',
+              onPressed: onOpenRecommended,
             ),
+          ] else if (onCopyAllDirectly != null) ...[
+            const SizedBox(height: 8),
+            TaskV4bSecondaryButton(
+              key: const Key('task-v4b-skip-review-copy-all'),
+              label: '跳过挑片，直接复制全部',
+              onPressed: onCopyAllDirectly,
+            ),
+          ],
+          const SizedBox(height: 9),
+          const Row(
+            key: Key('task-v5-review-safety-note'),
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.verified_user_outlined, size: 15, color: TaskUi.ink3),
+              SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  '挑片仅做标记，不改动相机卡原片',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: TaskUi.ink3,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -387,6 +284,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
       children: [
         TaskV5PhotoMosaic(
           photos: previewPhotos,
+          focusBoxes: previewFocusBoxes,
           totalCount: total > 0 ? total : null,
           onTapPhoto: onOpenPreviewPhoto ?? (onOpenReview == null ? null : (_) => onOpenReview!()),
           onTapMore: onOpenReview,
@@ -425,7 +323,7 @@ String? formatV5StorageTelemetry(DefaultTargetStorage? storage) {
   if (storage == null) return null;
   if (!storage.online) return '${storage.label} 未连接';
   if (storage.availableBytes != null) {
-    return '${storage.label} 剩 ${formatV4bStorageBytes(storage.availableBytes!)}';
+    return '${storage.label} 余 ${formatV4bStorageBytes(storage.availableBytes!)}';
   }
   return '${storage.label} 已就绪';
 }

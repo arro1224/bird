@@ -88,12 +88,29 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
   GroupReviewBucket _bucket = GroupReviewBucket.uncertain;
   bool _bucketInitialized = false;
   int _quota = 1;
+  bool _batchUpdating = false;
+  List<({BirdGroup group, String fileId, KeepState previous})> _lastBatchUndo = const [];
+  String? _inlineBannerText;
 
   String get _quotaLabel => switch (_quota) {
-    1 => '每组默认留 1 张精选',
-    2 => '每组默认留 2 张精选',
-    _ => '不限张数，组内自行选',
+    1 => '每组 1 张首选 · 保留手选',
+    2 => '每组 2 张首选 · 保留手选',
+    _ => '不限张数 · 组内自行挑选',
   };
+
+  int _countTotalPhotos(List<BirdGroup> groups) {
+    final ids = <String>{};
+    for (final g in groups) {
+      if (g.memberFileIds.isNotEmpty) {
+        ids.addAll(g.memberFileIds);
+      } else {
+        for (final m in g.members) {
+          ids.add(m.id);
+        }
+      }
+    }
+    return ids.length;
+  }
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -106,8 +123,9 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
         if (state.error != null) {
           final message = UserMessageMapper.fromError(state.error!);
           BirdFeedback.error(context, message.message);
-        } else if (state.message != null) {
-          BirdFeedback.success(context, state.message!);
+        } else if (state.message != null && !_batchUpdating) {
+          // 顶部内联提示，彻底避开底部固定的存盘操作栏。
+          setState(() => _inlineBannerText = state.message);
         }
       },
       builder: (context, state) {
@@ -128,6 +146,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
           GroupReviewBucket.all => groups,
         };
         final confirmedCount = countConfirmedPhotosInGroups(groups);
+        final totalPhotos = _countTotalPhotos(groups);
         final hasAnyBurst = groups.any((g) => g.memberFileIds.length > 1 || g.members.length > 1);
         final title = widget.sceneName?.trim().isNotEmpty == true
             ? widget.sceneName!.trim()
@@ -142,10 +161,13 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
               _topBar(
                 context,
                 title: title,
-                totalCount: groups.length,
-                busy: state.actingGroupId != null,
-                canKeepRecommended: visible.isNotEmpty && state.actingGroupId == null,
-                onKeepRecommended: () => _keepVisibleRecommended(context, visible),
+                totalPhotos: totalPhotos,
+                totalGroups: groups.length,
+                showQuota: hasAnyBurst,
+                onOpenQuota: () async {
+                  final picked = await showGroupQuotaV5Sheet(context, currentQuota: _quota);
+                  if (picked != null && mounted) setState(() => _quota = picked);
+                },
               ),
               GroupReviewV5TabsLine(
                 active: _bucket,
@@ -156,12 +178,23 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
               ),
               GroupReviewV5RuleStrip(
                 text: hasAnyBurst ? _quotaLabel : '当前批次按单张展示，逐张确认即可',
-                showQuotaButton: hasAnyBurst,
-                onOpenQuota: () async {
-                  final picked = await showGroupQuotaV5Sheet(context, currentQuota: _quota);
-                  if (picked != null && mounted) setState(() => _quota = picked);
-                },
+                showBatchAction: visible.isNotEmpty,
+                busy: state.actingGroupId != null || _batchUpdating,
+                onKeepRecommended: visible.isNotEmpty && state.actingGroupId == null && !_batchUpdating
+                    ? () => unawaited(_confirmAndKeepVisibleRecommended(context, visible))
+                    : null,
               ),
+              if (_inlineBannerText != null)
+                _batchFeedbackBanner(
+                  context,
+                  message: _inlineBannerText!,
+                  canUndo: _lastBatchUndo.isNotEmpty && !_batchUpdating,
+                  onUndo: () => unawaited(_undoLastBatch(context)),
+                  onDismiss: () => setState(() {
+                    _inlineBannerText = null;
+                    _lastBatchUndo = const [];
+                  }),
+                ),
               Expanded(
                 child: _buildBody(context, state, visible, recommended.isNotEmpty),
               ),
@@ -176,13 +209,56 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
     ),
   );
 
+  Widget _batchFeedbackBanner(
+    BuildContext context, {
+    required String message,
+    required bool canUndo,
+    required VoidCallback onUndo,
+    required VoidCallback onDismiss,
+  }) => Container(
+    key: const Key('group-review-batch-undo-bar'),
+    padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 8, 8, 8),
+    decoration: const BoxDecoration(
+      color: TaskUi.brandSoft,
+      border: Border(bottom: BorderSide(color: TaskUi.brandBorder, width: 1)),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.check_circle_outline_rounded, size: 18, color: TaskUi.brandInk),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500, color: TaskUi.brandInk, height: 1.35),
+          ),
+        ),
+        if (canUndo)
+          TextButton(
+            key: const Key('group-review-batch-undo-btn'),
+            onPressed: onUndo,
+            style: TextButton.styleFrom(
+              foregroundColor: TaskUi.brandInk,
+              minimumSize: const Size(48, 44),
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            child: const Text('撤销'),
+          ),
+        IconButton(
+          tooltip: '关闭提示',
+          onPressed: onDismiss,
+          icon: const Icon(Icons.close_rounded, size: 19, color: TaskUi.ink2),
+        ),
+      ],
+    ),
+  );
+
   Widget _topBar(
     BuildContext context, {
     required String title,
-    required int totalCount,
-    required bool busy,
-    required bool canKeepRecommended,
-    required VoidCallback onKeepRecommended,
+    required int totalPhotos,
+    required int totalGroups,
+    required bool showQuota,
+    required VoidCallback onOpenQuota,
   }) {
     final topPad = MediaQuery.paddingOf(context).top;
     return Container(
@@ -212,33 +288,40 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: TaskUi.ink, height: 1.18),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: TaskUi.ink, height: 1.18),
               ),
               Text(
-                '共 $totalCount 处连拍',
+                totalPhotos > 0 ? '共 $totalPhotos 张 · $totalGroups 组连拍' : '共 $totalGroups 组连拍',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 16.5,
-                  color: TaskUi.ink3,
+                  fontSize: 15.5,
+                  color: TaskUi.ink2,
                   height: 1.18,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
-          trailing: TextButton(
-            key: const Key('group-review-v5-keep-recommended'),
-            onPressed: canKeepRecommended ? onKeepRecommended : null,
-            style: TextButton.styleFrom(
-              foregroundColor: TaskUi.brandInk,
-              disabledForegroundColor: TaskUi.ink3,
-              minimumSize: const Size(0, TaskUi.minTouch),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              textStyle: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w600),
-            ),
-            child: Text(busy ? '处理中' : '留首推'),
-          ),
+          trailing: showQuota
+              ? TextButton(
+                  key: const Key('group-review-v5-quota-btn'),
+                  onPressed: onOpenQuota,
+                  style: TextButton.styleFrom(
+                    foregroundColor: TaskUi.brandInk,
+                    minimumSize: const Size(0, TaskUi.minTouch),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('留多少'),
+                      Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                    ],
+                  ),
+                )
+              : const SizedBox(width: 48),
         ),
       ),
     );
@@ -281,14 +364,14 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                _bucket == GroupReviewBucket.uncertain ? '「拿不准」这一栏已经清完了' : '这一栏暂时没有照片',
+                _bucket == GroupReviewBucket.uncertain ? '待挑选的连拍组已经看完' : '这一栏暂时没有照片',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: TaskUi.ink),
               ),
               const SizedBox(height: 6),
               Text(
                 _bucket == GroupReviewBucket.uncertain
-                    ? '可以去看看推荐精选，或直接把已确认的照片存进硬盘。'
+                    ? '可以去看看推荐组，或直接把已确认的照片复制到 U 盘。'
                     : '可以切到「全部」翻看本批所有连拍组。',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2, height: 1.45),
@@ -307,7 +390,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
                   textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
                 ),
-                child: Text(_bucket == GroupReviewBucket.uncertain && hasRecommended ? '去看推荐精选' : '查看全部'),
+                child: Text(_bucket == GroupReviewBucket.uncertain && hasRecommended ? '去看推荐组' : '查看全部'),
               ),
             ],
           ),
@@ -364,16 +447,158 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
     }
   }
 
-  Future<void> _keepVisibleRecommended(BuildContext context, List<BirdGroup> groups) async {
+  Future<void> _confirmAndKeepVisibleRecommended(BuildContext context, List<BirdGroup> groups) async {
     if (groups.isEmpty) return;
-    final cubit = context.read<GroupReviewCubit>();
+    final planned = <({BirdGroup group, String fileId, KeepState previous})>[];
+    final affectedGroupIds = <String>{};
+    var existingKept = 0;
     for (final group in groups) {
+      final memberMap = {for (final m in group.members) m.id: m};
+      for (final m in group.members) {
+        if (m.keepState == 'keep' || m.keepState == 'featured') existingKept++;
+      }
       final orderedIds = _orderedPhotoIds(group);
       if (orderedIds.isEmpty) continue;
       final takeCount = _quota == 0 ? 1 : _quota.clamp(1, orderedIds.length);
       for (final id in orderedIds.take(takeCount)) {
-        await cubit.markFile(group, id, KeepState.keep);
+        final rawState = memberMap[id]?.keepState;
+        final prev = rawState == null || rawState.isEmpty ? KeepState.pending : KeepStateWireValue.fromWire(rawState);
+        if (prev == KeepState.keep || prev == KeepState.featured) continue;
+        planned.add((group: group, fileId: id, previous: prev));
+        affectedGroupIds.add(group.id);
+      }
+    }
+    if (planned.isEmpty) {
+      setState(() {
+        _inlineBannerText = '当前 ${groups.length} 组的首选照片都已保留，无需新增（这 ${groups.length} 组内已留的 $existingKept 张保持不变）。';
+        _lastBatchUndo = const [];
+      });
+      return;
+    }
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: TaskUi.canvas,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: Column(
+            key: const Key('group-review-batch-preview-sheet'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '每组保留首选照片？',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: TaskUi.ink),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: TaskUi.band,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: TaskUi.sep),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '涉及范围：${affectedGroupIds.length} 组连拍',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: TaskUi.ink),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '将新增保留：${planned.length} 张首选照片',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '将取消保留：0 张${existingKept > 0 ? '（你已手选的 $existingKept 张保持不变）' : '（不会取消任何已选照片）'}',
+                      style: const TextStyle(fontSize: 16, color: TaskUi.ink2, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                '只做保留标记，相机卡原片不变；执行后可立即撤销。',
+                style: TextStyle(fontSize: 15, color: TaskUi.ink2),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: TaskUi.primaryButtonHeight,
+                child: FilledButton(
+                  key: const Key('group-review-batch-preview-confirm'),
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: TaskUi.brand,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
+                    textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  ),
+                  child: Text('确认新增保留 ${planned.length} 张'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(sheetContext).pop(false),
+                style: TextButton.styleFrom(
+                  foregroundColor: TaskUi.ink2,
+                  minimumSize: const Size(double.infinity, TaskUi.minTouch),
+                  textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600),
+                ),
+                child: const Text('先不操作'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted || !context.mounted) return;
+    final cubit = context.read<GroupReviewCubit>();
+    setState(() => _batchUpdating = true);
+    final applied = <({BirdGroup group, String fileId, KeepState previous})>[];
+    try {
+      for (final item in planned) {
+        await cubit.markFile(item.group, item.fileId, KeepState.keep);
         if (!mounted) return;
+        applied.add(item);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _batchUpdating = false;
+          _lastBatchUndo = applied;
+          _inlineBannerText = applied.isEmpty
+              ? null
+              : '已为 ${affectedGroupIds.length} 组新增保留 ${applied.length} 张，原手选未改动。';
+        });
+      }
+    }
+  }
+
+  Future<void> _undoLastBatch(BuildContext context) async {
+    if (_lastBatchUndo.isEmpty || _batchUpdating) return;
+    final toUndo = List.of(_lastBatchUndo);
+    final cubit = context.read<GroupReviewCubit>();
+    setState(() => _batchUpdating = true);
+    try {
+      for (final item in toUndo) {
+        await cubit.markFile(item.group, item.fileId, item.previous);
+        if (!mounted) return;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _batchUpdating = false;
+          _lastBatchUndo = const [];
+          _inlineBannerText = '已撤销刚才新增保留的 ${toUndo.length} 张照片。';
+        });
       }
     }
   }

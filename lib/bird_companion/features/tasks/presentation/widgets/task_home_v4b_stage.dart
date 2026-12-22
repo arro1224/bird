@@ -143,6 +143,7 @@ class TaskHomeV4bStage extends StatefulWidget {
     this.onOpenHelpCenter,
     this.defaultTargetStorage,
     this.previewPhotos = const [],
+    this.previewFocusBoxes = const {},
     this.liveSlotBuilder,
   });
 
@@ -162,6 +163,7 @@ class TaskHomeV4bStage extends StatefulWidget {
   final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
   final List<PhotoSummary> previewPhotos;
+  final Map<String, SubjectBox> previewFocusBoxes;
   final Widget Function(BuildContext context, Widget fallback)? liveSlotBuilder;
 
   @override
@@ -281,12 +283,9 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
             )
           else ...[
             TaskV5TelemetryStrip(
-              connectedLabel: 'K7 已连',
+              connectedLabel: 'K7 已连接',
               connectedOk: true,
-              middleText: () {
-                final count = snap.activeBatch?.totalFiles ?? active?.total ?? 0;
-                return count > 0 ? '卡 ${formatTaskCount(count)} 张' : null;
-              }(),
+              middleText: null,
               storageText: formatV5StorageTelemetry(widget.defaultTargetStorage),
               storageAlert: widget.defaultTargetStorage != null && !widget.defaultTargetStorage!.online,
             ),
@@ -311,6 +310,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
         activeBatch: snap.activeBatch,
         pendingCount: snap.pendingReviewCount,
         previewPhotos: widget.previewPhotos,
+        previewFocusBoxes: widget.previewFocusBoxes,
         onOpenReview: task != null
             ? (widget.onOpenPendingPhotos != null
                   ? () => widget.onOpenPendingPhotos!(task)
@@ -685,7 +685,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
           ),
           const SizedBox(height: 6),
           Text(
-            ejected ? '现在可以拔卡了' : '都存进硬盘了',
+            ejected ? '可以拔出 $targetName' : '照片已全部复制完成',
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: TaskUi.ink),
           ),
           const SizedBox(height: 12),
@@ -696,19 +696,19 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
                 const VerticalDivider(width: 20, thickness: 1, color: TaskUi.sep),
                 _ledgerCell('留下', formatTaskCount(kept)),
                 const VerticalDivider(width: 20, thickness: 1, color: TaskUi.sep),
-                _ledgerCell('进硬盘', formatTaskCount(saved)),
+                _ledgerCell('已复制', formatTaskCount(saved)),
               ],
             ),
           ),
           const SizedBox(height: 14),
           if (!ejected) ...[
             if (_safeRemoveError != null) ...[
-              TaskV4bLeftAnchorError(title: '先别拔卡', detail: _safeRemoveError!),
+              TaskV4bLeftAnchorError(title: '先别拔盘', detail: _safeRemoveError!),
               const SizedBox(height: 12),
             ],
             TaskV4bPrimaryButton(
               key: const Key('task-v4b-safe-eject'),
-              label: _safeRemoving ? '正在安全断开…' : '安全拔卡',
+              label: _safeRemoving ? '正在移除 $targetName…' : '安全移除 $targetName',
               loading: _safeRemoving,
               onPressed: _safeRemoving ? null : () => unawaited(_handleSafeEject(task)),
             ),

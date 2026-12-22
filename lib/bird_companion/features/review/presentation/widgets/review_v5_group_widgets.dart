@@ -59,9 +59,9 @@ class GroupReviewV5TabsLine extends StatelessWidget {
     ),
     child: Row(
       children: [
-        _tab(GroupReviewBucket.uncertain, '拿不准 $uncertainCount'),
-        _tab(GroupReviewBucket.recommended, '推荐 $recommendedCount'),
-        _tab(GroupReviewBucket.all, '全部 $allCount'),
+        _tab(GroupReviewBucket.uncertain, '待挑选 $uncertainCount 组'),
+        _tab(GroupReviewBucket.recommended, '推荐 $recommendedCount 组'),
+        _tab(GroupReviewBucket.all, '全部 $allCount 组'),
       ],
     ),
   );
@@ -100,58 +100,71 @@ class GroupReviewV5TabsLine extends StatelessWidget {
   }
 }
 
-/// V5 屏 3 柔灰规则细带（配额档位 / 无连拍降级单张说明）。
+/// V5 屏 3 柔灰规则细带（当前规则 + 「每组保留首选照片」批量入口，窄屏大字自动折行）。
 class GroupReviewV5RuleStrip extends StatelessWidget {
   const GroupReviewV5RuleStrip({
     super.key,
     required this.text,
-    this.showQuotaButton = true,
-    this.onOpenQuota,
+    this.showBatchAction = true,
+    this.busy = false,
+    this.onKeepRecommended,
   });
 
   final String text;
-  final bool showQuotaButton;
-  final VoidCallback? onOpenQuota;
+  final bool showBatchAction;
+  final bool busy;
+  final VoidCallback? onKeepRecommended;
 
   @override
-  Widget build(BuildContext context) => Container(
-    key: const Key('group-review-v5-rule-strip'),
-    constraints: const BoxConstraints(minHeight: TaskUi.minTouch),
-    padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter),
-    decoration: const BoxDecoration(
-      color: TaskUi.band,
-      border: Border(bottom: BorderSide(color: TaskUi.sep, width: 1)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(fontSize: 17, color: TaskUi.ink2),
-          ),
-        ),
-        if (showQuotaButton && onOpenQuota != null)
-          TextButton(
-            key: const Key('group-review-v5-quota-btn'),
-            onPressed: onOpenQuota,
-            style: TextButton.styleFrom(
-              foregroundColor: TaskUi.brandInk,
-              minimumSize: const Size(0, TaskUi.minTouch),
-              padding: const EdgeInsets.only(left: 10, right: 2),
-              textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.textScalerOf(context).scale(1) >= 1.25 || MediaQuery.sizeOf(context).width < 380;
+    final actionBtn = OutlinedButton(
+      key: const Key('group-review-v5-keep-recommended'),
+      onPressed: busy ? null : onKeepRecommended,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: TaskUi.brandInk,
+        backgroundColor: TaskUi.canvas,
+        side: const BorderSide(color: TaskUi.brandBorder, width: 1.2),
+        minimumSize: const Size(0, TaskUi.minTouch),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+      ),
+      child: Text(busy ? '处理中…' : '每组保留首选照片', maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    return Container(
+      key: const Key('group-review-v5-rule-strip'),
+      constraints: const BoxConstraints(minHeight: TaskUi.minTouch),
+      padding: const EdgeInsets.symmetric(horizontal: TaskUi.gutter, vertical: 8),
+      decoration: const BoxDecoration(
+        color: TaskUi.band,
+        border: Border(bottom: BorderSide(color: TaskUi.sep, width: 1)),
+      ),
+      child: compact && showBatchAction
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('留多少'),
-                SizedBox(width: 2),
-                Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                Text(text, style: const TextStyle(fontSize: 16, color: TaskUi.ink2, height: 1.35)),
+                const SizedBox(height: 8),
+                actionBtn,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    text,
+                    style: const TextStyle(fontSize: 16, color: TaskUi.ink2, height: 1.35),
+                  ),
+                ),
+                if (showBatchAction) ...[
+                  const SizedBox(width: 10),
+                  actionBtn,
+                ],
               ],
             ),
-          ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 /// V5 屏 3 单条连拍组平铺行（104×76 4:3 横幅图 + 鸟种/张数时间 + 对焦/待定证据 + 状态/进组对比 + 132px 缩进细线）。
@@ -269,11 +282,12 @@ class GroupReviewV5BurstRow extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     evidence,
-                                    maxLines: 1,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w500,
+                                      height: 1.25,
                                       color: isUncertain ? TaskUi.amber : TaskUi.brandInk,
                                     ),
                                   ),
@@ -360,11 +374,11 @@ class GroupReviewV5BurstRow extends StatelessWidget {
       final hasMultiCandidateLowConf = group.members.any(
         (m) => (m.recognition?.isLowConfidence ?? false) && (m.recognition?.candidates.length ?? 0) >= 2,
       );
-      if (hasMultiCandidateLowConf && hasBlurry) return '鸟种拿不准 · 建议核对候选';
-      if (hasBlurry) return '部分偏柔 · 放大看鸟眼';
-      if (hasMultiCandidateLowConf) return '多候选鸟种 · 建议进组核对';
+      if (hasMultiCandidateLowConf && hasBlurry) return '鸟种待确认 · 建议核对候选';
+      if (hasBlurry) return '部分不够清晰，放大看鸟眼';
+      if (hasMultiCandidateLowConf) return '多个可能鸟种 · 建议进组核对';
       if (sharpCount >= 2) return '$sharpCount 张都很清 · 进组挑最佳姿态';
-      return '鸟种或主体拿不准 · 建议放大核对';
+      return '鸟种或清晰度待确认 · 建议放大核对';
     }
     if (group.recommendationReasons.isNotEmpty) {
       final clean = group.recommendationReasons.first.trim();
@@ -436,7 +450,7 @@ class GroupReviewV5StickyBar extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(TaskUi.buttonRadius)),
                   textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
                 ),
-                child: const Text('存进硬盘'),
+                child: const Text('去复制到盘'),
               ),
             ],
           ),
@@ -456,9 +470,9 @@ Future<int?> showGroupQuotaV5Sheet(BuildContext context, {required int currentQu
   ),
   builder: (sheetContext) {
     const options = [
-      (quota: 1, label: '每组默认留 1 张精选', sub: '最省硬盘空间，留首推时保留每组第 1 推荐'),
-      (quota: 2, label: '每组默认留 2 张精选', sub: '姿态难分时保留前 2 张清晰照片'),
-      (quota: 0, label: '不限张数，组内自行选', sub: '完全由你进暗室逐张定夺'),
+      (quota: 1, label: '每组保留 1 张首选照片', sub: '最省存储空间，批量操作时保留每组第 1 推荐，不改已手选'),
+      (quota: 2, label: '每组保留 2 张首选照片', sub: '姿态难分时保留前 2 张清晰照片，不改已手选'),
+      (quota: 0, label: '不限张数，组内自行选', sub: '完全由你进暗室逐张决定'),
     ];
     return SafeArea(
       top: false,

@@ -29,6 +29,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
     this.eyeZoomed = false,
     this.onToggleEyeZoom,
     this.height,
+    this.maxHeight,
     this.navigationEnabled = true,
   });
   final PhotoDetail photo;
@@ -41,6 +42,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
   final VoidCallback? onPrevious, onNext, onEnlarge, onToggleEyeZoom;
   final String? cueText;
   final double? height;
+  final double? maxHeight;
   @override
   State<MultiBirdPhotoCanvas> createState() => _MultiBirdPhotoCanvasState();
 }
@@ -77,7 +79,9 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
       final snapshot = widget.snapshot;
       final expected = snapshot == null ? null : Size(snapshot.sourceImage.width.toDouble(), snapshot.sourceImage.height.toDouble());
       final source = _decodedSize ?? expected ?? const Size(3, 2);
-      final height = widget.height ?? (constraints.maxWidth / source.aspectRatio).clamp(200.0, 360.0);
+      final upperHeight = (widget.maxHeight ?? 360.0).clamp(160.0, 360.0);
+      final lowerHeight = upperHeight < 200.0 ? upperHeight : 200.0;
+      final height = widget.height ?? (constraints.maxWidth / source.aspectRatio).clamp(lowerHeight, upperHeight);
       final geometry = MultiBirdGeometry(source: source, viewport: Size(constraints.maxWidth, height));
       final aligned = _decodedSize != null && expected != null && ((_decodedSize!.aspectRatio / expected.aspectRatio) - 1).abs() < .01;
       final allSubjects = widget.showBoxes && aligned ? [...snapshot!.subjects] : <MultiBirdSubject>[];

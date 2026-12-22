@@ -109,6 +109,8 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
     required this.media,
     required this.onSelectId,
     this.prefixLabel = '同组',
+    this.batchTotalCount,
+    this.onOpenAll,
   });
 
   final List<String> sequence;
@@ -119,6 +121,8 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
   final ReviewMediaContext media;
   final ValueChanged<String> onSelectId;
   final String prefixLabel;
+  final int? batchTotalCount;
+  final VoidCallback? onOpenAll;
 
   @override
   Widget build(BuildContext context) {
@@ -162,13 +166,35 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            note,
-            key: const Key('photo-detail-filmstrip-note'),
-            style: const TextStyle(
-              fontSize: 16.5,
-              color: TaskUi.darkInk2,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  note,
+                  key: const Key('photo-detail-filmstrip-note'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    color: TaskUi.darkInk2,
+                  ),
+                ),
+              ),
+              if (onOpenAll != null)
+                TextButton(
+                  key: const Key('photo-detail-view-all-batch'),
+                  onPressed: onOpenAll,
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF8AD4A4),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                  ),
+                  child: Text(
+                    batchTotalCount != null && batchTotalCount! > sequence.length
+                        ? '查看全部 $batchTotalCount 张'
+                        : '查看全部照片',
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -379,7 +405,7 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
                 label: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('改鸟种'),
+                    Text('修改鸟名'),
                     SizedBox(width: 2),
                     Icon(Icons.chevron_right_rounded, size: 21),
                   ],
@@ -450,7 +476,8 @@ class PhotoDetailV5DarkSpeciesRows extends StatelessWidget {
   );
 }
 
-/// V5 屏 4 暗室底部三阶无框判定台：安全锚 + 不用这张 / 稍后再定 / 留这张。
+/// V5 屏 4 暗室底部三阶判定台：明确「保留整张照片 · 仅做标记，不删原片」+ 不选 / 稍后再看 / 留这张。
+/// 去掉容易让中老年摄影师误以为会删除原片的红色底色，用图标 + 文字 + 对比度表达状态（R12）。
 class PhotoDetailV5DarkDock extends StatelessWidget {
   const PhotoDetailV5DarkDock({
     super.key,
@@ -471,41 +498,46 @@ class PhotoDetailV5DarkDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final compactLargeText = MediaQuery.textScalerOf(context).scale(1) >= 1.35 &&
         MediaQuery.sizeOf(context).width < 390;
+    final discardSelected = keepState == KeepState.discard;
+    final pendingSelected = keepState == KeepState.pending;
+    final keepSelected = keepState == KeepState.keep || keepState == KeepState.featured;
     final discard = _darkDockButton(
       key: const Key('photo-detail-action-discard'),
-      label: '不用这张',
-      bg: keepState == KeepState.discard ? const Color(0xFF472424) : const Color(0xFF2B1E1E),
-      fg: const Color(0xFFF6AEA3),
-      selected: keepState == KeepState.discard,
+      label: '不选',
+      icon: discardSelected ? Icons.block_rounded : null,
+      bg: discardSelected ? const Color(0xFF2D312F) : const Color(0xFF1B1F1D),
+      fg: discardSelected ? const Color(0xFFE6ECE8) : const Color(0xFFB5BEB8),
+      selected: discardSelected,
       weight: FontWeight.w600,
       onPressed: saving ? null : onDiscard,
     );
     final defer = _darkDockButton(
       key: const Key('photo-detail-action-pending'),
-      label: '稍后再定',
-      bg: keepState == KeepState.pending ? const Color(0xFF252B28) : const Color(0xFF1A1E1C),
-      fg: const Color(0xFFC6CEC8),
-      selected: keepState == KeepState.pending,
+      label: '稍后再看',
+      icon: pendingSelected ? Icons.schedule_rounded : null,
+      bg: pendingSelected ? const Color(0xFF252B28) : const Color(0xFF171B19),
+      fg: pendingSelected ? const Color(0xFFE6ECE8) : const Color(0xFFBDC6C0),
+      selected: pendingSelected,
       weight: FontWeight.w500,
       onPressed: saving ? null : onPending,
     );
     final keep = _darkDockButton(
       key: const Key('photo-detail-action-keep'),
       label: '留这张',
-      bg: keepState == KeepState.keep || keepState == KeepState.featured
-          ? const Color(0xFF28844E)
-          : const Color(0xFF1F6E40),
+      icon: keepSelected ? Icons.check_rounded : null,
+      bg: keepSelected ? const Color(0xFF28844E) : const Color(0xFF1F6E40),
       fg: Colors.white,
-      selected: keepState == KeepState.keep || keepState == KeepState.featured,
+      selected: keepSelected,
       weight: FontWeight.w600,
       onPressed: saving ? null : onKeep,
     );
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      key: const Key('photo-detail-pinned-dock'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       decoration: const BoxDecoration(
         color: TaskUi.darkBg,
-        border: Border(top: BorderSide(color: Color(0x14FFFFFF), width: 1)),
+        border: Border(top: BorderSide(color: Color(0x1FFFFFFF), width: 1)),
       ),
       child: SafeArea(
         top: false,
@@ -513,6 +545,15 @@ class PhotoDetailV5DarkDock extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                '保留整张照片 · 仅做标记，不会删除相机卡原片',
+                key: Key('photo-detail-dock-scope-note'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: TaskUi.darkInk2, height: 1.3),
+              ),
+            ),
             if (compactLargeText) ...[
               keep,
               const SizedBox(height: 8),
@@ -526,11 +567,11 @@ class PhotoDetailV5DarkDock extends StatelessWidget {
             ] else
               Row(
                 children: [
-                  Expanded(flex: 100, child: discard),
+                  Expanded(flex: 92, child: discard),
                   const SizedBox(width: 8),
-                  Expanded(flex: 92, child: defer),
+                  Expanded(flex: 108, child: defer),
                   const SizedBox(width: 8),
-                  Expanded(flex: 128, child: keep),
+                  Expanded(flex: 124, child: keep),
                 ],
               ),
           ],
@@ -543,13 +584,14 @@ class PhotoDetailV5DarkDock extends StatelessWidget {
 Widget _darkDockButton({
   required Key key,
   required String label,
+  IconData? icon,
   required Color bg,
   required Color fg,
   required bool selected,
   required FontWeight weight,
   required VoidCallback? onPressed,
 }) => SizedBox(
-  height: 58,
+  height: 54,
   child: FilledButton(
     key: key,
     onPressed: onPressed,
@@ -563,12 +605,24 @@ Widget _darkDockButton({
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: selected
-            ? BorderSide(color: fg.withValues(alpha: .55), width: 1.2)
-            : BorderSide.none,
+            ? BorderSide(color: fg.withValues(alpha: .65), width: 1.4)
+            : const BorderSide(color: Color(0x26FFFFFF), width: 1),
       ),
-      textStyle: TextStyle(fontSize: 19, fontWeight: weight),
+      textStyle: TextStyle(fontSize: 18, fontWeight: weight),
     ),
-    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 18, color: fg),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    ),
   ),
 );
 
