@@ -12,6 +12,7 @@ import 'package:aves/bird_companion/features/tasks/domain/task_experience.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/pages/task_home_page.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/task_experience_controller.dart';
 import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_help_sheet.dart';
+import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_v5_live_slot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -149,6 +150,77 @@ void main() {
     await tester.tap(reviewBtn);
     await tester.pump();
     expect(routedGroupReview?.batchId, 'batch-dongtan');
+  });
+
+  testWidgets('屏 2 后台复制进行中时原照片槽位替换为实时进度简卡且下方仍可继续挑片', (tester) async {
+    await _setViewport(tester, const Size(393, 844));
+    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
+      ..setConnectionState(TaskConnectionState.connected)
+      ..replaceRepositoryTasks([
+        const TaskSummary(
+          id: 'ai-batch-9',
+          type: TaskType.aiAnalysis,
+          title: '分析照片',
+          processed: 120,
+          total: 120,
+          progressPercent: 100,
+          remainingMinutes: null,
+          state: TaskRunState.completed,
+          sourceBatch: '东滩晨拍',
+          sourceBatchId: 'batch-dongtan',
+          reviewedCount: 102,
+          pendingReviewCount: 18,
+        ),
+      ]);
+    addTearDown(controller.dispose);
+    var tappedLiveCard = 0;
+    GroupReviewArgs? routedGroupReview;
+
+    await tester.pumpWidget(
+      _scaledApp(
+        scale: 1.0,
+        home: TaskHomePage(
+          controller: controller,
+          onOpenGroupReview: (args) => routedGroupReview = args,
+          liveSlotBuilder: (_, _) => TaskV5LiveTaskCard(
+            title: '正在存进 U 盘 Ee',
+            statusLabel: '复制中',
+            progressText: '12 / 21 个文件',
+            percentLabel: '57%',
+            ratio: 12 / 21,
+            subtitle: '预计还剩 8 秒 · 存完前先别拔卡，下方可继续挑片',
+            onTap: () => tappedLiveCard++,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('task-v5-live-task-slot')), findsOneWidget);
+    expect(find.byKey(const Key('task-v5-photo-mosaic')), findsNothing);
+    expect(find.text('12 / 21 个文件'), findsOneWidget);
+    expect(find.text('57%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('task-v5-live-task-slot')));
+    await tester.pump();
+    expect(tappedLiveCard, 1);
+
+    // 后台在复制时，下方挑片入口仍然正常可用。
+    await tester.tap(find.byKey(const Key('task-need-ai-batch-9')));
+    await tester.pump();
+    expect(routedGroupReview?.batchId, 'batch-dongtan');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('CopyJobStats 归一化比例（0.0-1.0）换算百分比应为 95% 而非 1%', () {
+    final stats = CopyJobStats.fromJson(const {
+      'total_files': 19,
+      'copied_files': 18,
+      'progress_percent': 18 / 19,
+    });
+    final ratio = stats.effectiveProgressPercent!;
+    expect(ratio, closeTo(0.947, 0.002));
+    expect('${(ratio * 100).round().clamp(0, 100)}%', '95%');
   });
 
   testWidgets('存盘最终确认页展示三账分离，首行切换复制策略触发实时重算回调', (tester) async {

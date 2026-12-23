@@ -96,6 +96,27 @@ void main() {
 
   MultiBirdPhotoCanvas inspection(WidgetTester tester) => tester.widget<MultiBirdPhotoCanvas>(find.byType(MultiBirdPhotoCanvas));
 
+  Finder onPhoto(Finder matching) => find.descendant(of: find.byType(MultiBirdPhotoCanvas), matching: matching);
+
+  testWidgets('single bird keeps its frame without a number or primary label', (tester) async {
+    final snapshot = testSnapshot(count: 1);
+    final repo = DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: snapshot);
+    await pump(tester, repo);
+    expect(find.byKey(ValueKey('multibird-box-${snapshot.subjects.single.id}')), findsOneWidget);
+    expect(onPhoto(find.text('1')), findsNothing);
+    expect(onPhoto(find.textContaining('主鸟')), findsNothing);
+  });
+
+  testWidgets('multiple birds show only their ordinal on each frame', (tester) async {
+    final snapshot = testSnapshot();
+    final repo = DetailReadRepository()..value = MultiBirdReadResult(source: MultiBirdReadSource.remote, snapshot: snapshot);
+    await pump(tester, repo);
+    for (final subject in snapshot.subjects) {
+      expect(onPhoto(find.text(subject.ordinal.toString())), findsOneWidget);
+    }
+    expect(onPhoto(find.textContaining('主鸟')), findsNothing);
+  });
+
   testWidgets('selecting frame and number changes the current bird while photo actions remain photo scoped', (tester) async {
     final repo = DetailReadRepository();
     var saves = 0;
@@ -212,6 +233,7 @@ void main() {
     await tap(tester, find.text('看原图'));
     expect(inspection(tester).focusSelected, isFalse);
     expect(find.byKey(ValueKey('multibird-box-$second')), findsOneWidget);
+    expect(onPhoto(find.text('2')), findsOneWidget);
     expect(find.byKey(ValueKey('multibird-box-${testSnapshot().subjects.first.id}')), findsNothing);
     await tap(tester, find.text('看这只'));
     expect(inspection(tester).focusSelected, isTrue);

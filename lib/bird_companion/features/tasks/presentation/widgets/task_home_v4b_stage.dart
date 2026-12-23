@@ -143,6 +143,7 @@ class TaskHomeV4bStage extends StatefulWidget {
     this.onOpenHelpCenter,
     this.defaultTargetStorage,
     this.previewPhotos = const [],
+    this.liveSlotBuilder,
   });
 
   final TaskExperienceController controller;
@@ -161,6 +162,7 @@ class TaskHomeV4bStage extends StatefulWidget {
   final VoidCallback? onOpenHelpCenter;
   final DefaultTargetStorage? defaultTargetStorage;
   final List<PhotoSummary> previewPhotos;
+  final Widget Function(BuildContext context, Widget fallback)? liveSlotBuilder;
 
   @override
   State<TaskHomeV4bStage> createState() => _TaskHomeV4bStageState();
@@ -325,6 +327,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
         }(),
         onOpenPreviewPhoto: widget.onOpenPreviewPhoto,
         onCopyAllDirectly: widget.onCopyAllDirectly ?? widget.onStartCopy,
+        liveSlotBuilder: widget.liveSlotBuilder,
       ),
       TaskHomeStageMode.readyToCopy => _readyToCopyBody(task, snap.activeBatch),
       TaskHomeStageMode.allSaved => _doneBody(task!, ejected: false),
