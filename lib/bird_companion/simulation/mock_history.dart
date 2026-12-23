@@ -21,11 +21,16 @@ class MockHistory {
   List get _protected => state['protected'] as List;
   List get _deleted => state['deleted'] as List;
   List get _cleared => state['cleared'] as List;
-  Map<String, dynamic> withPreviewCounts(Map<String, dynamic> row) => {
-    ...row,
-    'preview_count': _cleared.contains(row['project_id']) ? 0 : min(12, row['total_files'] as int),
-    'thumbnail_count': row['total_files'],
+  static const _previewLimitPerBatch = 12;
+
+  int _previewCount(MockHistoryData batch) => _cleared.contains(batch['project_id']) ? 0 : min(_previewLimitPerBatch, batch['total_files'] as int);
+
+  MockHistoryData withPreviewCounts(MockHistoryData batch) => {
+    ...batch,
+    'preview_count': _previewCount(batch),
+    'thumbnail_count': batch['total_files'],
   };
+
   bool hidden(String id) => _deleted.contains(id);
   static const _size = 1024 * 1024;
   String _token() => List.generate(32, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
@@ -58,7 +63,8 @@ class MockHistory {
       for (final p in projects)
         if (!hidden(p['project_id'])) p['project_id'] as String: p,
     };
-    final n = ids.keys.where((k) => !_cleared.contains(k)).length * 12;
+    final previewCount = ids.values.fold<int>(0, (total, batch) => total + _previewCount(batch));
+    final thumbnailCount = ids.values.fold<int>(0, (total, batch) => total + (batch['total_files'] as int));
     final parts = path.split('/');
     final policy = state['policy'] as MockHistoryData;
     (int, MockHistoryData) fail(String code, [int status = 409]) => (status, {'error_code': code, 'error_message': 'Mock history request rejected'});
@@ -70,8 +76,8 @@ class MockHistory {
           'collected_at': now().toUtc().toIso8601String(),
           'internal_disk': {'total_bytes': 512 * 1024 * _size, 'available_bytes': 338 * 1024 * _size + _cleared.length * 12 * _size},
           'cache': {
-            'preview': {'count': n, 'allocated_bytes': n * _size},
-            'thumbnail': {'count': ids.length * 60, 'allocated_bytes': ids.length * 1024 * 600},
+            'preview': {'count': previewCount, 'allocated_bytes': previewCount * _size},
+            'thumbnail': {'count': thumbnailCount, 'allocated_bytes': thumbnailCount * 10 * 1024},
           },
         },
       );
@@ -153,8 +159,9 @@ class MockHistory {
           ok.add({'project_id': id, 'name': p['name']});
           photos += p['total_files'] as int;
           marks += p['keep_count'] as int? ?? 0;
-          if (!_cleared.contains(id)) {
-            count += 12;
+          final previews = _previewCount(p);
+          if (previews > 0) {
+            count += previews;
             if (_protected.contains(id)) exempt++;
           }
         }

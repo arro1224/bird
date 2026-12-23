@@ -140,6 +140,24 @@ void main() {
     expect(after.thumbnailCount, latest.thumbnailCount);
   });
 
+  test('storage, history and cleanup plan agree on preview and thumbnail counts', () async {
+    final batches = BatchApi(client);
+    final items = (await batches.page()).items;
+    final storage = objectOf((await api.call('storage'))['cache']);
+    expect(objectOf(storage['preview'])['count'], items.fold<int>(0, (sum, batch) => sum + batch.previewCount!));
+    expect(objectOf(storage['thumbnail'])['count'], items.fold<int>(0, (sum, batch) => sum + batch.thumbnailCount!));
+
+    final plan = await api.plan(Cleaning.previews, [first]);
+    final batch = items.singleWhere((batch) => batch.id == first);
+    expect(plan.count, batch.previewCount);
+    final ticket = await api.submit(plan, false, false);
+    final result = await advance(ticket, 5);
+    expect(result['removed'], batch.previewCount);
+    final after = objectOf((await api.call('storage'))['cache']);
+    expect(objectOf(after['preview'])['count'], (objectOf(storage['preview'])['count'] as int) - batch.previewCount!);
+    expect(after['thumbnail'], storage['thumbnail']);
+  });
+
   test('delete only accepted subset, poll group and refresh authoritative history', () async {
     final p = await api.plan(Cleaning.records, [first, first, busy]);
     expect(p.ids, [first, busy]);
