@@ -31,6 +31,8 @@ class ProgressiveMediaImage extends StatefulWidget {
     this.cacheHeight,
     this.preserveDecodeAspectRatio = false,
     this.allowNetworkFallback = true,
+    this.onPresented,
+    this.onVisibleImage,
     this.onFirstFrame,
     this.onDecodedFrame,
   });
@@ -45,6 +47,8 @@ class ProgressiveMediaImage extends StatefulWidget {
   final int? cacheHeight;
   final bool preserveDecodeAspectRatio;
   final bool allowNetworkFallback;
+  final ValueChanged<bool>? onPresented;
+  final ValueChanged<ImageProvider>? onVisibleImage;
   final VoidCallback? onFirstFrame;
   final VoidCallback? onDecodedFrame;
 
@@ -254,6 +258,7 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
       final image = widget.preserveDecodeAspectRatio && (widget.cacheWidth != null || widget.cacheHeight != null)
           ? ResizeImage(provider, width: widget.cacheWidth, height: widget.cacheHeight, policy: ResizeImagePolicy.fit)
           : ResizeImage.resizeIfNeeded(widget.cacheWidth, widget.cacheHeight, provider);
+      final imageProvider = image;
       return Image(
         image: image,
         key: ValueKey(
@@ -266,19 +271,21 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
           if (!wasSynchronouslyLoaded && frame == null) return widget.placeholderBuilder(context);
           final onFirstFrame = widget.onFirstFrame;
           final onDecodedFrame = widget.onDecodedFrame;
-          if (onFirstFrame != null || onDecodedFrame != null) {
+          if (widget.onPresented != null || onFirstFrame != null || onDecodedFrame != null) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!context.mounted) return;
               final image = context.findRenderObject();
               if (image == null || !image.attached) return;
               if (widget.onDecodedFrame == onDecodedFrame) onDecodedFrame?.call();
-              if (onFirstFrame == null || widget.onFirstFrame != onFirstFrame || ModalRoute.isCurrentOf(context) == false) return;
+              if (!mounted || _loaded != loaded || ModalRoute.isCurrentOf(context) == false) return;
               final viewport = RenderAbstractViewport.maybeOf(image);
               if (viewport != null) {
                 final bounds = MatrixUtils.transformRect(image.getTransformTo(viewport), image.paintBounds);
                 if (!bounds.overlaps(viewport.paintBounds)) return;
               }
-              onFirstFrame();
+              widget.onVisibleImage?.call(imageProvider);
+              widget.onPresented?.call(loaded.fromCache);
+              if (widget.onFirstFrame == onFirstFrame) onFirstFrame?.call();
             });
           }
           return child;

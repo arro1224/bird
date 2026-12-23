@@ -14,6 +14,7 @@ Future<T?> showBirdSettingsSheet<T>({
   () => showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
+    showDragHandle: false,
     backgroundColor: AppColors.paperStrong,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(

@@ -134,19 +134,14 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final batchName = (activeBatch?.name.trim().isNotEmpty == true)
-        ? activeBatch!.name.trim()
-        : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
-    final total = activeBatch != null && activeBatch!.totalFiles > 0
-        ? activeBatch!.totalFiles
-        : ((task?.total ?? 0) > 0 ? task!.total : (task?.processed ?? 0));
-    final recommended = activeBatch?.recognizedCount ??
-        task?.reviewedCount ??
-        (total > pendingCount ? total - pendingCount : 0);
+    final batchName = (activeBatch?.name.trim().isNotEmpty == true) ? activeBatch!.name.trim() : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
+    final total = activeBatch != null && activeBatch!.totalFiles > 0 ? activeBatch!.totalFiles : ((task?.total ?? 0) > 0 ? task!.total : (task?.processed ?? 0));
+    final recommended = activeBatch?.recognizedCount;
     final metaParts = <String>[
       if (activeBatch != null) '${activeBatch!.createdAt.toLocal().month}月${activeBatch!.createdAt.toLocal().day}日',
       if ((activeBatch?.burstGroupCount ?? 0) > 0) '${formatTaskCount(activeBatch!.burstGroupCount)} 组连拍',
       if (total > 0) '共 ${formatTaskCount(total)} 张',
+      if ((activeBatch?.filteredCount ?? 0) > 0) '已跳过 ${formatTaskCount(activeBatch!.filteredCount!)} 张',
     ];
     final speciesNames = _extractSpeciesLine(previewPhotos);
     final buttonKey = task != null ? Key('task-need-${task!.id}') : const Key('task-need-active-batch');
@@ -257,7 +252,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
                           const Padding(
                             padding: EdgeInsets.only(bottom: 4),
                             child: Text(
-                              '拿不准',
+                              '待确认',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w500,
@@ -281,7 +276,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
                       spacing: 6,
                       children: [
                         Text(
-                          '${formatTaskCount(recommended > 0 ? recommended : total)} 张',
+                          '${formatTaskCount(recommended ?? total)} 张',
                           style: const TextStyle(
                             fontSize: 34,
                             fontWeight: FontWeight.w700,
@@ -293,7 +288,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Text(
-                            recommended > 0 ? '推荐精选' : '已整理',
+                            recommended != null ? '识别度高' : '全部照片',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w500,
@@ -314,7 +309,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
             label: '挑这 ${formatTaskCount(pendingCount)} 张',
             onPressed: onOpenReview,
           ),
-          if (recommended > 0 && onOpenRecommended != null)
+          if (recommended != null && recommended > 0 && onOpenRecommended != null)
             InkWell(
               key: const Key('task-v5-open-recommended'),
               onTap: onOpenRecommended,
@@ -326,7 +321,7 @@ class TaskV5NeedsReviewBody extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '先看 ${formatTaskCount(recommended)} 张推荐精选',
+                          '识别度高 · ${formatTaskCount(recommended)} 张',
                           style: const TextStyle(
                             fontSize: 18.5,
                             fontWeight: FontWeight.w500,

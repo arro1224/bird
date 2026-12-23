@@ -66,16 +66,9 @@ class TaskHomePage extends StatelessWidget {
         builder: (context, _) {
           final snap = resolveTaskHomeStage(controller);
           final isOffline = snap.mode == TaskHomeStageMode.offline;
-          final extraRunning = _runningTasks(controller.tasks)
-              .where((t) => t.id != snap.primaryTask?.id)
-              .toList(growable: false);
-          final stageCoversNeed =
-              snap.mode == TaskHomeStageMode.needsReview ||
-              snap.mode == TaskHomeStageMode.failed ||
-              snap.mode == TaskHomeStageMode.paused;
-          final extraNeeds = _needs()
-              .where((item) => !stageCoversNeed || item.taskId != snap.primaryTask?.id)
-              .toList(growable: false);
+          final extraRunning = _runningTasks(controller.tasks).where((t) => t.id != snap.primaryTask?.id).toList(growable: false);
+          final stageCoversNeed = snap.mode == TaskHomeStageMode.needsReview || snap.mode == TaskHomeStageMode.failed || snap.mode == TaskHomeStageMode.paused;
+          final extraNeeds = _needs().where((item) => !stageCoversNeed || item.taskId != snap.primaryTask?.id).toList(growable: false);
 
           return SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
@@ -91,12 +84,10 @@ class TaskHomePage extends StatelessWidget {
                     if (onOpenGroupReview != null) {
                       onOpenGroupReview!(GroupReviewArgs(batchId));
                     } else if (onOpenGallery != null) {
-                      onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(keepState: 'pending'), restoreSavedView: false));
+                      onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(recognitionState: 'needs_review'), restoreSavedView: false));
                     }
                   },
-                  onOpenBatchRecommended: onOpenGallery == null
-                      ? null
-                      : (batchId) => onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(recommendedOnly: true), restoreSavedView: false)),
+                  onOpenBatchRecommended: onOpenGallery == null ? null : (batchId) => onOpenGallery!(GalleryArgs(batchId, initialQuery: const PhotoQuery(recognitionState: 'recognized'), restoreSavedView: false)),
                   onStartCopy: () => _activateType(TaskType.copy),
                   onCopyAllDirectly: onCopyAllDirectly ?? () => _activateType(TaskType.copy),
                   onOpenGalleryForTask: _openTaskGallery,
@@ -181,8 +172,7 @@ class TaskHomePage extends StatelessWidget {
           Column(
             key: const Key('task-v5-recent-history'),
             children: [
-              for (var i = 0; i < finished.take(2).length; i++)
-                _recentHistoryRow(finished[i], showDivider: i == 0 && finished.length > 1),
+              for (var i = 0; i < finished.take(2).length; i++) _recentHistoryRow(finished[i], showDivider: i == 0 && finished.length > 1),
             ],
           ),
       ],
@@ -192,9 +182,7 @@ class TaskHomePage extends StatelessWidget {
   Widget _recentHistoryRow(TaskSummary task, {required bool showDivider}) {
     final failed = task.failedCount ?? 0;
     final hasProblem = failed > 0 || task.state == TaskRunState.failed;
-    final title = task.type == TaskType.fullBackup
-        ? '备份整张卡'
-        : (task.sourceBatch?.trim().isNotEmpty == true ? task.sourceBatch!.trim() : _actionLabel(task.type));
+    final title = task.type == TaskType.fullBackup ? '备份整张卡' : (task.sourceBatch?.trim().isNotEmpty == true ? task.sourceBatch!.trim() : _actionLabel(task.type));
     final count = task.processed > 0 ? task.processed : task.total;
     final unit = task.type == TaskType.fullBackup ? '个文件' : '张';
     final datePart = task.finishedAt != null ? '${task.finishedAt!.toLocal().month}月${task.finishedAt!.toLocal().day}日 · ' : '';
@@ -202,9 +190,7 @@ class TaskHomePage extends StatelessWidget {
       key: Key('task-recent-${task.id}'),
       title: title,
       subtitle: '$datePart${formatTaskCount(count)} $unit',
-      statusText: failed > 0
-          ? '$failed 个文件没存进去'
-          : (task.state == TaskRunState.failed ? '上次未能完成' : '已完成'),
+      statusText: failed > 0 ? '$failed 个文件没存进去' : (task.state == TaskRunState.failed ? '上次未能完成' : '已完成'),
       statusIcon: hasProblem ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
       statusColor: hasProblem ? TaskUi.danger : TaskUi.brandInk,
       showBottomDivider: showDivider,
@@ -222,18 +208,13 @@ class TaskHomePage extends StatelessWidget {
     final showStartTools = stageMode != TaskHomeStageMode.allSaved && stageMode != TaskHomeStageMode.safeEjected;
     // 设计稿屏 2（待挑片 / 待命）底部保持简洁：待挑片态只留「备份整张卡 + 以前的任务」，
     // 待命态顶部已有「扫描相机卡」主按钮，不再重复堆一行「导入新照片」。
-    final showImportRow = showStartTools &&
-        importCap != null &&
-        stageMode != TaskHomeStageMode.needsReview &&
-        stageMode != TaskHomeStageMode.idle;
+    final showImportRow = showStartTools && importCap != null && stageMode != TaskHomeStageMode.needsReview && stageMode != TaskHomeStageMode.idle;
     final finished = _finishedTasks(controller.tasks);
     final latest = finished.firstOrNull;
     final historySub = latest == null
         ? null
         : () {
-            final name = latest.type == TaskType.fullBackup
-                ? '备份整张卡'
-                : (latest.sourceBatch?.trim().isNotEmpty == true ? latest.sourceBatch!.trim() : _actionLabel(latest.type));
+            final name = latest.type == TaskType.fullBackup ? '备份整张卡' : (latest.sourceBatch?.trim().isNotEmpty == true ? latest.sourceBatch!.trim() : _actionLabel(latest.type));
             final count = latest.processed > 0 ? latest.processed : latest.total;
             final unit = latest.type == TaskType.fullBackup ? '个文件' : '张';
             final tail = (latest.failedCount ?? 0) > 0 ? '${latest.failedCount} 张没存进去' : '${formatTaskCount(count)} $unit';
@@ -299,9 +280,7 @@ class TaskHomePage extends StatelessWidget {
         TaskV5FlatRow(
           key: i == 0 ? const Key('task-current-card') : Key('task-running-${running[i].id}'),
           title: _actionLabel(running[i].type),
-          subtitle: running[i].total > 0
-              ? '已完成 ${formatTaskCount(running[i].processed)} / ${formatTaskCount(running[i].total)} 张'
-              : running[i].etaLabel,
+          subtitle: running[i].total > 0 ? '已完成 ${formatTaskCount(running[i].processed)} / ${formatTaskCount(running[i].total)} 张' : running[i].etaLabel,
           trailingText: '查看',
           showBottomDivider: i != running.length - 1,
           onTap: () => _openTask(running[i]),
@@ -346,9 +325,7 @@ class TaskHomePage extends StatelessWidget {
                 style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: TaskUi.amber),
               ),
               Text(
-                lastConfirmedAt == null
-                    ? '盒子上的任务可能已经变化，原片安全。'
-                    : '${_formatTime(lastConfirmedAt)} 读取的，盒子上的任务可能已经变化。',
+                lastConfirmedAt == null ? '盒子上的任务可能已经变化，原片安全。' : '${_formatTime(lastConfirmedAt)} 读取的，盒子上的任务可能已经变化。',
                 style: const TextStyle(fontSize: 14, color: TaskUi.ink2),
               ),
             ],
@@ -421,7 +398,7 @@ class TaskHomePage extends StatelessWidget {
         GalleryArgs(
           batchId,
           pendingCount: task.pendingReviewCount,
-          initialQuery: const PhotoQuery(keepState: 'pending'),
+          initialQuery: const PhotoQuery(recognitionState: 'needs_review'),
           restoreSavedView: false,
         ),
       );
@@ -431,11 +408,7 @@ class TaskHomePage extends StatelessWidget {
   }
 
   bool _canShowDirectCopyAll(TaskHomeStageMode mode) {
-    if (mode == TaskHomeStageMode.offline ||
-        mode == TaskHomeStageMode.organizing ||
-        mode == TaskHomeStageMode.copying ||
-        mode == TaskHomeStageMode.needsReview ||
-        mode == TaskHomeStageMode.readyToCopy) {
+    if (mode == TaskHomeStageMode.offline || mode == TaskHomeStageMode.organizing || mode == TaskHomeStageMode.copying || mode == TaskHomeStageMode.needsReview || mode == TaskHomeStageMode.readyToCopy) {
       return false;
     }
     final batchId = controller.activeBatchId?.trim();
@@ -472,15 +445,16 @@ class TaskHomePage extends StatelessWidget {
         ),
       );
     }
-    final pendingReview = tasks.fold<int>(0, (sum, task) => sum + (task.pendingReviewCount ?? 0));
-    if (pendingReview > 0) {
-      final target = tasks.firstWhere((task) => (task.pendingReviewCount ?? 0) > 0, orElse: () => tasks.first);
+    final batch = controller.activeBatch;
+    final target = tasks.where((task) => (batch == null || task.sourceBatchId == batch.id) && (task.pendingReviewCount ?? 0) > 0).firstOrNull;
+    final pendingReview = batch?.reviewCount ?? target?.pendingReviewCount ?? 0;
+    if (target != null && pendingReview > 0) {
       items.add(
         _NeedItem(
           taskId: target.id,
           hot: true,
-          title: '$pendingReview 个文件还没定',
-          subtitle: '定了才会复制',
+          title: '$pendingReview 张待确认',
+          subtitle: '查看这次拍摄',
           actionLabel: '去挑片',
           onTap: () => _openPendingPhotos(target),
         ),
@@ -508,12 +482,9 @@ class TaskHomePage extends StatelessWidget {
     return items;
   }
 
-  static List<TaskSummary> _runningTasks(List<TaskSummary> tasks) =>
-      tasks.where((t) => t.state == TaskRunState.running || t.state == TaskRunState.queued).toList(growable: false);
+  static List<TaskSummary> _runningTasks(List<TaskSummary> tasks) => tasks.where((t) => t.state == TaskRunState.running || t.state == TaskRunState.queued).toList(growable: false);
 
-  static List<TaskSummary> _finishedTasks(List<TaskSummary> tasks) => tasks
-      .where((t) => t.state == TaskRunState.completed || t.state == TaskRunState.cancelled || t.state == TaskRunState.failed)
-      .toList(growable: false);
+  static List<TaskSummary> _finishedTasks(List<TaskSummary> tasks) => tasks.where((t) => t.state == TaskRunState.completed || t.state == TaskRunState.cancelled || t.state == TaskRunState.failed).toList(growable: false);
 
   static String _actionLabel(TaskType type) => switch (type) {
     TaskType.importIndex => '导入新照片',

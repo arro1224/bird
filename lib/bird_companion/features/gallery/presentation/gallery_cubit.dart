@@ -796,6 +796,16 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   void _handleDataChange(AppDataChange change) {
     if (_closing || isClosed) return;
+    if (change is RecordsDeleted && change.deviceId == _currentDevice && change.ids.contains(batchId)) {
+      _requestGeneration++;
+      _summaryEpoch++;
+      _pendingChanges.clear();
+      _activeCancellation?.cancel();
+      _searchDebounce?.cancel();
+      _closing = true;
+      emit(const GalleryState(hasMore: false));
+      return;
+    }
     if (change is ProjectFilesChanged) {
       _bindCurrentDevice();
       if (change.projectId != batchId || change.deviceId != _currentDevice || change.version <= (_highestProjectVersion ?? -1)) return;

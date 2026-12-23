@@ -98,6 +98,18 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   }) : super(const ProductionTaskExperienceDataSource()) {
     setConnectionState(_mapConnection(_deviceSessionCubit.state.phase));
     _lastEventConnectionState = _eventClient.currentState;
+    _deletions = _dataChangeBus?.changes.where((e) => e is RecordsDeleted).cast<RecordsDeleted>().listen((e) {
+      if (_disposed || !_isCurrentDevice(e.deviceId)) return;
+      _deletedProjects.addAll(e.ids.map((id) => (e.deviceId, id)));
+      _jobs.removeWhere((_, job) => e.ids.contains(job.sourceProjectId));
+      _pagedJobs.removeWhere((_, job) => e.ids.contains(job.sourceProjectId));
+      if (e.ids.contains(_currentProject?.id)) {
+        _currentProject = null;
+        activeBatchId = null;
+      }
+      _replaceJobs(_jobs.values.toList());
+      unawaited(refreshFromBox());
+    });
     _sessionSubscription = _deviceSessionCubit.stream.listen(_onSession);
     _eventSubscription = _eventClient.events.listen(_onEvent);
     _eventConnectionSubscription = _eventClient.connectionStates.listen(
@@ -134,6 +146,8 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   final EventClient _eventClient;
   final DeviceSessionCubit _deviceSessionCubit;
   final PendingOperationStore _pendingOperationStore;
+  StreamSubscription<RecordsDeleted>? _deletions;
+  final _deletedProjects = <(String, String)>{};
   final AppDataChangeBus? _dataChangeBus;
   final Map<String, BirdJobStatus> _jobs = {};
 
@@ -258,10 +272,12 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
         final current = _jobs[paged.id];
         authoritativeJobs[paged.id] = current != null && (current.version ?? -1) > (paged.version ?? -1) ? current : paged;
       }
+      authoritativeJobs.removeWhere((_, job) => _deletedProjects.contains((requestedDeviceId, job.sourceProjectId)));
       _replaceJobs(authoritativeJobs.values);
       _hasMoreJobs = jobPage.hasMore && jobPage.nextCursor != null;
       _nextJobsCursor = jobPage.nextCursor;
-      final currentProject = results[2] as BatchSummary?;
+      final latest = results[2] as BatchSummary?;
+      final currentProject = _deletedProjects.contains((requestedDeviceId, latest?.id)) ? null : latest;
       _currentProject = currentProject;
       if (currentProject != null) {
         final projectId = currentProject.id;
@@ -272,8 +288,14 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
         // device switch or after the server has cleared its current project.
         activeBatchId = null;
       }
-      if (includeScan) {
+      if (!deviceStatus.card.inserted) {
+        _applyScan(const CardScanResult(state: CardScanState.missing));
+      } else if (includeScan) {
         _applyScan(results[3]! as CardScanResult);
+      } else if (_currentScan?.state == CardScanState.missing) {
+        final scan = await _storageRepository.currentScan();
+        if (_disposed || !_isCurrentDevice(requestedDeviceId)) return;
+        _applyScan(scan);
       }
       await _fetchCopyCapabilities();
       if (_disposed || !_isCurrentDevice(requestedDeviceId)) return;
@@ -902,6 +924,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   }
 
   bool _mergeJob(BirdJobStatus job) {
+    if (_deletedProjects.contains((_jobsDeviceId, job.sourceProjectId))) return false;
     _guardProductionId(job.id, 'job_id');
     final current = _jobs[job.id];
     if (current != null && !job.canReplace(current)) {
@@ -1058,6 +1081,7 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
   void dispose() {
     _disposed = true;
     _pollTimer?.cancel();
+    unawaited(_deletions?.cancel());
     unawaited(_sessionSubscription?.cancel());
     unawaited(_eventSubscription?.cancel());
     unawaited(_eventConnectionSubscription?.cancel());

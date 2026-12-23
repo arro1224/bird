@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
+import 'package:aves/bird_companion/core/network/api_exception.dart';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/app_router.dart';
@@ -352,7 +353,7 @@ class _GalleryView extends StatelessWidget {
                         builder: (_, state) => Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(batchName ?? batchId, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(batchName ?? '拍摄记录', maxLines: 1, overflow: TextOverflow.ellipsis),
                             Text(
                               totalCount == null ? '已加载 ${state.items.length} 张' : '$totalCount 张照片',
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.inkMuted),
@@ -512,7 +513,7 @@ class _GalleryView extends StatelessWidget {
               if (state.loading && state.items.isEmpty && !state.filtering) {
                 return const Center(child: CircularProgressIndicator(semanticsLabel: '正在读取照片列表'));
               }
-              if (!rootMode && state.error != null && state.items.isEmpty) {
+              if (!rootMode && !state.query.multiBirdOnly && state.error != null && state.items.isEmpty) {
                 final message = UserMessageMapper.fromError(state.error!);
                 return NaturalBackdrop(
                   child: Center(
@@ -630,12 +631,14 @@ class _GalleryView extends StatelessWidget {
                                                 photoContext,
                                                 fileId: photo.id,
                                                 totalCount: totalCount,
+                                                groupMembers: state.items,
                                                 hasMoreSequence: state.hasMore,
                                                 loadMoreSequence: () async {
                                                   await gallery.loadMore();
                                                   final current = gallery.state;
                                                   return PhotoSequencePage(
                                                     ids: current.items.map((item) => item.id).toList(growable: false),
+                                                    photos: current.items,
                                                     hasMore: current.hasMore,
                                                   );
                                                 },
@@ -713,7 +716,10 @@ class _GalleryView extends StatelessWidget {
     final gallery = context.read<GalleryCubit>();
     if (state.query.multiBirdOnly) {
       final error = state.error;
-      final message = error is MultibirdGalleryUnavailable
+      final unsupported = error is MultibirdGalleryUnavailable && error.message.contains('不支持') || error is ApiException && (error.statusCode == 404 || error.statusCode == 501);
+      final message = unsupported
+          ? '当前盒子暂不支持多鸟分类'
+          : error is MultibirdGalleryUnavailable
           ? error.message
           : error != null
           ? UserMessageMapper.fromError(error).message
@@ -733,7 +739,13 @@ class _GalleryView extends StatelessWidget {
               const Icon(Icons.photo_library_outlined, size: 48),
               const SizedBox(height: 12),
               Text(message, key: const ValueKey('multibird-gallery-empty'), textAlign: TextAlign.center),
-              if (!state.loading) TextButton(onPressed: () => gallery.refresh(force: true), child: const Text('重新查找')),
+              if (unsupported)
+                TextButton(
+                  onPressed: () => gallery.refresh(query: PhotoQuery(sort: state.query.sort)),
+                  child: const Text('查看全部照片'),
+                )
+              else if (!state.loading)
+                TextButton(onPressed: () => gallery.refresh(force: true), child: const Text('重新查找')),
               if (state.query.activeLabels.length > 1)
                 TextButton(
                   onPressed: () => gallery.refresh(query: PhotoQuery(multiBirdOnly: true, sort: state.query.sort)),
@@ -1308,14 +1320,23 @@ class _AlbumDeviceWarning extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = _currentAlbumDeviceStatus(session, context.watch<DeviceStatusCubit>().state);
     if (status == null) return const SizedBox.shrink();
-    final message = status.hasError
-        ? status.errorMessage ?? '设备发生异常，请检查后重试'
+    final absent = !status.card.inserted && (status.temperatureCelsius ?? 0) < 70;
+    final message = status.hasError && status.card.inserted
+        ? '设备发生异常，请检查后重试'
         : (status.temperatureCelsius ?? 0) >= 70
         ? '设备温度偏高，请暂停处理并检查散热'
         : !status.card.inserted || !status.card.readable || status.card.errorCode != null
-        ? status.card.errorMessage ?? '存储卡不可用，请检查后重试'
+        ? !status.card.inserted
+              ? '未插入相机卡'
+              : '存储卡不可用，请检查后重试'
         : null;
     if (message == null) return const SizedBox.shrink();
+    if (absent) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 6),
+        child: Text('未插入相机卡，仍可查看拍摄记录', style: TextStyle(color: AppColors.inkMuted)),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: DecoratedBox(
@@ -1378,7 +1399,7 @@ class _AlbumBatchHeading extends StatelessWidget {
   );
 
   String get _displayName {
-    final name = batchName?.trim().isNotEmpty == true ? batchName!.trim() : batchId;
+    final name = batchName?.trim().isNotEmpty == true ? batchName!.trim() : '拍摄记录';
     final date = createdAt?.toLocal();
     if (offline && date != null && date.year >= 2000) {
       final cleanName = name.replaceFirst(RegExp(r'^\d{4}[./-]\d{2}[./-]\d{2}\s*'), '');

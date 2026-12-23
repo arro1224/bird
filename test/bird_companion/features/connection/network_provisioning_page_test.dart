@@ -90,7 +90,7 @@ void main() {
       tester.widget<TextField>(find.byKey(const ValueKey('wifi-password'))).obscureText,
       isTrue,
     );
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     expect(find.text('请输入 Wi-Fi 名称'), findsOneWidget);
 
@@ -102,7 +102,7 @@ void main() {
       find.byKey(const ValueKey('wifi-password')),
       'synthetic-value',
     );
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
 
     expect(submitted?.selectionMethod, WifiSelectionMethod.manual);
@@ -186,7 +186,7 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('Studio'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Studio'), findsOneWidget);
-    expect(find.text('-42 dBm'), findsOneWidget);
+    expect(find.textContaining('dBm'), findsNothing);
   });
 
   testWidgets('DPP is not offered as a Wi-Fi provisioning method this round', (tester) async {
@@ -489,7 +489,7 @@ void main() {
       isTrue,
     );
     expect(find.byKey(const ValueKey('wifi-prefill-hint')), findsOneWidget);
-    expect(find.textContaining('来源：手机 Wi-Fi 读取'), findsOneWidget);
+    expect(find.textContaining('手机当前 Wi-Fi'), findsOneWidget);
     // A pre-filled name must never turn into an automatic submission.
     expect(repository.calls, isNot(contains('setStaConfig')));
   });
@@ -773,8 +773,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.calls.where((call) => call == 'getNetworkStatus'), hasLength(1));
-    expect(find.textContaining('盒子已保存配置：BirdLab-5G'), findsOneWidget);
-    expect(find.textContaining('尚未与板端确认'), findsOneWidget);
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('盒子记住了「BirdLab-5G」'), findsOneWidget);
+    expect(find.textContaining('板端'), findsNothing);
   });
 }
 

@@ -38,9 +38,9 @@ void main() {
   });
 
   final statusCases = <({String state, IconData icon, Color color})>[
-    (state: 'keep', icon: Icons.circle, color: AppColors.keep),
-    (state: 'pending', icon: Icons.circle, color: AppColors.pending),
-    (state: 'discard', icon: Icons.circle, color: AppColors.danger),
+    (state: 'keep', icon: Icons.check_rounded, color: AppColors.keep),
+    (state: 'pending', icon: Icons.schedule_rounded, color: AppColors.pending),
+    (state: 'discard', icon: Icons.close_rounded, color: AppColors.danger),
     (state: 'featured', icon: Icons.star_rounded, color: AppColors.featured),
   ];
 
@@ -78,7 +78,9 @@ void main() {
         find.byKey(ValueKey('photo-status-${statusCase.state}')),
       );
       expect(status.icon, statusCase.icon);
-      expect(status.color, statusCase.color);
+      final badge = tester.widget<DecoratedBox>(find.byKey(ValueKey('photo-mark-${statusCase.state}')));
+      expect((badge.decoration as BoxDecoration).color, statusCase.color);
+      expect(status.semanticLabel, isNotEmpty);
     });
   }
 

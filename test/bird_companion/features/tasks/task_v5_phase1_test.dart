@@ -23,8 +23,7 @@ void main() {
 
   testWidgets('屏 1 未连接 K7 展台展示手机识鸟入口、最近 2 条历史并触发当页三层帮助抽屉', (tester) async {
     await _setViewport(tester, const Size(393, 844));
-    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())
-      ..setConnectionState(TaskConnectionState.disconnected);
+    final controller = TaskExperienceController(const DemoTaskExperienceDataSource())..setConnectionState(TaskConnectionState.disconnected);
     addTearDown(controller.dispose);
     var openedHelpCenter = 0;
 
@@ -129,7 +128,7 @@ void main() {
     expect(find.text('东滩晨拍'), findsOneWidget);
     expect(find.text('待你挑片'), findsOneWidget);
     expect(find.text('18 张'), findsOneWidget);
-    expect(find.text('拿不准'), findsOneWidget);
+    expect(find.text('待确认'), findsOneWidget);
     expect(find.text('点图精挑'), findsOneWidget);
     expect(find.byKey(const Key('task-v5-mosaic-more')), findsOneWidget);
     expect(tester.takeException(), isNull);

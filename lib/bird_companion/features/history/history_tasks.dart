@@ -91,16 +91,22 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final totals = {...data, ...objectOf(data['result'])};
+    final result = objectOf(data['result']);
+    final totals = {...data, ...result, ...objectOf(data['counts']), ...objectOf(result['counts'])};
+    String name(Payload row) => (objectOf(widget.ticket['labels'])[row['project_id']] ?? row['project_name'] ?? row['name'] ?? '拍摄记录').toString();
     final children = rows(data['children']);
     final success = data['state'] == 'completed' && error == null;
     final failed = data['state'] == 'failed' || data['state'] == 'rejected';
-    final count = children.where((c) => c['state'] == 'completed').length;
+    final count = success && kind.deleting ? completedRecords(widget.ticket, data).length : children.where((c) => c['state'] == 'completed').length;
     final selected = (widget.ticket['selected'] as List?)?.length;
     final accepted = (widget.ticket['ids'] as List?)?.length;
     final removed = amount(totals['removed']);
     final bytes = amount(totals['unlinked_allocated_bytes']);
-    final singleName = success && children.length == 1 ? children.single['name'] ?? children.single['project_name'] : null;
+    final singleName = success && children.length == 1
+        ? name(children.single)
+        : success && children.isEmpty && accepted == 1
+        ? name({'project_id': (widget.ticket['ids'] as List).single})
+        : null;
     final showProgress = children.isNotEmpty && !success;
     final reasons = objectOf(totals['reason_counts']);
     final stateLabel = error != null ? '暂时无法更新进度' : _status(data, kind);
@@ -149,7 +155,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
               initiallyExpanded: true,
               title: Text('已完成 $count / ${children.length} 条记录', style: SettingsTypography.item),
               children: [
-                for (final r in children) Align(alignment: Alignment.centerLeft, child: _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["waiting_reason"] ?? r["reason"] ?? r["phase"] ?? r["state"])}')),
+                for (final r in children) Align(alignment: Alignment.centerLeft, child: _notice('${name(r)} · ${reasonText(r["waiting_reason"] ?? r["reason"] ?? r["phase"] ?? r["state"])}')),
               ],
             ),
           if (!kind.deleting && settled && !success && removed != null) _heading('本次清理 $removed 张预览图'),
@@ -162,7 +168,7 @@ class _ProgressState extends State<_Progress> with WidgetsBindingObserver {
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (success && singleName == null)
-              for (final r in children) _notice('${r["name"] ?? r["project_name"] ?? r["project_id"]} · ${reasonText(r["state"])}'),
+              for (final r in children) _notice('${name(r)} · ${reasonText(r["state"])}'),
             if (!kind.deleting && settled)
               for (final e in const {'already_absent': '清理前已不存在', 'skipped': '已跳过', 'failed': '失败', 'remaining': '剩余'}.entries)
                 ListTile(

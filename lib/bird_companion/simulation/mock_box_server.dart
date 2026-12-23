@@ -588,9 +588,8 @@ class MockBoxServer {
         await _json(request, HttpStatus.ok, const {});
         return;
       }
-      await _json(request, HttpStatus.ok, {
-        'batch': _currentCreatedProjectId == null ? _currentBatch() : _createdProjects[_currentCreatedProjectId],
-      });
+      final current = (_projectPage({})['items'] as List).firstOrNull;
+      await _json(request, HttpStatus.ok, {'batch': ?current});
       return;
     }
     if (method == 'POST' && path == '/api/v1/projects') {
@@ -1318,10 +1317,12 @@ class MockBoxServer {
     final hasSelection = selectionId != null && selectionId.isNotEmpty;
     final selectedCount = hasSelection ? _selectionAssets[selectionId]?.toSet().length : null;
     final keptCount = _photos.where((p) => p['keep_state'] == 'keep' || p['keep_state'] == 'featured').length;
-    final recognizedCount = _photos.where((p) {
-      final state = p['analysis_state']?.toString();
-      return state == 'completed' && p['keep_state'] != 'discard';
-    }).length;
+    final recognizedCount = acceptanceProfile != null
+        ? _photos.where(RepairAcceptanceProfile.recognized).length
+        : _photos.where((p) {
+            final state = p['analysis_state']?.toString();
+            return state == 'completed' && p['keep_state'] != 'discard';
+          }).length;
     // RC3：固定五个复制范围；selected_assets 传入有效 selection_id 时可用。
     await _json(request, HttpStatus.ok, {
       'options': [
@@ -1342,8 +1343,8 @@ class MockBoxServer {
         },
         {
           'scope': 'recognized_assets',
-          'available': true,
-          'logical_assets': embeddedDemo ? recognizedCount : 47,
+          'available': !embeddedDemo && acceptanceProfile == null || recognizedCount > 0,
+          'logical_assets': embeddedDemo || acceptanceProfile != null ? recognizedCount : 47,
           'count_state': 'known',
           'navigation_action': 'none',
         },
@@ -1390,30 +1391,26 @@ class MockBoxServer {
       return;
     }
     final keptCount = _photos.where((p) => p['keep_state'] == 'keep' || p['keep_state'] == 'featured').length;
-    final recognizedCount = _photos.where((p) {
-      final state = p['analysis_state']?.toString();
-      return state == 'completed' && p['keep_state'] != 'discard';
-    }).length;
+    final recognizedCount = acceptanceProfile != null
+        ? _photos.where(RepairAcceptanceProfile.recognized).length
+        : _photos.where((p) {
+            final state = p['analysis_state']?.toString();
+            return state == 'completed' && p['keep_state'] != 'discard';
+          }).length;
     final logical = switch (scope) {
       'kept_assets' => embeddedDemo ? max(1, keptCount) : 34,
       'batch_all_assets' => embeddedDemo ? _photos.length : 120,
       'filtered_assets' => embeddedDemo ? max(1, keptCount) : 21,
-      'recognized_assets' => embeddedDemo ? max(1, recognizedCount) : 47,
+      'recognized_assets' => embeddedDemo || acceptanceProfile != null ? recognizedCount : 47,
       // 演示版全量备份按本机示例照片量估算（约 2.8 GB < 28.4 GB），便于真机完整跑通全量备份；
       // 非演示测试环境仍保持原 2480 档位。
       'media_full_backup' => embeddedDemo ? _photos.length : 2480,
       _ => _selectionAssets[body['selection_id']]?.toSet().length ?? (body['selection_id']?.toString().length ?? 4) % 9 + 2,
     };
     final pairPolicy = body['pair_policy']?.toString() ?? _copyPairPolicy;
-    final files = embeddedDemo
-        ? (scope == 'media_full_backup' || pairPolicy == 'both' ? logical * 2 : logical)
-        : logical * 2 - 1;
-    final rawCount = embeddedDemo
-        ? (pairPolicy == 'jpeg_only' && scope != 'media_full_backup' ? 0 : logical)
-        : logical;
-    final jpegCount = embeddedDemo
-        ? (pairPolicy == 'raw_only' && scope != 'media_full_backup' ? 0 : logical)
-        : logical - 1;
+    final files = embeddedDemo ? (scope == 'media_full_backup' || pairPolicy == 'both' ? logical * 2 : logical) : logical * 2 - 1;
+    final rawCount = embeddedDemo ? (pairPolicy == 'jpeg_only' && scope != 'media_full_backup' ? 0 : logical) : logical;
+    final jpegCount = embeddedDemo ? (pairPolicy == 'raw_only' && scope != 'media_full_backup' ? 0 : logical) : logical - 1;
     final conflictCount = min(3, max(0, files - 1));
     final skipped = body['conflict_strategy'] == 'skip' ? conflictCount : 0;
     final previewToken = 'preview_mock_${_clock().millisecondsSinceEpoch}';
@@ -1425,13 +1422,18 @@ class MockBoxServer {
           'source_size': 24 * 1024 * 1024,
           'source_mtime_ns': 1726000000000000000 + i * 1000000000,
           'target_relative_directory': '20260901',
-          'target_filename': 'DSC0${5000 + i}${pairPolicy == 'jpeg_only' ? '.JPG' : pairPolicy == 'raw_only' && scope != 'media_full_backup' ? '.ARW' : (i.isEven ? '.ARW' : '.JPG')}',
+          'target_filename':
+              'DSC0${5000 + i}${pairPolicy == 'jpeg_only'
+                  ? '.JPG'
+                  : pairPolicy == 'raw_only' && scope != 'media_full_backup'
+                  ? '.ARW'
+                  : (i.isEven ? '.ARW' : '.JPG')}',
           'state': 'pending',
           if (i < conflictCount) 'conflict_decision': body['conflict_strategy'],
           'plan_state': i < skipped ? 'skip_conflict' : 'copy',
         },
     ];
-    final pendingReviewCount = embeddedDemo && scope == 'selected_assets'
+    final pendingReviewCount = scope == 'recognized_assets' || (embeddedDemo && scope == 'selected_assets')
         ? 0
         : min(files, ((_photoSummaryCounts()['pending_review_count'] as int) * (embeddedDemo && pairPolicy != 'both' ? 1 : 2)).clamp(0, files));
     await _json(request, HttpStatus.ok, {
@@ -1452,7 +1454,7 @@ class MockBoxServer {
       'safety_reserve_bytes': 1538260172,
       'unsupported_count': 0,
       'missing_count': 1,
-      // 后端 P1：本次计划复制的文件里人工 keep_state=pending 的数量，按文件计。
+      // 后端 P1：本次计划复制的文件里鸟种待确认 的数量，按文件计。
       // 模拟盒子按当前批次待确认照片折算，selected_assets（已确认）在演示态为 0。
       'pending_review_count': pendingReviewCount,
     });
@@ -1614,10 +1616,7 @@ class MockBoxServer {
 
   Future<void> _serveCopyJobList(HttpRequest request) async {
     final activeOnly = _hasMultiBird && request.uri.queryParameters['state'] == 'active';
-    final jobs = _copyJobsV1.values
-        .where((job) => !_hiddenCopyJobsV1.contains(job['copy_job_id']))
-        .where((job) => !activeOnly || !_copyJobIsTerminal(job['state'] as String))
-        .toList()
+    final jobs = _copyJobsV1.values.where((job) => !_hiddenCopyJobsV1.contains(job['copy_job_id'])).where((job) => !activeOnly || !_copyJobIsTerminal(job['state'] as String)).toList()
       ..sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
     await _json(request, HttpStatus.ok, {
       'items': [
@@ -2881,6 +2880,7 @@ class MockBoxServer {
     ];
     _maintenance.advance();
     items.removeWhere((p) => _maintenance.hidden(p['project_id'] as String));
+    items = items.map(_maintenance.withPreviewCounts).toList();
     final requestedState = query['state']?.trim().toLowerCase();
     if (requestedState?.isNotEmpty == true) {
       items = items.where((project) => _matchesProjectState(project, requestedState!)).toList(growable: false);
@@ -3107,8 +3107,7 @@ class MockBoxServer {
       );
       return;
     }
-    if (_hasMultiBird && _mockBirdSubjects(photo).isNotEmpty &&
-        ['user_species_id', 'user_species'].any((field) => body.containsKey(field) && body[field] != current[field])) {
+    if (_hasMultiBird && _mockBirdSubjects(photo).isNotEmpty && ['user_species_id', 'user_species'].any((field) => body.containsKey(field) && body[field] != current[field])) {
       await _mockBirdError(request, 422, 'SUBJECT_READ_ONLY', '请在逐鸟识别区修改鸟种。');
       return;
     }
@@ -3775,10 +3774,7 @@ class MockBoxServer {
       'file_id': 'photo-${number.toString().padLeft(4, '0')}',
       'filename': 'DSC_${number.toString().padLeft(4, '0')}.JPG',
       'format': 'JPEG',
-      if (multiBird)
-        ..._previewFor(_mockMultiBirdAsset, width: _mockMultiBirdWidth, height: _mockMultiBirdHeight)
-      else
-        ..._previewFor(assets[variant], height: [1536, 1536, 1536, 1792][variant]),
+      if (multiBird) ..._previewFor(_mockMultiBirdAsset, width: _mockMultiBirdWidth, height: _mockMultiBirdHeight) else ..._previewFor(assets[variant], height: [1536, 1536, 1536, 1792][variant]),
       'analysis_state': analysisState,
       'recognition': {
         'species_topn': noCandidate

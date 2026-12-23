@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:aves/bird_companion/features/batches/presentation/widgets/batch_cover_image.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
@@ -34,7 +34,21 @@ class HistoryScope {
   }
 
   Future<void> log(BuildContext context) => _push(context, _HistoryLog(this));
-  Future<void> progress(BuildContext context, Payload ticket) => _push(context, _Progress(this, ticket));
+  Future<void> progress(BuildContext context, Payload ticket) async {
+    final key = 'history:names:${Uri.encodeComponent(api.device)}:${segment(ticket["task"])}';
+    final local = Map<String, dynamic>.of(ticket);
+    try {
+      if (ticket['labels'] is Map) {
+        await deps.cache.write(key, jsonEncode(ticket['labels']));
+      } else {
+        local['labels'] = objectOf(jsonDecode(deps.cache.read<String>(key) ?? '{}'));
+      }
+    } catch (_) {
+      /* Optional labels must never block recovery of an accepted task. */
+    }
+    if (context.mounted) await _push(context, _Progress(this, local));
+  }
+
   Future<void> refresh(Payload t, Payload result) async {
     await invalidate(completedRecords(t, result));
     notify();
@@ -44,6 +58,7 @@ class HistoryScope {
     if (ids.isEmpty) return;
     await deps.pendingOperationStore.markDeletedRecords(api.device, ids);
     await deps.cache.invalidateDeletedRecords(api.device, ids);
+    deps.dataChangeBus.publishChange(RecordsDeleted(api.device, Set.unmodifiable(ids)));
   }
 
   void notify() {
@@ -143,7 +158,6 @@ Widget _screen(String title, List<Widget> children, {Widget? action, VoidCallbac
 );
 
 Widget _batchCover(BatchSummary batch, {double width = 84}) {
-  final url = batch.cover?.thumbnailUri?.toString();
   const empty = ColoredBox(
     color: AppColors.brandLight,
     child: Icon(Icons.photo_library_outlined, color: AppColors.forestPrimary),
@@ -153,7 +167,7 @@ Widget _batchCover(BatchSummary batch, {double width = 84}) {
     child: SizedBox(
       width: width,
       height: width * .75,
-      child: url == null || url.isEmpty ? empty : CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, placeholder: (_, _) => empty, errorWidget: (_, _, _) => empty),
+      child: BatchCoverImage(batch, fallback: empty),
     ),
   );
 }
@@ -161,10 +175,7 @@ Widget _batchCover(BatchSummary batch, {double width = 84}) {
 void _message(BuildContext c, String text) => ScaffoldMessenger.of(c)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text)));
-String _stamp(Object? v) {
-  final d = DateTime.tryParse(v?.toString() ?? '')?.toLocal();
-  return d == null ? '时间未知' : d.toString().substring(0, 16);
-}
+String _stamp(Object? v) => historyTimestamp(v);
 
 class _Select extends StatefulWidget {
   const _Select(this.scope, this.kind, [this.filter]);
@@ -242,7 +253,7 @@ class _SelectState extends State<_Select> {
       final snapshot = await scope.api.recordStates({...known, ...list.state.items.map((e) => e.id)});
       if (!mounted || generation != _generation) return;
       states = snapshot;
-      selected.removeWhere((id, _) => states[id] != 'active' || (widget.kind.deleting && id == list.state.current?.id));
+      selected.removeWhere((id, _) => states[id] != 'active');
       final deleted = {
         for (final e in states.entries)
           if (e.value == 'deleted') e.key,
@@ -259,7 +270,7 @@ class _SelectState extends State<_Select> {
     }
   }
 
-  bool _available(BatchSummary b) => !b.countsFromCache && states[b.id] == 'active' && (!widget.kind.deleting || b.id != list.state.current?.id);
+  bool _available(BatchSummary b) => !b.countsFromCache && states[b.id] == 'active';
   void _select(Iterable<BatchSummary> items) {
     final next = {
       ...selected,
@@ -299,11 +310,11 @@ class _SelectState extends State<_Select> {
     builder: (context, state) {
       final deleting = widget.kind.deleting;
       final active = ready && !busy && !state.loading && existing == null && state.error == null;
-      final items = state.items.where((b) => states[b.id] != 'deleted' && (!deleting || b.id != state.current?.id)).toList();
+      final items = state.items.where((b) => states[b.id] != 'deleted').toList();
       final visible = items.map((b) => b.id).toSet();
       final hidden = selected.keys.where((id) => !visible.contains(id)).length;
       return _screen(
-        deleting ? '管理拍摄记录' : '按拍摄记录选预览图',
+        deleting ? '管理拍摄记录' : '选择预览图',
         [
           if (existing != null)
             _box([
@@ -385,7 +396,7 @@ class _SelectState extends State<_Select> {
                     spacing: 10,
                     children: [
                       Text(_stamp(b.createdAt), style: _body.copyWith(fontSize: 17, color: SettingsTypography.secondary)),
-                      Text('${b.totalFiles} 张', style: SettingsTypography.caption),
+                      Text(b.photoSummary, style: SettingsTypography.caption),
                       if (exemptions.contains(b.id))
                         Text(
                           '已保护',
@@ -450,7 +461,7 @@ class _Confirm extends StatefulWidget {
   final Map<String, BatchSummary> records;
   String label(String id, {required bool wrapDate}) {
     final b = records[id];
-    if (b == null) return id;
+    if (b == null) return '拍摄记录';
     return wrapDate ? '${b.name}\n${_stamp(b.createdAt)}' : '${b.name} · ${_stamp(b.createdAt)}';
   }
 
@@ -463,7 +474,7 @@ class _ConfirmState extends State<_Confirm> {
   String? error;
   Widget _record(String id) {
     final b = widget.records[id];
-    if (b == null) return _notice(id);
+    if (b == null) return _notice('拍摄记录');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -489,7 +500,7 @@ class _ConfirmState extends State<_Confirm> {
     setState(() => sending = true);
     final api = widget.scope.api;
     try {
-      final t = await api.submit(widget.plan, partial, exemptions);
+      final t = await api.submit(widget.plan, partial, exemptions, labels: {for (final id in widget.plan.ids) id: widget.label(id, wrapDate: false)});
       if (mounted) await widget.scope.progress(context, t);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

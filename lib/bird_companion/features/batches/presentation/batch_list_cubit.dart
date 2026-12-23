@@ -203,6 +203,11 @@ class BatchListCubit extends Cubit<BatchListState> {
 
   void _onDataChange(AppDataChange change) {
     ++_loadGeneration;
+    if (change is RecordsDeleted) {
+      bool removed(BatchSummary b) => (b.countsDeviceId == null || b.countsDeviceId == change.deviceId) && change.ids.contains(b.id);
+      _optimisticReviewCounts.removeWhere((id, _) => change.ids.contains(id));
+      emit(state.copyWith(items: state.items.where((b) => !removed(b)).toList(), clearCurrent: state.current != null && removed(state.current!)));
+    }
     if (change is ReviewDecisionChanged) {
       _applyReviewTransitions(
         change.projectId,

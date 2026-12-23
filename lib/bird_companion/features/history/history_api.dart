@@ -72,6 +72,7 @@ String historyError(Object e) {
   if (e is PlatformException) return '无法安全保存操作信息，请检查手机存储后重试';
   if (e is ApiException) {
     final code = e.code ?? '';
+    if (code == 'cache_budget_busy') return '盒子正在整理空间，请稍后刷新';
     if (e.statusCode == 401 || e.statusCode == 403) return '请重新连接并验证盒子';
     if (e.statusCode == 501 || code == 'history_management_unavailable') return '盒子尚未启用清理功能';
     if (e.statusCode == 503) return '盒子暂不可用，请稍后刷新';
@@ -213,7 +214,8 @@ class HistoryApi {
       for (final row in rows(response['items'] ?? response['records'])) {
         final id = validId(row['project_id']);
         if (id == null || !chunk.contains(id) || states.containsKey(id)) throw const FormatException();
-        final state = row['state'];
+        final state = row['state'] ?? row['record_state'];
+        if (row['record_state'] != null && state != row['record_state']) throw const FormatException();
         states[id] = state == 'deleted'
             ? 'deleted'
             : row['hide_from_history'] == true || state == 'deleting'
@@ -258,10 +260,20 @@ class HistoryApi {
     await journal.save(device, null);
     return HistoryPlan(kind, ids, result);
   });
-  Future<Payload> submit(HistoryPlan plan, bool partial, bool exemptions) => _lock(() async {
+  Future<Payload> submit(HistoryPlan plan, bool partial, bool exemptions, {Map<String, String> labels = const {}}) => _lock(() async {
     await ready(plan.kind);
     if (await pending() != null) throw const HistoryNotice('已有待核对的操作，请查看清理记录');
-    final ticket = <String, dynamic>{'device': device, 'step': 'confirm', 'kind': plan.kind.name, 'plan': plan.id, 'ids': plan.available, 'selected': plan.ids, 'key': _uuid.create(), 'body': plan.body(partial, exemptions)};
+    final ticket = <String, dynamic>{
+      'device': device,
+      'step': 'confirm',
+      'labels': labels,
+      'kind': plan.kind.name,
+      'plan': plan.id,
+      'ids': plan.available,
+      'selected': plan.ids,
+      'key': _uuid.create(),
+      'body': plan.body(partial, exemptions),
+    };
     check();
     await journal.save(device, ticket);
     return _send(ticket);
@@ -304,4 +316,30 @@ class HistoryApi {
     final t = await pending();
     if (t?['task'] == task) await journal.save(device, null);
   });
+}
+
+String historyTimestamp(Object? value) {
+  final n = num.tryParse(value.toString());
+  final date = n == null
+      ? DateTime.tryParse(value.toString())?.toLocal()
+      : n.isFinite && n > 0 && n < 253402300800
+      ? DateTime.fromMillisecondsSinceEpoch((n * 1000).round())
+      : null;
+  if (date == null || date.year < 1970 || date.year > 9999) return '时间未知';
+  return date.toString().substring(0, 16);
+}
+
+String copyReceiptSummary(Payload r) {
+  final counts = [r['copied_count'], r['success_count'], objectOf(r['stats'])['copied_files']].where((e) => e != null).map(amount).toSet();
+  final count = counts.length == 1 ? counts.single : null;
+  final integrity = r['receipt_integrity'];
+  final verified = r['verified'];
+  final state = integrity == 'failed' || integrity == 'invalid'
+      ? '凭证验证失败'
+      : (integrity == 'verified' || verified == true) && (integrity == null || integrity == 'verified') && (verified == null || verified == true)
+      ? '凭证已验证'
+      : verified == false || integrity == 'unverified'
+      ? '凭证未验证'
+      : '凭证状态待核对';
+  return '${count == null ? "复制数量待核对" : "已复制 $count 个文件"}\n$state';
 }

@@ -40,7 +40,7 @@ class _Batches extends B4Batches {
   _Batches(this.client);
   final _HistoryClient client;
   @override
-  Future<BatchSummary?> current() async => null;
+  Future<BatchSummary?> current() async => (await page()).items.firstOrNull;
   @override
   Future<BatchPage> page({String? state, String? sort, String? cursor}) async => BatchPage(
     items: [
@@ -105,13 +105,21 @@ void main() {
       }
 
       if (deleting) {
-        await tap(find.text('过去拍摄'));
+        await tap(find.text('全部拍摄'));
         await tap(find.byKey(const Key('manage-history')));
         await tap(find.text('杭州湾湿地'));
         await tap(find.text('江苏盐城湿地'));
         await tap(find.text('核对删除范围'));
       } else {
         await tap(find.byKey(const Key('showcase-history-storage')));
+        final links = [
+          for (final title in ['定期清理预览图', '保护预览图免于自动清理', '清理记录', '已删记录的复制摘要']) find.ancestor(of: find.text(title), matching: find.byType(ListTile)),
+        ];
+        await tester.ensureVisible(links.last);
+        await tester.pumpAndSettle();
+        for (var index = 1; index < links.length; index++) {
+          expect(tester.getTopLeft(links[index]).dy - tester.getBottomLeft(links[index - 1]).dy, closeTo(1, .1));
+        }
         await tap(find.text('选择要清理的放大预览图'));
         await tap(find.text('鄱阳湖'));
         await tap(find.text('核对清理范围'));

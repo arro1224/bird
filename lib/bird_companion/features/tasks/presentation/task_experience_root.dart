@@ -153,7 +153,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
   Future<void> _openPreviewPhoto(PhotoSummary photo) async {
     final controller = _controller;
     final batchId = controller?.activeBatchId?.trim();
-    if (batchId == null || batchId.isEmpty || !mounted) return;
+    if (batchId == null || batchId.isEmpty || !mounted || _previewBatchId != batchId) return;
     final ordered = <PhotoSummary>[];
     final seen = <String>{};
     for (final item in [..._previewPhotos, ..._batchPhotosPool]) {
@@ -439,7 +439,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               onSafeRemoveCompletedJob: supportsV4b ? _safeRemoveCompletedJob : null,
               onOpenHelpCenter: () => Navigator.of(context).pushNamed<void>(BirdRoutes.settingsHelp),
               defaultTargetStorage: _defaultTargetStorage,
-              previewPhotos: _previewPhotos,
+              previewPhotos: _previewBatchId == controller.activeBatchId ? _previewPhotos : const [],
             ),
           ),
         ],
@@ -584,16 +584,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
           if (mounted) {
             _openingCopy = true;
             try {
-              // 未确认的照片不默认流进复制：先把选择权交给用户。
-              final pendingReview = _pendingReviewFor(batchId);
-              if (pendingReview > 0) {
-                final proceed = await _confirmPendingReview(batchId, pendingReview);
-                if (proceed != true) {
-                  if (mounted) widget.onOpenGallery(GalleryArgs(batchId));
-                  return;
-                }
-              }
-              if (!mounted) return;
+              // Only the final copy plan knows how many files in this scope need review.
               // 与相册复制入口共享同一份筛选/选择快照；没有快照时明确问一次，
               // 不能悄悄退回整批「已识别」（F07）。
               final savedQuery = readSavedAlbumQuery(cache: dependencies.cache, deviceId: sourceDeviceId, batchId: batchId);
@@ -1034,19 +1025,6 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     return downloaded.file.path;
   }
 
-  /// 当前批次里还没定的照片数量（来自任务摘要，不额外请求接口）。
-  int _pendingReviewFor(String batchId) {
-    final controller = _controller;
-    if (controller == null) return 0;
-    var total = 0;
-    for (final task in controller.tasks) {
-      final taskBatch = task.sourceBatchId?.trim();
-      if (taskBatch != null && taskBatch.isNotEmpty && taskBatch != batchId) continue;
-      total += task.pendingReviewCount ?? 0;
-    }
-    return total;
-  }
-
   /// 没有相册筛选快照时的复制范围选择：要么明确复制已识别，要么去相册选。
   Future<bool?> _confirmCopyScope(String batchId) => showModalBottomSheet<bool>(
     context: context,
@@ -1067,7 +1045,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
             ),
             const SizedBox(height: 8),
             const Text(
-              '相册里还没有筛选或选择记录。直接复制会按「已识别」把这一批都算进去。',
+              '可直接复制识别度高的照片，也可以去相册选择。',
               style: TextStyle(fontSize: 15, color: AppColors.mutedInk, height: 1.5),
             ),
             const SizedBox(height: 18),
@@ -1077,7 +1055,7 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
               child: FilledButton(
                 key: const Key('copy-scope-recognized'),
                 onPressed: () => Navigator.of(sheetContext).pop(true),
-                child: const Text('复制已识别的照片'),
+                child: const Text('复制识别度高的照片'),
               ),
             ),
             const SizedBox(height: 10),
@@ -1096,61 +1074,6 @@ class _TaskExperienceRootState extends State<TaskExperienceRoot> with WidgetsBin
     ),
   );
 
-  /// 复制前的闸门：未确认的照片不默认流进复制。
-  Future<bool?> _confirmPendingReview(String batchId, int pending) => showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: AppColors.paper,
-    builder: (sheetContext) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.error_outline_rounded, color: AppColors.warning, size: 24),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '其中 $pending 个文件还没定',
-                    key: const Key('copy-pending-review-gate'),
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.forestDeep),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              '定下来之前，这些照片的鸟种可能是错的，还会一起写进照片信息。',
-              style: TextStyle(fontSize: 15, color: AppColors.mutedInk, height: 1.5),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                key: const Key('copy-pending-review-proceed'),
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-                child: Text('全部 $pending 个文件一起复制'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: OutlinedButton(
-                key: const Key('copy-pending-review-first'),
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-                child: const Text('先去确认'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
   void _showError(BuildContext context, Object error) {
     if (error is SmartFollowCreationPending || error is SmartFollowConfirmationRequired) {
       final text = error is SmartFollowConfirmationRequired ? error.message : error.toString();

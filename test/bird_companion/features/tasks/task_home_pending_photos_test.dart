@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('「N 个文件还没定」直接进这批照片，并带上未标记筛选', (tester) async {
+  testWidgets('「N 个文件还没定」直接进这批照片，并带上待确认筛选', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(420, 1600);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -41,7 +41,8 @@ void main() {
     expect(openedTask, isNull, reason: '不该再绕到任务详情');
     expect(openedGallery?.batchId, 'batch-42');
     expect(openedGallery?.pendingCount, 38);
-    expect(openedGallery?.initialQuery.keepState, 'pending');
+    expect(openedGallery?.initialQuery.recognitionState, 'needs_review');
+    expect(openedGallery?.initialQuery.keepState, isNull);
     expect(openedGallery?.restoreSavedView, isFalse, reason: '否则会被上次保存的视图覆盖');
   });
 

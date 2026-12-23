@@ -21,6 +21,12 @@ class AppDataChange {
   bool affects(AppDataResource resource) => resources.contains(resource);
 }
 
+class RecordsDeleted extends AppDataChange {
+  const RecordsDeleted(this.deviceId, this.ids) : super(const {AppDataResource.batches, AppDataResource.photos, AppDataResource.jobs}, reason: 'records-deleted');
+  final String deviceId;
+  final Set<String> ids;
+}
+
 class ProjectFilesChanged extends AppDataChange {
   const ProjectFilesChanged({
     required this.deviceId,

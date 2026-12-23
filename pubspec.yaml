@@ -53,4 +53,6 @@ flutter:
     - assets/bird_companion/ui_extracted/connection/batch-04/
     - assets/bird_companion/ui_extracted/connection/batch-05/
     - assets/bird_companion/settings/icons/
+    # Offline examples for the album grid, bird outline and burst filmstrip.
+    - assets/bird_companion/settings/preview/
   uses-material-design: true

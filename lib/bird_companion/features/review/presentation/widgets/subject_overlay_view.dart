@@ -67,12 +67,10 @@ class SubjectOverlayView extends StatelessWidget {
             cacheWidth: (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(320, 1440),
             cacheHeight: (resolvedHeight * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(240, 1080),
             legacyCacheVariant: 'preview',
-            missingBuilder: (_) => ColoredBox(
-              color: AppColors.mist,
-            ),
-            placeholderBuilder: (_) => ColoredBox(
+            missingBuilder: (_) => const Center(child: Icon(Icons.broken_image_outlined)),
+            placeholderBuilder: (_) => const ColoredBox(
               color: AppColors.brandLight,
-              child: const Center(
+              child: Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),

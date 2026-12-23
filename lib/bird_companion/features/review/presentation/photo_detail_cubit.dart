@@ -125,7 +125,7 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
       final changed = before?.id == id && before?.version != detail.photo.summary.version;
       _emitIfOpen(PhotoDetailState(detail: detail, undoEntry: changed ? null : state.undoEntry));
     } catch (error) {
-      if (generation == _loadGeneration) _emitIfOpen(PhotoDetailState(error: error, undoEntry: state.undoEntry));
+      if (generation == _loadGeneration) _emitIfOpen(PhotoDetailState(detail: state.detail?.photo.summary.id == id ? state.detail : null, error: error, undoEntry: state.undoEntry));
     } finally {
       if (generation == _loadGeneration) {
         _loadInFlight = false;

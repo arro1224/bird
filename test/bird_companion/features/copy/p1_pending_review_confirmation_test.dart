@@ -154,7 +154,10 @@ void main() {
           return MaterialPageRoute<void>(
             settings: settings,
             builder: (_) => settings.name == '/flow'
-                ? BlocProvider<CopyConfigCubit>.value(value: cubit, child: const CopyConfigFlow(batchId: 'batch-1'))
+                ? BlocProvider<CopyConfigCubit>.value(
+                    value: cubit,
+                    child: const CopyConfigFlow(batchId: 'batch-1'),
+                  )
                 : const Scaffold(body: Text('相册占位')),
           );
         },
@@ -179,7 +182,7 @@ void main() {
     expect(await cubit.submit(), false);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byKey(const Key('copy-pending-review-prompt')), findsOneWidget);
-    expect(find.text('7 张照片还没定'), findsOneWidget);
+    expect(find.text('7 个文件的鸟种待确认'), findsOneWidget);
     expect(find.text('仍然复制当前范围'), findsOneWidget);
     expect(find.text('先去确认'), findsOneWidget);
     await tester.tap(find.byKey(const Key('copy-pending-review-keep-copying')));
@@ -189,7 +192,7 @@ void main() {
     expect(repository.createCalls, 1);
   });
 
-  testWidgets('核对弹窗：先去确认 → 打开未标记相册，回来重新预检且不自动开始', (tester) async {
+  testWidgets('核对弹窗：先去确认 → 打开待确认相册，回来重新预检且不自动开始', (tester) async {
     final repository = FakeCopyEnvironment()..pendingReviewCount = 7;
     final routes = <String?>[];
     final arguments = <Object?>[];
@@ -210,7 +213,8 @@ void main() {
     expect(args, isA<GalleryArgs>());
     final gallery = args! as GalleryArgs;
     expect(gallery.batchId, 'batch-1');
-    expect(gallery.initialQuery.keepState, 'pending');
+    expect(gallery.initialQuery.recognitionState, 'needs_review');
+    expect(gallery.initialQuery.keepState, isNull);
     expect(gallery.restoreSavedView, false);
     expect(repository.createCalls, 0);
     Navigator.of(tester.element(find.text('相册占位'))).pop();

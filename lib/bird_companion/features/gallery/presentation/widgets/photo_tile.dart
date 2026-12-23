@@ -49,19 +49,6 @@ class PhotoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = photo.preview.thumbnailUri;
-    final score = photo.rating?.totalScore;
-    final keepState = KeepStateWireValue.fromWire(photo.keepState);
-    final state = keepState.wireValue;
-    final statusIcon = switch (keepState) {
-      KeepState.featured => Icons.star_rounded,
-      _ => Icons.circle,
-    };
-    final statusColor = switch (keepState) {
-      KeepState.pending => AppColors.pending,
-      KeepState.keep => AppColors.keep,
-      KeepState.discard => AppColors.danger,
-      KeepState.featured => AppColors.featured,
-    };
     final needsReview = photo.needsRecognitionReview;
     final summary = birdSummary?.fileId == photo.id && (birdSummary?.availability == MultiBirdSummaryAvailability.notFound || photo.version != null && birdSummary?.photoVersion == photo.version) ? birdSummary : null;
     final hasSpecies = summary?.availability == MultiBirdSummaryAvailability.ready && summary!.candidateCount! > 0;
@@ -77,7 +64,7 @@ class PhotoTile extends StatelessWidget {
         return RepaintBoundary(
           child: Material(
             color: AppColors.mist,
-            borderRadius: BorderRadius.circular(compact ? 9 : 14),
+            borderRadius: BorderRadius.circular(compact ? compactRadius : 14),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onTap,
@@ -143,52 +130,14 @@ class PhotoTile extends StatelessWidget {
                       )
                   else
                     AnalysisPlaceholder(state: photo.analysisState),
-                  const IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.transparent,
-                            Color(0xAA182016),
-                          ],
-                        ),
-                      ),
-                    ),
+                  ...overlayLayers(
+                    score: photo.rating?.totalScore,
+                    keepState: KeepStateWireValue.fromWire(photo.keepState),
+                    compact: compact,
+                    selected: selected,
+                    showRatingOverlay: showRatingOverlay,
+                    scoreBottom: scoreBottom,
                   ),
-                  if (showRatingOverlay)
-                    Positioned(
-                      left: 8,
-                      bottom: scoreBottom,
-                      child: Text(
-                        score?.toStringAsFixed(1) ?? '—',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: compact ? 16 : 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  if (selected || showRatingOverlay)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: selected
-                          ? const CircleAvatar(
-                              radius: 12,
-                              backgroundColor: AppColors.brand,
-                              child: Icon(Icons.check_rounded, size: 16, color: Colors.white),
-                            )
-                          : Icon(
-                              key: ValueKey('photo-status-$state'),
-                              statusIcon,
-                              size: keepState == KeepState.featured ? 23 : 15,
-                              color: statusColor,
-                              shadows: const [Shadow(color: Colors.black38, blurRadius: 4)],
-                            ),
-                    ),
                   if (summary != null)
                     Positioned.fill(
                       child: MultiBirdTileSummary(
@@ -237,6 +186,91 @@ class PhotoTile extends StatelessWidget {
         );
       },
     );
+  }
+
+  static const compactRadius = 9.0;
+
+  /// Shared by the album and its non-interactive display settings preview.
+  static List<Widget> overlayLayers({
+    required double? score,
+    required KeepState keepState,
+    required bool compact,
+    required bool selected,
+    required bool showRatingOverlay,
+    double scoreBottom = 7,
+  }) {
+    final state = keepState.wireValue;
+    final (statusIcon, statusText) = switch (keepState) {
+      KeepState.pending => (Icons.schedule_rounded, '待定'),
+      KeepState.keep => (Icons.check_rounded, '已保留'),
+      KeepState.discard => (Icons.close_rounded, '已弃用'),
+      KeepState.featured => (Icons.star_rounded, '精选'),
+    };
+    final statusColor = switch (keepState) {
+      KeepState.pending => AppColors.pending,
+      KeepState.keep => AppColors.keep,
+      KeepState.discard => AppColors.danger,
+      KeepState.featured => AppColors.featured,
+    };
+    return [
+      const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.transparent,
+                Colors.transparent,
+                Color(0xAA182016),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (showRatingOverlay)
+        Positioned(
+          left: 8,
+          bottom: scoreBottom,
+          child: Text(
+            score?.toStringAsFixed(1) ?? '—',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: compact ? 16 : 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      if (selected || showRatingOverlay)
+        Positioned(
+          right: 8,
+          top: 8,
+          child: selected
+              ? const CircleAvatar(
+                  radius: 12,
+                  backgroundColor: AppColors.brand,
+                  child: Icon(Icons.check_rounded, size: 16, color: Colors.white),
+                )
+              : DecoratedBox(
+                  key: ValueKey('photo-mark-$state'),
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: .85)),
+                  ),
+                  child: SizedBox.square(
+                    dimension: compact ? 22 : 24,
+                    child: Icon(
+                      key: ValueKey('photo-status-$state'),
+                      statusIcon,
+                      semanticLabel: statusText,
+                      size: compact ? 14 : 16,
+                      color: keepState == KeepState.keep ? Colors.white : const Color(0xFF231A0F),
+                    ),
+                  ),
+                ),
+        ),
+    ];
   }
 
   String _deviceIdFor(Uri image) {

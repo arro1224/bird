@@ -59,9 +59,9 @@ class GroupReviewV5TabsLine extends StatelessWidget {
     ),
     child: Row(
       children: [
-        _tab(GroupReviewBucket.uncertain, '拿不准 $uncertainCount'),
-        _tab(GroupReviewBucket.recommended, '推荐 $recommendedCount'),
-        _tab(GroupReviewBucket.all, '全部 $allCount'),
+        _tab(GroupReviewBucket.uncertain, '待确认 $uncertainCount 组'),
+        _tab(GroupReviewBucket.recommended, '推荐 $recommendedCount 组'),
+        _tab(GroupReviewBucket.all, '全部 $allCount 组'),
       ],
     ),
   );
@@ -85,7 +85,8 @@ class GroupReviewV5TabsLine extends StatelessWidget {
           ),
           child: Text(
             label,
-            maxLines: 1,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 18.5,

@@ -1,6 +1,7 @@
 import 'package:aves/bird_companion/app/theme/app_theme.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/display_settings_page.dart';
+import 'package:aves/bird_companion/features/settings/presentation/pages/photo_settings_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_controls.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_row.dart';
@@ -8,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('all sort labels fit the display settings dropdown at large text sizes', (tester) async {
+  testWidgets('all sort labels fit photo settings and display reset leaves the order intact', (tester) async {
     final controller = BirdSettingsController();
     addTearDown(controller.dispose);
     await tester.binding.setSurfaceSize(const Size(360, 820));
@@ -19,18 +20,41 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
-          home: DisplaySettingsPage(controller: controller),
+          home: PhotoSettingsPage(controller: controller),
         ),
       );
       for (final order in BirdPhotoSortOrder.values) {
         controller.setSortOrder(order);
         await tester.pumpAndSettle();
         final label = tester.getRect(find.text(order.label));
-        final frame = tester.getRect(find.byType(BirdSettingsDropdownFrame));
+        final frame = tester.getRect(find.byKey(const Key('photo-sort')));
         expect(label.bottom, lessThanOrEqualTo(frame.bottom), reason: order.label);
-        expect(label.height, lessThan(32 * scale), reason: order.label);
+        expect(label.right, lessThanOrEqualTo(frame.right), reason: order.label);
         expect(tester.takeException(), isNull);
       }
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: DisplaySettingsPage(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('默认照片排序'), findsNothing);
+      controller.setAutoAdvance(false);
+      await tester.pumpAndSettle();
+      if (find.byKey(const Key('display-reset')).hitTestable().evaluate().isEmpty) {
+        await tester.drag(find.byType(ListView), const Offset(0, -360));
+        await tester.pumpAndSettle();
+      }
+      final reset = find.byKey(const Key('display-reset'));
+      expect(reset.hitTestable(), findsOneWidget);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(controller.autoAdvance, isTrue);
+      expect(controller.sortOrder, BirdPhotoSortOrder.values.last);
+      // Don't carry the reset confirmation over the next scale's controls.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     }
   });
 

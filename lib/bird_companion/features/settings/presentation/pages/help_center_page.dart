@@ -21,16 +21,22 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
   static const _questions = [
     '连接不上设备',
     '扫码失败怎么办',
-    '未检测到 SD 卡',
+    '读不到相机卡',
     '复制失败如何重试',
-    '如何导出 XMP',
-    '如何修改 AI 识别结果',
+    '如何保存挑片标记',
+    '鸟种认错了怎么改',
   ];
+  static const _keywords = {
+    '连接不上设备': '蓝牙 Wi-Fi WiFi 网络 热点 盒子',
+    '读不到相机卡': 'SD 卡 内存卡 存储卡',
+    '鸟种认错了怎么改': 'AI 识别结果 修改',
+    '如何保存挑片标记': '导出 XMP',
+  };
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final visibleQuestions = _questions.where((item) => item.toLowerCase().contains(_query.toLowerCase())).toList();
+    final visibleQuestions = _questions.where((item) => ('$item ${_keywords[item] ?? ''}').toLowerCase().contains(_query.toLowerCase())).toList();
     return BirdSettingsScaffold(
       title: '帮助中心',
       body: ListView(
@@ -44,29 +50,23 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
           TextField(
             key: const Key('help-search'),
             onChanged: (value) => setState(() => _query = value.trim()),
+            style: SettingsTypography.body,
             decoration: const InputDecoration(
-              hintText: '搜索常见问题',
-              prefixIcon: Icon(Icons.search_rounded),
+              hintText: '搜索问题',
+              hintStyle: SettingsTypography.caption,
+              prefixIcon: Icon(Icons.search_rounded, color: AppColors.forestPrimary),
+              prefixIconConstraints: BoxConstraints(minWidth: 44, minHeight: 48),
               filled: true,
               fillColor: AppColors.settingsSurface,
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.lg),
+          BirdSettingsSectionLabel(_query.isEmpty ? '常见问题' : '搜索结果'),
           BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
-                  child: Row(
-                    children: [
-                      Icon(Icons.help_outline_rounded, color: AppColors.forestPrimary),
-                      SizedBox(width: AppSpacing.sm),
-                      Text('常见问题', style: SettingsTypography.title),
-                    ],
-                  ),
-                ),
                 if (visibleQuestions.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
@@ -87,61 +87,29 @@ class _HelpCenterPageState extends State<HelpCenterPage> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.lg),
+          const BirdSettingsSectionLabel('更多帮助'),
           BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
-                  child: Row(
-                    children: [
-                      Icon(Icons.support_agent_rounded, color: AppColors.forestPrimary),
-                      SizedBox(width: AppSpacing.sm),
-                      Text('联系我们', style: SettingsTypography.title),
-                    ],
-                  ),
-                ),
                 BirdSettingsRow(
-                  title: '提交问题反馈',
-                  leading: const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.forestPrimary),
+                  title: '整理问题描述',
                   trailing: const BirdChevron(),
                   onTap: () => _open(const FeedbackPage()),
                 ),
                 BirdSettingsRow(
                   key: const Key('help-send-diagnostics'),
-                  title: '查看诊断信息',
-                  leading: const Icon(Icons.description_outlined, color: AppColors.forestPrimary),
+                  title: '系统与日志',
                   trailing: const BirdChevron(),
                   onTap: _openSystemLogs,
                 ),
                 BirdSettingsRow(
                   title: '查看用户指南',
                   showDivider: false,
-                  leading: const Icon(Icons.menu_book_outlined, color: AppColors.forestPrimary),
                   trailing: const BirdChevron(),
                   onTap: () => _open(const UserGuidePage()),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          const BirdSettingsCard(
-            key: Key('help-support-hours'),
-            child: Row(
-              children: [
-                Icon(Icons.headset_mic_outlined, color: AppColors.forestPrimary, size: 42),
-                SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('工作日 9:00–18:00 在线支持', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                      SizedBox(height: AppSpacing.xxs),
-                      Text('我们随时为您提供帮助', style: TextStyle(color: SettingsTypography.secondary)),
-                    ],
-                  ),
                 ),
               ],
             ),

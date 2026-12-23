@@ -129,7 +129,7 @@ class TaskV5TelemetryStrip extends StatelessWidget {
           bottom: BorderSide(color: TaskUi.sep, width: 1),
         ),
       ),
-      child: scale >= 1.25
+      child: scale >= 1.25 || MediaQuery.sizeOf(context).width < 380
           ? Wrap(
               spacing: 10,
               runSpacing: 6,
@@ -140,10 +140,7 @@ class TaskV5TelemetryStrip extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (var i = 0; i < items.length; i++) ...[
-                  if (i == items.length - 1 && items.length > 1)
-                    Flexible(child: items[i])
-                  else
-                    items[i],
+                  if (i == items.length - 1 && items.length > 1) Flexible(child: items[i]) else items[i],
                   if (i != items.length - 1)
                     Container(
                       width: 1,
@@ -374,17 +371,12 @@ class TaskV5PhotoMosaic extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final withThumbs = photos
-        .where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty)
-        .take(4)
-        .toList(growable: false);
+    final withThumbs = photos.where((p) => p.preview.thumbnailUri != null && p.preview.thumbnailUri.toString().isNotEmpty).take(4).toList(growable: false);
     if (withThumbs.isEmpty) return const SizedBox.shrink();
 
     final deps = BirdCompanionScope.maybeOf(context);
     final deviceNamespace = deps?.deviceSessionCubit.state.device?.id;
-    final remaining = totalCount != null && totalCount! > withThumbs.length
-        ? totalCount! - withThumbs.length
-        : 0;
+    final remaining = totalCount != null && totalCount! > withThumbs.length ? totalCount! - withThumbs.length : 0;
 
     Widget tile(
       PhotoSummary photo, {
@@ -409,9 +401,7 @@ class TaskV5PhotoMosaic extends StatelessWidget {
       );
       return Semantics(
         button: onTapPhoto != null,
-        label: speciesLabel != null && speciesLabel.isNotEmpty
-            ? '放大查看并挑片：$speciesLabel'
-            : '放大查看并挑片',
+        label: speciesLabel != null && speciesLabel.isNotEmpty ? '放大查看并挑片：$speciesLabel' : '放大查看并挑片',
         child: Stack(
           fit: StackFit.expand,
           children: [

@@ -281,7 +281,7 @@ class _ViewState extends State<_View> {
 }
 
 (String, String) _emptyHistoryCopy(String? value) => switch (batchHistoryFilterFromValue(value)) {
-  BatchHistoryFilter.all => ('暂无过去的拍摄记录', '已完成的拍摄会显示在这里。'),
+  BatchHistoryFilter.all => ('暂无拍摄记录', '导入照片后可在这里查看。'),
   BatchHistoryFilter.inProgress => ('暂无进行中的拍摄记录', '导入、分析或复制中的拍摄会显示在这里。'),
   BatchHistoryFilter.review => ('暂无待挑选拍摄记录', '可以开始挑选且仍有待确认照片的记录会显示在这里。'),
   BatchHistoryFilter.failed => ('暂无异常拍摄记录', '项目处理或复制失败的记录会显示在这里。'),
@@ -306,14 +306,14 @@ class _BatchModeSwitch extends StatelessWidget {
       children: [
         Expanded(
           child: _ModeButton(
-            label: '本次拍摄',
+            label: '最近一次',
             selected: showCurrent,
             onTap: () => onChanged(true),
           ),
         ),
         Expanded(
           child: _ModeButton(
-            label: '过去拍摄',
+            label: '全部拍摄',
             selected: !showCurrent,
             onTap: () => onChanged(false),
           ),

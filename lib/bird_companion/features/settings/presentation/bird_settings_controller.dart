@@ -8,7 +8,7 @@ enum BirdPhotoSortOrder {
   newest('拍摄时间最新'),
   qualityDescending('照片质量从高到低'),
   recommendedFirst('系统推荐优先'),
-  confidenceDescending('识别置信度从高到低');
+  confidenceDescending('识别更有把握的在前');
 
   const BirdPhotoSortOrder(this.label);
   final String label;
@@ -158,7 +158,6 @@ class BirdSettingsController extends ChangeNotifier {
     autoAdvance = true;
     showRatingOverlay = true;
     thumbnailSize = BirdThumbnailSize.medium;
-    sortOrder = BirdPhotoSortOrder.newest;
     _changed(resource: AppDataResource.photoPreferences);
   }
 

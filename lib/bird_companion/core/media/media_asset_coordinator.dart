@@ -135,10 +135,33 @@ class MediaAssetCoordinator {
     _emit(next, MediaAssetUpdateReason.loaded);
   }
 
+  final _detailKeys = <MediaAssetKey>{};
+  void manageDetail(MediaAssetKey key, bool active) {
+    if (active) {
+      _detailKeys.add(key);
+      _cancelRetry(key);
+    } else {
+      _detailKeys.remove(key);
+    }
+  }
+
+  void refreshDetail(MediaAssetKey key) {
+    final old = _snapshots[key];
+    if (old == null || _disposed) return;
+    final next = MediaAssetSnapshot(descriptor: old.descriptor.copyWith(status: MediaAssetStatus.ready));
+    _cancelRetry(key);
+    _snapshots[key] = next;
+    _emit(next, MediaAssetUpdateReason.assetReadyEvent);
+  }
+
   bool recordFailure(MediaAssetKey key, MediaAssetFailure failure) {
     final previous = _snapshots[key];
     if (previous == null) return false;
-    if (failure.kind == MediaAssetFailureKind.assetFailed || failure.kind == MediaAssetFailureKind.fileNotFound || failure.kind == MediaAssetFailureKind.unauthorized || !failure.retryable) {
+    if ((_detailKeys.contains(key) && (failure.kind == MediaAssetFailureKind.notReady || failure.statusCode == 404)) ||
+        failure.kind == MediaAssetFailureKind.assetFailed ||
+        failure.kind == MediaAssetFailureKind.fileNotFound ||
+        failure.kind == MediaAssetFailureKind.unauthorized ||
+        !failure.retryable) {
       _cancelRetry(key);
       final status = failure.kind == MediaAssetFailureKind.assetFailed ? MediaAssetStatus.failed : previous.descriptor.status;
       final next = previous.copyWith(

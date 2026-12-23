@@ -588,8 +588,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(first);
     await tester.pumpAndSettle();
-    final addTag = find.widgetWithText(OutlinedButton, '添加标签');
-    await tester.scrollUntilVisible(addTag, 250);
+    // Let the batch result leave the bottom edge before using controls below it.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    final details = find.text('照片详细信息与标签');
+    await tester.ensureVisible(details);
+    await tester.pumpAndSettle();
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    final addTag = find.widgetWithText(OutlinedButton, '添加或管理标签');
+    await tester.ensureVisible(addTag);
+    await tester.pumpAndSettle();
     await tester.tap(addTag);
     await tester.pumpAndSettle();
     expect(find.text('已有标签'), findsOneWidget);

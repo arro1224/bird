@@ -67,7 +67,7 @@ void main() {
     );
     expect(find.text('导出手机诊断包'), findsOneWidget);
     expect(find.byKey(const Key('logs-export-package')), findsOneWidget);
-    expect(find.text('需连接盒子'), findsOneWidget);
+    expect(find.text('需连接盒子'), findsNothing);
     expect(find.text('未连接盒子也能导出'), findsNothing);
     expect(find.text('导出诊断包'), findsNothing);
     expect(find.text('最近崩溃记录'), findsNothing);
@@ -82,11 +82,11 @@ void main() {
     await tester.pumpWidget(_app(const DiagnosticRecordsPage()));
 
     expect(find.text('异常说明'), findsOneWidget);
-    expect(find.text('操作失败'), findsOneWidget);
-    expect(find.text('应用崩溃'), findsOneWidget);
-    expect(find.textContaining('某项功能未能完成，但应用仍可继续使用'), findsOneWidget);
-    expect(find.textContaining('崩溃记录由手机系统管理'), findsOneWidget);
-    expect(find.textContaining('不是错误/崩溃历史记录'), findsOneWidget);
+    expect(find.text('连不上盒子'), findsOneWidget);
+    expect(find.text('应用意外退出'), findsOneWidget);
+    expect(find.textContaining('最近的连接记录'), findsOneWidget);
+    expect(find.textContaining('请重新打开应用'), findsOneWidget);
+    expect(find.textContaining('不包含闪退记录'), findsOneWidget);
     expect(find.byType(SegmentedButton<bool>), findsNothing);
   });
 
@@ -103,12 +103,12 @@ void main() {
   testWidgets('help search filters the approved FAQ list', (tester) async {
     await tester.pumpWidget(_app(const HelpCenterPage()));
     expect(find.text('连接不上设备'), findsOneWidget);
-    expect(find.text('如何导出 XMP'), findsOneWidget);
+    expect(find.text('如何保存挑片标记'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('help-search')), 'XMP');
     await tester.pump();
     expect(find.text('连接不上设备'), findsNothing);
-    expect(find.text('如何导出 XMP'), findsOneWidget);
+    expect(find.text('如何保存挑片标记'), findsOneWidget);
   });
 
   testWidgets('help center opens the system and logs page', (tester) async {

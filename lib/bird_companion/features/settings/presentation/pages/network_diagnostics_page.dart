@@ -72,7 +72,6 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
             child: Column(
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     CircleAvatar(
                       radius: 27,
@@ -112,7 +111,7 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
           ),
           const SizedBox(height: AppSpacing.xs),
           BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
                 BirdSettingsRow(
@@ -136,39 +135,37 @@ class _NetworkDiagnosticsPageState extends State<NetworkDiagnosticsPage> {
                   title: '导出诊断报告',
                   leading: const Icon(Icons.ios_share_rounded, color: AppColors.forestPrimary),
                   trailing: const BirdChevron(),
-                  showDivider: false,
                   onTap: _exportDiagnostics,
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: ExpansionTile(
-              key: const Key('network-details'),
-              title: const Text('查看连接详情', style: SettingsTypography.item),
-              tilePadding: EdgeInsets.zero,
-              children: [
-                if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms', showDivider: false),
-                _CheckRow(
-                  Icons.devices_rounded,
-                  '盒子会话',
-                  demoMode ? '未连接真实盒子' : (connected ? '当前设备会话已建立' : '尚未建立可用设备会话'),
-                  passed: connected,
-                ),
-                _CheckRow(
-                  Icons.api_rounded,
-                  '状态接口',
-                  demoMode ? '未读取真实状态' : (_status != null ? '已成功读取盒子状态' : '未能读取盒子状态'),
-                  passed: _status != null,
-                ),
-                _CheckRow(
-                  Icons.sync_rounded,
-                  '实时状态更新',
-                  demoMode ? '未检测' : (_dependencies?.eventClient.currentState.name == 'connected' ? '已接收状态更新' : '未建立实时连接'),
-                  passed: !demoMode && _dependencies!.eventClient.currentState.name == 'connected',
-                  showDivider: false,
+                ExpansionTile(
+                  key: const Key('network-details'),
+                  title: const Text('查看连接详情', style: SettingsTypography.item),
+                  tilePadding: EdgeInsets.zero,
+                  minTileHeight: 60,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  children: [
+                    if (_latencyMilliseconds != null && _status != null) _MetricRow(Icons.schedule_rounded, '响应时间', '$_latencyMilliseconds ms', showDivider: false),
+                    _CheckRow(
+                      Icons.devices_rounded,
+                      '手机与盒子',
+                      demoMode ? '未连接真实盒子' : (connected ? '已连接' : '未连接'),
+                      passed: connected,
+                    ),
+                    _CheckRow(
+                      Icons.api_rounded,
+                      '盒子状态',
+                      demoMode ? '未读取真实状态' : (_status != null ? '已获取' : '暂时无法获取'),
+                      passed: _status != null,
+                    ),
+                    _CheckRow(
+                      Icons.sync_rounded,
+                      '状态更新',
+                      demoMode ? '未检测' : (_dependencies?.eventClient.currentState.name == 'connected' ? '正常' : '已暂停'),
+                      passed: !demoMode && _dependencies!.eventClient.currentState.name == 'connected',
+                      showDivider: false,
+                    ),
+                  ],
                 ),
               ],
             ),

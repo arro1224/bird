@@ -12,8 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../features/connection/fakes/fake_provisioning_repository.dart';
 
+Future<void> _phoneScreen(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(400, 850));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+}
+
 void main() {
   testWidgets('stop remains usable after an AP status refresh leaves the page idle and ten taps send once', (tester) async {
+    await _phoneScreen(tester);
     final repository = _StopRepository();
     addTearDown(repository.dispose);
     await tester.pumpWidget(
@@ -26,7 +32,7 @@ void main() {
     repository.networkStatus = _idleApStatus;
     await tester.tap(find.byTooltip('刷新蓝牙状态'));
     await tester.pumpAndSettle();
-    expect(find.text('蓝牙控制已连接'), findsOneWidget);
+    expect(find.text('蓝牙已连接'), findsOneWidget);
     final button = tester.widget<TextButton>(find.widgetWithText(TextButton, '停止盒子直连'));
     expect(button.onPressed, isNotNull);
     for (var i = 0; i < 10; i++) {
@@ -50,6 +56,7 @@ void main() {
 
   for (final scenario in ['cancel', 'mode_changed', 'ble_lost', 'page_exit', 'busy', 'validation_timeout']) {
     testWidgets('stop sends no command when $scenario occurs during confirmation or validation', (tester) async {
+      await _phoneScreen(tester);
       final repository = _StopRepository();
       addTearDown(repository.dispose);
       await tester.pumpWidget(
@@ -121,7 +128,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(repository.recoveries, 0);
-    expect(find.text('恢复当前盒子蓝牙控制'), findsOneWidget);
+    expect(find.text('重新连接蓝牙'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   for (final error in <Object>[
@@ -159,7 +166,7 @@ void main() {
     expect(repository.token?.cancelError?.error, isA<BleControlRecoveryException>());
     repository.result.complete(_deviceInfo);
     await tester.pumpAndSettle();
-    expect(find.text('蓝牙控制已断开'), findsOneWidget);
+    expect(find.text('蓝牙已断开'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('requires BLE reconnect when there is no trusted BLE session', (
@@ -180,7 +187,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('状态待确认'), findsOneWidget);
-    expect(find.text('要查看网络状态，请先恢复蓝牙控制。'), findsOneWidget);
+    expect(find.text('设置 Wi-Fi 需要连接盒子的蓝牙。'), findsOneWidget);
   });
 
   testWidgets('explains that Wi-Fi entries need BLE control while it is disconnected', (tester) async {
@@ -208,6 +215,7 @@ void main() {
   testWidgets('loads Direct AP state and treats BLE loss as resumable', (
     tester,
   ) async {
+    await _phoneScreen(tester);
     final repository = FakeProvisioningRepository(
       deviceInfo: _deviceInfo,
       networkStatus: _directApStatus,
@@ -243,15 +251,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('network-settings-direct-ap')), findsOneWidget);
-    expect(find.text('蓝牙控制已断开'), findsOneWidget);
-    expect(find.text('恢复当前盒子蓝牙控制'), findsOneWidget);
+    expect(find.text('蓝牙已断开'), findsOneWidget);
+    expect(find.text('重新连接蓝牙'), findsOneWidget);
     expect(find.text('停止盒子直连'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('demo Wi-Fi methods show the next step and return to settings', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(400, 850));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _phoneScreen(tester);
     final repository = B7SimulatedProvisioningRepository();
     addTearDown(repository.dispose);
     await tester.runAsync(() async {
@@ -293,11 +300,21 @@ void main() {
     List<String> formValues() => tester.widgetList<EditableText>(find.byType(EditableText)).map((field) => field.controller.text).toList();
 
     expect(find.text('选择其他 Wi-Fi'), findsNothing);
-    await tap('连接手机当前 Wi-Fi');
+    expect(find.text('盒子热点'), findsOneWidget);
+    expect(find.text('BirdLab-5G'), findsNothing);
+    expect(find.text('让盒子连接 Wi-Fi'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '使用手机当前 Wi-Fi').hitTestable(), findsOneWidget);
+    await tap('使用手机当前 Wi-Fi');
+    expect(find.textContaining('板端'), findsNothing);
+    expect(find.textContaining('定位权限'), findsNothing);
+    expect(find.text('隐藏网络'), findsNothing);
+    expect(find.text('让盒子连接此网络').hitTestable(), findsOneWidget);
     expect(formValues(), ['BirdLab-5G', '']);
     await back();
 
-    await tap('搜索附近 Wi-Fi');
+    await tap('搜索附近网络');
+    expect(formValues(), isEmpty);
+    expect(find.textContaining('dBm'), findsNothing);
     await tap('BirdLab-5G');
     await tester.drag(find.byType(ListView).first, const Offset(0, 600));
     await tester.pumpAndSettle();
@@ -309,13 +326,16 @@ void main() {
 
     await tap('手动输入 Wi-Fi');
     expect(formValues(), ['', '']);
-    // B6.1: the saved configuration names its target even when reuse is not
-    // available yet, and always states why.
-    expect(find.textContaining('盒子已保存配置：BirdLab-5G'), findsOneWidget);
-    expect(find.textContaining('免密复用的能力与命令尚未与板端确认'), findsOneWidget);
+    expect(find.textContaining('板端'), findsNothing);
+    expect(find.byKey(const ValueKey('wifi-refresh-phone')), findsNothing);
+    expect(find.text('隐藏网络'), findsNothing);
+    await tap('更多设置');
+    expect(find.text('隐藏网络'), findsOneWidget);
+    expect(find.textContaining('盒子记住了「BirdLab-5G」'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wifi-reuse-saved')), findsNothing);
     await back();
 
-    await tap('扫描 Wi-Fi 二维码');
+    await tap('扫描二维码');
     await tap('识别演示二维码');
     expect(find.text('确认目标网络'), findsOneWidget);
     await tap('确认连接此 Wi-Fi');
@@ -323,7 +343,8 @@ void main() {
     await tap('完成');
     expect(completion?.networkMode, ProvisioningNetworkMode.infrastructureSta);
     expect(find.text('网络设置'), findsOneWidget);
-    expect(find.text('路由器 Wi-Fi'), findsOneWidget);
+    expect(find.text('BirdLab-5G'), findsOneWidget);
+    expect(find.text('更换盒子 Wi-Fi'), findsOneWidget);
     expect(find.text('停止盒子直连'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -343,12 +364,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('network-settings-direct-ap')), findsOneWidget);
-    expect(find.text('路由器 Wi-Fi'), findsOneWidget);
-    expect(find.text('已找到盒子网络，还需确认手机是否连上盒子'), findsOneWidget);
+    expect(find.text('Home Wi-Fi'), findsOneWidget);
+    expect(find.text('更换盒子 Wi-Fi'), findsOneWidget);
+    expect(find.text('手机连接待确认'), findsOneWidget);
     expect(find.text('停止盒子直连'), findsNothing);
-    expect(find.text('搜索附近 Wi-Fi'), findsOneWidget);
+    expect(find.text('搜索附近网络'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final mode in [ProvisioningNetworkMode.none, ProvisioningNetworkMode.directAp]) {
+    testWidgets('narrow large text keeps actions reachable without showing a saved SSID ($mode)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 580));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repository = FakeProvisioningRepository(
+        deviceInfo: _deviceInfo,
+        networkStatus: ProvisioningNetworkStatus(
+          activeMode: mode,
+          desiredMode: mode,
+          operationState: NetworkOperationState.idle,
+          busy: false,
+          directAp: const DirectApSnapshot(),
+          infrastructureSta: const InfrastructureStaSnapshot(ssid: 'OldRouter', saved: true),
+          updatedAt: DateTime.utc(2026, 9, 2),
+        ),
+      );
+      addTearDown(repository.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.35)),
+            child: child!,
+          ),
+          home: NetworkSettingsPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('OldRouter'), findsNothing);
+      expect(find.text(mode == ProvisioningNetworkMode.none ? '未连接' : '盒子热点'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '使用手机当前 Wi-Fi')).onPressed, isNotNull);
+      final last = find.text(mode == ProvisioningNetworkMode.none ? '手动输入 Wi-Fi' : '停止盒子直连');
+      await tester.scrollUntilVisible(last, 140);
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('ten taps recover control once in place without HTTP verification', (tester) async {
     final repository = _ControlRepository();
@@ -363,16 +425,16 @@ void main() {
     repository.emitDisconnect();
     await tester.pumpAndSettle();
     for (var i = 0; i < 10; i++) {
-      await tester.tap(find.text('恢复当前盒子蓝牙控制'));
+      await tester.tap(find.text('重新连接蓝牙'));
     }
     await tester.pump();
     expect(repository.recoveries, 1);
-    expect(find.text('正在恢复蓝牙控制…'), findsOneWidget);
+    expect(find.text('正在连接蓝牙…'), findsOneWidget);
     repository.result.complete(_deviceInfo);
     await tester.pumpAndSettle();
     expect(find.byType(NetworkSettingsPage), findsOneWidget);
-    expect(find.text('蓝牙控制已连接'), findsOneWidget);
-    expect(find.text('已找到盒子网络，还需确认手机是否连上盒子'), findsOneWidget);
+    expect(find.text('蓝牙已连接'), findsOneWidget);
+    expect(find.text('手机连接待确认'), findsOneWidget);
     expect(repository.verifications, 0);
     expect(repository.calls.where((c) => c == 'getNetworkStatus'), hasLength(2));
     await tester.pumpWidget(const SizedBox.shrink());
@@ -390,17 +452,17 @@ void main() {
     await tester.pumpAndSettle();
     repository.emitDisconnect();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复当前盒子蓝牙控制'));
+    await tester.tap(find.text('重新连接蓝牙'));
     await tester.pump();
     final old = repository.result;
-    await tester.tap(find.text('取消蓝牙恢复'));
+    await tester.tap(find.text('取消连接'));
     await tester.pump();
     expect(repository.token?.isCancelled, true);
     old.complete(_deviceInfo);
     await tester.pumpAndSettle();
-    expect(find.text('蓝牙控制已断开'), findsOneWidget);
+    expect(find.text('蓝牙已断开'), findsOneWidget);
     repository.result = Completer<ProvisioningDeviceInfo>();
-    await tester.tap(find.text('恢复当前盒子蓝牙控制'));
+    await tester.tap(find.text('重新连接蓝牙'));
     await tester.pump();
     expect(repository.recoveries, 2);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -423,18 +485,18 @@ void main() {
     await tester.pumpAndSettle();
     repository.emitDisconnect();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('恢复当前盒子蓝牙控制'));
+    await tester.tap(find.text('重新连接蓝牙'));
     await tester.pump();
     repository.result.completeError(StateError('fake transport failure'));
     await tester.pumpAndSettle();
     expect(find.textContaining('蓝牙控制恢复未完成'), findsOneWidget);
     repository.result = Completer<ProvisioningDeviceInfo>();
-    await tester.tap(find.text('恢复当前盒子蓝牙控制'));
+    await tester.tap(find.text('重新连接蓝牙'));
     await tester.pump();
     repository.result.complete(_deviceInfo);
     await tester.pumpAndSettle();
     expect(repository.recoveries, 2);
-    expect(find.text('蓝牙控制已连接'), findsOneWidget);
+    expect(find.text('蓝牙已连接'), findsOneWidget);
     expect(repository.verifications, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });

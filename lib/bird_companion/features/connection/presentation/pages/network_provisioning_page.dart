@@ -290,6 +290,7 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
       final content = formPhase
           ? StaNetworkForm(
               key: ValueKey('wifi-form-${state.trustedDeviceId}'),
+              startWithSearch: widget.initialAction == WifiSettingsAction.scan,
               initialNetworkKind: _initialNetworkKind,
               initialTarget: state.lastWifiTarget,
               phoneWifi: _phoneSnapshot,
@@ -326,8 +327,8 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
                   const Text('当前没有进行中的网络操作', textAlign: TextAlign.center),
                   if (state.observedMode != null)
                     Text(switch (state.observedMode!) {
-                      ProvisioningNetworkMode.directAp => '盒子报告当前为直连模式，业务连接状态需另行验证。',
-                      ProvisioningNetworkMode.infrastructureSta => '盒子报告当前为 Wi-Fi 模式，业务连接状态需另行验证。',
+                      ProvisioningNetworkMode.directAp => '盒子报告当前为直连模式，请检查手机是否已连上盒子。',
+                      ProvisioningNetworkMode.infrastructureSta => '盒子报告当前为 Wi-Fi 模式，请检查手机是否已连上盒子。',
                       ProvisioningNetworkMode.none => '盒子当前没有建立网络连接。',
                     }),
                   const SizedBox(height: AppSpacing.md),
@@ -341,7 +342,7 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
               NetworkProvisioningPhase.failure when cubit.canRetryNetworkStatus => ListView(
                 padding: const EdgeInsets.all(AppSpacing.pageHorizontal),
                 children: [
-                  const Text('网络状态尚未确认，请重新读取。当前业务连接保持原状。'),
+                  const Text('网络状态尚未确认，请重新读取。原来的连接不会改变。'),
                   BirdButton(label: '重新读取网络状态', onPressed: () => unawaited(cubit.retryNetworkStatus())),
                   BirdButton(label: '返回连接方式', onPressed: widget.onBack),
                 ],
@@ -417,7 +418,8 @@ class _NetworkProvisioningPageState extends State<NetworkProvisioningPage> {
               onPressed: () => unawaited((state.error as PhoneRadioException).failure == PhoneRadioFailure.permissionDenied ? openAppSettings().then<void>((_) {}) : cubit.openWifiSettings()),
               child: Text((state.error as PhoneRadioException).failure == PhoneRadioFailure.permissionDenied ? '打开权限设置' : '打开系统 Wi-Fi 设置（备用）'),
             ),
-          if (kDebugMode && !widget.demoMode && state.phase == NetworkProvisioningPhase.failure) TextButton(onPressed: () => unawaited(cubit.openNativeWifiProbe()), child: const Text('打开原生 Wi-Fi 诊断探针')),
+          if (kDebugMode && !widget.demoMode && state.phase == NetworkProvisioningPhase.failure)
+            TextButton(onPressed: () => unawaited(cubit.openNativeWifiProbe()), child: const Text('打开原生 Wi-Fi 诊断探针')),
 
           if (widget.onExportDiagnostic != null) TextButton.icon(onPressed: widget.onExportDiagnostic, icon: const Icon(Icons.description_outlined), label: const Text('导出本次连接诊断')),
         ],
@@ -563,7 +565,7 @@ class _SuccessView extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineSmall,
       ),
       const SizedBox(height: AppSpacing.sm),
-      const Text('网络状态已通过盒子再次确认。', textAlign: TextAlign.center),
+
       const SizedBox(height: AppSpacing.xl),
       BirdButton(
         label: completing ? completionLabel : '完成',
@@ -723,7 +725,8 @@ class _FailureView extends StatelessWidget {
 
   /// Only a real authentication rejection blames the password; a missing, weak
   /// or timed-out network must not be presented as a wrong password.
-  static bool isCredentialFailure(Object? error) => error is ProvisioningException && const {ProvisioningErrorCode.wifiPasswordInvalid, ProvisioningErrorCode.dppAuthenticationFailed}.contains(error.code);
+  static bool isCredentialFailure(Object? error) =>
+      error is ProvisioningException && const {ProvisioningErrorCode.wifiPasswordInvalid, ProvisioningErrorCode.dppAuthenticationFailed}.contains(error.code);
 
   @override
   Widget build(BuildContext context) {

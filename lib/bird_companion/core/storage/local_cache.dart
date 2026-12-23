@@ -58,6 +58,7 @@ class LocalCache implements DiagnosticStorage {
       }
     }
     for (final id in projects) {
+      await remove('review:checkpoint:${Uri.encodeComponent(device)}:${Uri.encodeComponent(id)}');
       for (final prefix in ['photos', 'query-candidates', 'scenes', 'groups']) {
         for (final key in keysWithPrefix('album:$prefix:$device:$id:')) {
           final page = read<Object>(key);

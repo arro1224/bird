@@ -40,9 +40,9 @@ class _BleDiagnosticExportDialogState extends State<BleDiagnosticExportDialog> {
       if (mounted) {
         setState(
           () => _notice = switch (outcome) {
-            'saved' => '文件已保存，写入内容已重新读取并校验',
+            'saved' => '文件已保存',
             'cancelled' => '已取消保存，可再次选择位置',
-            'share_opened' => '已打开系统分享面板。请以接收端实际收到文件为准。',
+            'share_opened' => '已打开分享面板，请选择接收人。',
             _ => '操作未完成，请重试',
           },
         );
@@ -73,59 +73,64 @@ class _BleDiagnosticExportDialogState extends State<BleDiagnosticExportDialog> {
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SelectableText('诊断编号：${widget.export.traceId}'),
-            Text('保留 ${widget.export.retainedScanCount} 次扫描、${widget.export.retainedEventCount} 条连接事件'),
-            if (widget.export.phoneEventCount != null) ...[
-              Text('手机请求与状态记录 ${widget.export.phoneEventCount} 条'),
-              const Text('来源为本机；盒子运行日志通过“导出设备日志”另行获取。'),
-            ],
-            Text(widget.export.truncated ? '有记录裁剪、历史缺失或记录异常，详情已写入文件。文件包含此快照的全部保留记录。' : '文件包含此快照的全部本地保留记录。'),
+            Text(widget.export.phoneEventCount != null ? '包含手机上的连接记录，不含盒子日志。' : '包含本次搜索和连接盒子的记录。'),
+            if (widget.export.truncated) const Text('部分记录缺失，文件只包含现有记录。'),
             const SizedBox(height: 12),
-            FilledButton(key: const Key('ble-share-full-file'), onPressed: _busy ? null : () => _fileAction(save: false), child: const Text('导出/分享完整诊断文件')),
+            FilledButton(key: const Key('ble-share-full-file'), onPressed: _busy ? null : () => _fileAction(save: false), child: const Text('分享诊断文件')),
+            const SizedBox(height: 10),
             OutlinedButton(key: const Key('ble-save-full-file'), onPressed: _busy ? null : () => _fileAction(save: true), child: const Text('保存文件')),
             if (_busy) const LinearProgressIndicator(),
-            if (_file != null) ...[
-              const SizedBox(height: 12),
-              SelectableText(_file!.fileName),
-              Text('文件大小：${_file!.bytes} 字节'),
-              SelectableText('文件 SHA-256：${_file!.sha256}', key: const Key('ble-final-file-sha256')),
-              TextButton(onPressed: () => _copy(_file!.sha256, '文件校验值已复制'), child: const Text('复制文件 SHA-256')),
-            ],
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: () => _copy(widget.export.summaryJson, '短摘要已复制（不是完整记录）'), child: const Text('复制短摘要')),
+            if (_notice != null) ...[const SizedBox(height: 12), Text(_notice!, key: const Key('ble-export-notice'))],
             ExpansionTile(
-              title: const Text('分段复制备用'),
+              tilePadding: EdgeInsets.zero,
+              title: const Text('诊断详情与复制'),
               children: [
-                Text('完整记录：第 ${_part + 1} / ${widget.export.parts.length} 段'),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                SelectableText('诊断编号：${widget.export.traceId}'),
+                Text('保留 ${widget.export.retainedScanCount} 次扫描、${widget.export.retainedEventCount} 条连接事件'),
+                if (widget.export.phoneEventCount != null) Text('手机请求与状态记录 ${widget.export.phoneEventCount} 条'),
+                if (_file != null) ...[
+                  const SizedBox(height: 12),
+                  SelectableText(_file!.fileName),
+                  Text('文件大小：${_file!.bytes} 字节'),
+                  SelectableText('文件 SHA-256：${_file!.sha256}', key: const Key('ble-final-file-sha256')),
+                  TextButton(onPressed: () => _copy(_file!.sha256, '文件校验值已复制'), child: const Text('复制文件 SHA-256')),
+                ],
+                const SizedBox(height: 12),
+                OutlinedButton(onPressed: () => _copy(widget.export.summaryJson, '短摘要已复制（不是完整记录）'), child: const Text('复制短摘要')),
+                ExpansionTile(
+                  title: const Text('分段复制备用'),
                   children: [
-                    TextButton(
-                      onPressed: _part == 0
-                          ? null
-                          : () => setState(() {
-                              _part--;
-                              _notice = null;
-                            }),
-                      child: const Text('上一段'),
+                    Text('完整记录：第 ${_part + 1} / ${widget.export.parts.length} 段'),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: _part == 0
+                              ? null
+                              : () => setState(() {
+                                  _part--;
+                                  _notice = null;
+                                }),
+                          child: const Text('上一段'),
+                        ),
+                        TextButton(
+                          onPressed: _part + 1 == widget.export.parts.length
+                              ? null
+                              : () => setState(() {
+                                  _part++;
+                                  _notice = null;
+                                }),
+                          child: const Text('下一段'),
+                        ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: _part + 1 == widget.export.parts.length
-                          ? null
-                          : () => setState(() {
-                              _part++;
-                              _notice = null;
-                            }),
-                      child: const Text('下一段'),
-                    ),
+                    OutlinedButton(onPressed: () => _copy(widget.export.parts[_part], '第 ${_part + 1} / ${widget.export.parts.length} 段已复制，请粘贴发送'), child: const Text('复制当前段')),
                   ],
                 ),
-                OutlinedButton(onPressed: () => _copy(widget.export.parts[_part], '第 ${_part + 1} / ${widget.export.parts.length} 段已复制，请粘贴发送'), child: const Text('复制当前段')),
               ],
             ),
-            if (_notice != null) ...[const SizedBox(height: 12), Text(_notice!, key: const Key('ble-export-notice'))],
           ],
         ),
       ),

@@ -262,7 +262,7 @@ void main() {
     expect(find.text('当前工作'), findsNothing);
     expect(find.byKey(const Key('device-current-work-card')), findsNothing);
     expect(find.text('使用偏好'), findsOneWidget);
-    expect(find.text('照片处理'), findsOneWidget);
+    expect(find.text('照片设置'), findsOneWidget);
     expect(find.text('复制设置'), findsOneWidget);
   });
 }

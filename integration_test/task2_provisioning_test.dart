@@ -124,7 +124,7 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('wifi-ssid')), 'Studio-Router');
     await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'synthetic-value');
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

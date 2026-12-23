@@ -6,6 +6,7 @@ import 'package:aves/bird_companion/features/settings/presentation/pages/help_ce
 import 'package:aves/bird_companion/features/settings/presentation/pages/network_diagnostics_page.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/system_logs_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -37,8 +38,8 @@ void main() {
 
     await tester.tap(find.text('异常说明'));
     await tester.pumpAndSettle();
-    expect(find.text('操作失败'), findsOneWidget);
-    expect(find.textContaining('不提供历史崩溃列表'), findsOneWidget);
+    expect(find.text('连不上盒子'), findsOneWidget);
+    expect(find.textContaining('不包含闪退记录'), findsOneWidget);
     await _tapSettingsBack(tester);
   });
 
@@ -66,7 +67,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('logs-licenses')));
     await tester.pumpAndSettle();
-    expect(find.text('本应用使用的开源组件及其许可文本由 Flutter 根据实际依赖生成。'), findsOneWidget);
+    expect(find.text('在这里可以查看拍鸟伴侣使用的开源软件及其许可。'), findsOneWidget);
     await _tapSettingsBack(tester);
 
     await tester.scrollUntilVisible(
@@ -87,10 +88,25 @@ void main() {
     expect(find.text('先检查这些项目'), findsOneWidget);
     await _tapSettingsBack(tester);
 
-    await tester.tap(find.text('提交问题反馈'));
+    await tester.tap(find.text('整理问题描述'));
     await tester.pumpAndSettle();
     expect(find.text('问题描述'), findsOneWidget);
-    expect(find.text('返回'), findsOneWidget);
+    expect(find.text('复制问题描述'), findsOneWidget);
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? copied;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tap(find.text('复制问题描述'));
+    expect(copied, isNull);
+    await tester.enterText(find.byKey(const Key('feedback-description')), '搜不到盒子');
+    await tester.pump();
+    await tester.tap(find.text('复制问题描述'));
+    await tester.pumpAndSettle();
+    expect(copied, '设备连接问题\n搜不到盒子');
+    expect(find.text('已复制，可粘贴到聊天中'), findsOneWidget);
     await _tapSettingsBack(tester);
 
     await tester.tap(find.text('查看用户指南'));
@@ -107,9 +123,9 @@ void main() {
     await _pump(tester, CopyBackupSettingsPage(controller: controller));
     await tester.tap(find.text('命名与目录规则'));
     await tester.pumpAndSettle();
-    expect(find.text('保留原始文件名'), findsOneWidget);
-    expect(find.text('固定目录规则'), findsOneWidget);
-    expect(find.text('文件名限制'), findsOneWidget);
+    expect(find.text('按拍摄日期建文件夹'), findsOneWidget);
+    expect(find.textContaining('BirdBox/2026/07/10'), findsOneWidget);
+    expect(find.textContaining('保留相机里的文件名'), findsOneWidget);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
     expect(find.text('复制与备份'), findsOneWidget);

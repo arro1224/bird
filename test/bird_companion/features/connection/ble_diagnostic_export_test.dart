@@ -11,7 +11,14 @@ void main() {
     final types = ['gatt_release_requested', 'gatt_release_request_accepted', 'controlled_release_disconnect_timeout', 'gatt_release_recovered'];
     final events = [
       for (final type in types)
-        <String, dynamic>{'trace_id': 'trace', 'flow_id': 'flow', 'event_type': type, 'connection_generation': 4, 'gatt_instance_id': 2, 'result_code': type == 'gatt_release_recovered' ? 'adapter_disabled_and_native_absent' : 'test'},
+        <String, dynamic>{
+          'trace_id': 'trace',
+          'flow_id': 'flow',
+          'event_type': type,
+          'connection_generation': 4,
+          'gatt_instance_id': 2,
+          'result_code': type == 'gatt_release_recovered' ? 'adapter_disabled_and_native_absent' : 'test',
+        },
       <String, dynamic>{'trace_id': 'other', 'flow_id': 'other', 'event_type': 'gatt_release_confirmed'},
     ];
     final result = BleDiagnosticExport(traceId: 'flow', scans: const [], events: events, generatedAt: DateTime.utc(2026, 10, 21));
@@ -142,6 +149,9 @@ void main() {
       {'sanitized_message': '鸟' * 4000},
     ]);
     await tester.pumpWidget(MaterialApp(home: BleDiagnosticExportDialog(export: export)));
+    expect(find.text('复制短摘要'), findsNothing);
+    await tester.tap(find.text('诊断详情与复制'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('复制短摘要'));
     await tester.pumpAndSettle();
     expect(clipboard, export.summaryJson);

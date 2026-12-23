@@ -59,7 +59,16 @@ void main() {
     ]) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
-        (call) async => {'token': 'id', 'fileName': 'test.json', 'mimeType': 'application/json', 'bytes': 123, 'sha256': e.payloadSha256, 'payloadSha256': e.payloadSha256, 'verified': true, ...alteration},
+        (call) async => {
+          'token': 'id',
+          'fileName': 'test.json',
+          'mimeType': 'application/json',
+          'bytes': 123,
+          'sha256': e.payloadSha256,
+          'payloadSha256': e.payloadSha256,
+          'verified': true,
+          ...alteration,
+        },
       );
       await expectLater(platform.prepare(e), throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'file_verification_failed')));
     }
@@ -90,12 +99,12 @@ void main() {
     await tester.tap(find.byKey(const Key('ble-save-full-file')));
     await tester.pumpAndSettle();
     expect(find.text('已取消保存，可再次选择位置'), findsOneWidget);
-    expect(find.text('文件已保存，写入内容已重新读取并校验'), findsNothing);
+    expect(find.text('文件已保存'), findsNothing);
     files.outcome = 'saved';
     await tester.ensureVisible(find.byKey(const Key('ble-save-full-file')));
     await tester.tap(find.byKey(const Key('ble-save-full-file')));
     await tester.pumpAndSettle();
-    expect(find.text('文件已保存，写入内容已重新读取并校验'), findsOneWidget);
+    expect(find.text('文件已保存'), findsOneWidget);
     expect(files.prepared, 1);
     expect(files.saved, 2);
   });
@@ -109,8 +118,11 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('ble-share-full-file')));
     await tester.pumpAndSettle();
-    expect(find.text('已打开系统分享面板。请以接收端实际收到文件为准。'), findsOneWidget);
-    expect(find.text('文件已保存，写入内容已重新读取并校验'), findsNothing);
+    expect(find.text('已打开分享面板，请选择接收人。'), findsOneWidget);
+    expect(find.text('文件已保存'), findsNothing);
+    expect(find.text('复制短摘要'), findsNothing);
+    await tester.tap(find.text('诊断详情与复制'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('ble-final-file-sha256')), findsOneWidget);
   });
 }

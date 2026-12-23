@@ -72,6 +72,22 @@ final class HttpRequestDiagnostics extends Interceptor {
       final trace = options.extra[_key];
       if (trace is! _HttpTrace || trace.finished) return;
       trace.finished = true;
+      final body = response?.data;
+      final nested = body is Map ? body['error'] : null;
+      final code = body is Map ? body['error_code'] ?? body['code'] ?? (nested is Map ? nested['code'] : null) : null;
+      const allowed = {
+        'cache_budget_busy',
+        'detail_required',
+        'asset_not_ready',
+        'cache_source_unavailable',
+        'cache_source_changed',
+        'cache_capacity_blocked',
+        'detail_not_stable',
+        'detail_sequence_stale',
+        'session_expired',
+        'queue_full',
+        'publication_recovery',
+      };
       final responseId = response?.headers.map['x-request-id']?.firstOrNull;
       _emit({
         'event': 'http_request_finished',
@@ -82,7 +98,7 @@ final class HttpRequestDiagnostics extends Interceptor {
         'response_request_id': responseId != null && isRequestUuid(responseId) ? responseId.toLowerCase() : null,
         'outcome': error != null || (response?.statusCode ?? 0) >= 400 ? 'failed' : 'ok',
         'error_class': error?.type.name,
-        'error_code': error?.type.name ?? ((response?.statusCode ?? 0) >= 400 ? 'http_error' : null),
+        'error_code': allowed.contains(code) ? code : error?.type.name ?? ((response?.statusCode ?? 0) >= 400 ? 'http_error' : null),
         'cancelled': error?.type == DioExceptionType.cancel,
         'timeout': const {DioExceptionType.connectionTimeout, DioExceptionType.sendTimeout, DioExceptionType.receiveTimeout}.contains(error?.type),
       });
@@ -102,6 +118,7 @@ final class HttpRequestDiagnostics extends Interceptor {
     if (uri.path == '/health' || uri.path == '/healthz') return uri.path;
     if (segments.length < 3 || segments[0] != 'api' || segments[1] != 'v1') return '/{asset_or_unknown}';
     const roots = {
+      'history-management',
       'device',
       'projects',
       'files',
@@ -128,6 +145,14 @@ final class HttpRequestDiagnostics extends Interceptor {
     };
     if (!roots.contains(segments[2])) return '${ApiEndpoints.apiV1Prefix}/{unknown}';
     const literals = {
+      'storage',
+      'detail-sessions',
+      'prepare',
+      'viewed',
+      'record-states',
+      'query',
+      'policy',
+      'archived-copy-history',
       'current',
       'status',
       'pair',

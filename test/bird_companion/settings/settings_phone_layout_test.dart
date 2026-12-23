@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:aves/bird_companion/features/review/presentation/widgets/photo_filmstrip.dart';
+
 import 'package:aves/bird_companion/app/theme/app_theme.dart';
 import 'package:aves/bird_companion/features/settings/presentation/bird_settings_controller.dart';
 import 'package:aves/bird_companion/features/settings/presentation/pages/copy_backup_settings_page.dart';
@@ -67,6 +69,8 @@ void main() {
     await reveal(find.text('连接安全'));
     await open(DisplaySettingsPage(controller: controller));
     await reveal(find.byKey(const Key('display-reset')));
+    await open(const HelpCenterPage());
+    await reveal(find.text('查看用户指南'));
     await open(PhotoSettingsPage(controller: controller));
     await reveal(find.byKey(const Key('photo-default-filter')));
     await open(CopyBackupSettingsPage(controller: controller));
@@ -78,19 +82,19 @@ void main() {
     expect(find.textContaining('XMP'), findsOneWidget);
     await reveal(find.byKey(const Key('copy-naming-policy')));
     await open(const NetworkDiagnosticsPage());
-    expect(find.text('盒子会话'), findsNothing);
+    expect(find.text('手机与盒子'), findsNothing);
     final details = find.byKey(const Key('network-details'));
     await reveal(details);
     await tester.tap(details);
     await tester.pumpAndSettle();
-    await reveal(find.text('实时状态更新'));
+    await reveal(find.text('状态更新'));
   });
 
   testWidgets('display options stay beside their labels at standard phone width', (tester) async {
     final controller = BirdSettingsController();
     addTearDown(controller.dispose);
     await _pumpPhone(tester, DisplaySettingsPage(controller: controller));
-    for (final pair in {'每行照片数': '4列', '连拍缩略图大小': '中'}.entries) {
+    for (final pair in {'每行照片数': '4列', '连拍小图大小': '中'}.entries) {
       final label = tester.getCenter(find.text(pair.key));
       final choice = tester.getCenter(find.text(pair.value));
       expect(choice.dx, greaterThan(label.dx));
@@ -102,6 +106,78 @@ void main() {
     await tester.tap(find.text('大'));
     await tester.pumpAndSettle();
     expect(controller.thumbnailSize.label, '大');
+  });
+
+  testWidgets('burst size changes the filmstrip, leaves album alone and resets to medium', (tester) async {
+    final controller = BirdSettingsController();
+    addTearDown(controller.dispose);
+    await _pumpPhone(tester, DisplaySettingsPage(controller: controller));
+    final album = find.byKey(const Key('display-album-preview'));
+    final original = tester.getSize(album);
+    final frames = find.byType(PhotoFilmstripFrame);
+    final medium = tester.getSize(frames.first);
+    expect(medium.height, 48);
+    for (final option in ['小', '大']) {
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+      final shots = find.descendant(of: frames, matching: find.byType(Image));
+      final sources = tester.widgetList<Image>(shots).map((image) => (image.image as AssetImage).assetName);
+      expect(sources.toSet(), hasLength(frames.evaluate().length));
+      expect(find.descendant(of: frames, matching: find.byType(Opacity)), findsNothing);
+      final size = tester.getSize(frames.first);
+      expect(size.height, option == '小' ? 40 : 66);
+      expect(size.width, option == '小' ? lessThan(medium.width) : greaterThan(medium.width));
+      expect(tester.getSize(album), original);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.tap(find.text('保留或弃用后自动翻页'));
+    await tester.pumpAndSettle();
+    expect(controller.autoAdvance, isFalse);
+    await tester.tap(find.byKey(const Key('display-reset')));
+    await tester.pumpAndSettle();
+    expect(controller.autoAdvance, isTrue);
+    expect(tester.getSize(frames.first), medium);
+  });
+
+  testWidgets('album preview follows columns, marks and reset without loading user photos', (tester) async {
+    final controller = BirdSettingsController();
+    addTearDown(controller.dispose);
+    await _pumpPhone(tester, DisplaySettingsPage(controller: controller));
+    final preview = find.byKey(const Key('display-album-preview'));
+    final images = find.descendant(of: preview, matching: find.byType(Image));
+    Finder mark(String state) => find.descendant(of: preview, matching: find.byKey(ValueKey('photo-status-$state')));
+    const states = ['keep', 'pending', 'discard', 'featured', 'keep'];
+    expect(images, findsNWidgets(4));
+    expect(tester.widgetList<Image>(images).map((image) => (image.image as AssetImage).assetName.split('/').last), ['kingfisher.webp', 'sandpiper.webp', 'warbler.webp', 'egret.webp']);
+    final original = tester.getSize(images.first);
+    expect(original.width / original.height, closeTo(.78, .001));
+    expect(tester.getTopLeft(images.at(1)).dx - tester.getTopRight(images.first).dx, closeTo(6, .01));
+    for (final count in [3, 5]) {
+      await tester.tap(find.text('$count列'));
+      await tester.pumpAndSettle();
+      expect(images, findsNWidgets(count));
+      expect(tester.widgetList<Image>(images).map((image) => image.image).toSet(), hasLength(count));
+      expect(tester.getSize(images.first).width, count == 3 ? greaterThan(original.width) : lessThan(original.width));
+      expect(tester.getTopLeft(images.first).dy, tester.getTopLeft(images.last).dy);
+      for (final state in states.toSet()) {
+        expect(mark(state), findsNWidgets(states.take(count).where((value) => value == state).length));
+      }
+    }
+    await tester.tap(find.byKey(const Key('display-rating-overlay')));
+    await tester.pumpAndSettle();
+    for (final state in states.toSet()) {
+      expect(mark(state), findsNothing);
+    }
+    expect(find.text('4.8'), findsNothing);
+    expect(images, findsNWidgets(5));
+    await tester.tap(find.byKey(const Key('display-reset')));
+    await tester.pumpAndSettle();
+    expect(images, findsNWidgets(4));
+    for (final state in states.toSet()) {
+      expect(mark(state), findsOneWidget);
+    }
+    expect(find.text('4.8'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('approved display and copy actions are visible on first phone screen', (
@@ -141,7 +217,17 @@ void main() {
     expect(find.byKey(const Key('logs-export-package')), findsOneWidget);
 
     await _pumpPhone(tester, const HelpCenterPage());
-    _expectInFirstScreen(tester, find.byKey(const Key('help-support-hours')));
+    final search = find.byKey(const Key('help-search'));
+    _expectInFirstScreen(tester, search);
+    final left = tester.getTopLeft(search).dx;
+    for (final label in ['常见问题', '连接不上设备', '更多帮助', '整理问题描述']) {
+      expect(tester.getTopLeft(find.text(label)).dx, closeTo(left, 1));
+    }
+    await tester.enterText(search, '相机卡');
+    await tester.pumpAndSettle();
+    expect(find.text('搜索结果'), findsOneWidget);
+    expect(find.text('读不到相机卡'), findsOneWidget);
+    expect(find.text('连接不上设备'), findsNothing);
   });
 }
 

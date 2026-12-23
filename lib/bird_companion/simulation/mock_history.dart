@@ -21,6 +21,11 @@ class MockHistory {
   List get _protected => state['protected'] as List;
   List get _deleted => state['deleted'] as List;
   List get _cleared => state['cleared'] as List;
+  Map<String, dynamic> withPreviewCounts(Map<String, dynamic> row) => {
+    ...row,
+    'preview_count': _cleared.contains(row['project_id']) ? 0 : min(12, row['total_files'] as int),
+    'thumbnail_count': row['total_files'],
+  };
   bool hidden(String id) => _deleted.contains(id);
   static const _size = 1024 * 1024;
   String _token() => List.generate(32, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
@@ -141,7 +146,7 @@ class MockHistory {
         int count = 0, photos = 0, marks = 0, exempt = 0;
         for (final id in requested) {
           final p = ids[id];
-          if (p == null || p['state'] == 'analyzing' || (deleting && !id.toString().startsWith('mock-batch-history-'))) {
+          if (p == null || const {'analyzing', 'running', 'importing', 'queued', 'waiting', 'paused', 'copying', 'generating'}.contains(p['state']) || p['active_job_id'] != null) {
             blocked.add({'project_id': id, 'reason': p == null ? 'not_found' : 'busy'});
             continue;
           }

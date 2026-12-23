@@ -47,7 +47,7 @@ class PhotoSettingsPage extends StatelessWidget {
                 ),
                 BirdSettingsRow(
                   key: const Key('photo-default-filter'),
-                  title: '筛选默认条件',
+                  title: '默认筛选',
                   minHeight: 64,
                   onTap: () => _showDefaultFilterSheet(context),
                   trailing: Row(
@@ -179,14 +179,14 @@ class PhotoSettingsPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '新打开相册的默认筛选',
+                  '默认筛选',
                   style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 const Text(
-                  '已保存的相册视图仍优先恢复，不会被默认条件覆盖。',
+                  '看过的相册会沿用上次的筛选。',
                   style: TextStyle(color: SettingsTypography.secondary),
                 ),
                 const SizedBox(height: AppSpacing.sm),

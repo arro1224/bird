@@ -18,6 +18,124 @@ const _passwordKey = ValueKey('wifi-password');
 const _scanAccepted = CommandAccepted(operationId: 'op_scan', desiredMode: ProvisioningNetworkMode.infrastructureSta, provisioningMethod: ProvisioningMethod.bleScanSelection);
 
 void main() {
+  testWidgets('device Wi-Fi distinguishes the current box network from the editable target', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    StaNetworkConfiguration? sent;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          appBar: AppBar(title: const Text('给盒子连 Wi-Fi')),
+          body: StaNetworkForm(
+            phoneWifi: const PhoneWifiSsid.readable('BirdLab-5G'),
+            boxCurrentSsid: 'DemoHome',
+            onContinueOnCurrentNetwork: () => fail('must not check the old network when joining a new one'),
+            onRefreshPhoneWifi: () {},
+            onScan: () {},
+            onSubmit: (value) => sent = value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('DemoHome'), findsOneWidget);
+    expect(find.text('手机当前 Wi-Fi'), findsOneWidget);
+    expect(_text(tester, _ssidKey), 'BirdLab-5G');
+    expect(find.byKey(const ValueKey('wifi-continue-current')), findsNothing);
+    expect(find.text('更多设置'), findsOneWidget);
+    final action = find.text('让盒子连接此网络');
+    expect(action.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('DemoHome')).dy, lessThan(tester.getTopLeft(find.byKey(_ssidKey)).dy));
+    await tester.enterText(find.byKey(_passwordKey), 'test-password');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(sent?.ssid, 'BirdLab-5G');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone hotspot verifies the current network before opening credentials', (tester) async {
+    var checks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StaNetworkForm(initialNetworkKind: StaNetworkKind.thisPhoneHotspot, boxCurrentSsid: 'OPPO', onContinueOnCurrentNetwork: () => checks++, onSubmit: (_) => fail('must verify without sending credentials')),
+        ),
+      ),
+    );
+    expect(find.byKey(_passwordKey), findsNothing);
+    await tester.tap(find.text('验证并继续'));
+    expect(checks, 1);
+    await tester.tap(find.text('切换网络或重新输入密码'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_passwordKey), findsOneWidget);
+  });
+
+  testWidgets('matching phone and box names require an explicit connection check or password entry', (tester) async {
+    int checks = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StaNetworkForm(
+            boxCurrentSsid: 'BirdLab',
+            phoneWifi: const PhoneWifiSsid.readable('BirdLab'),
+            onContinueOnCurrentNetwork: () => checks++,
+            onSubmit: (_) => fail('must not submit a password automatically'),
+          ),
+        ),
+      ),
+    );
+    expect(checks, 0);
+    expect(find.byKey(_passwordKey), findsNothing);
+    await tester.tap(find.text('验证并继续'));
+    expect(checks, 1);
+    await tester.tap(find.text('切换网络或重新输入密码'));
+    await tester.pumpAndSettle();
+    expect(_text(tester, _ssidKey), 'BirdLab');
+    expect(_text(tester, _passwordKey), isEmpty);
+    expect(find.text('验证并继续'), findsNothing);
+  });
+
+  testWidgets('small screen and enlarged text keep the main action accessible before opening advanced options', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          appBar: AppBar(title: const Text('给盒子连 Wi-Fi')),
+          body: StaNetworkForm(phoneWifi: const PhoneWifiSsid.readable('BirdLab'), onRefreshPhoneWifi: () {}, onScan: () {}, onSubmit: (_) => fail('empty password')),
+        ),
+      ),
+    );
+    expect(find.text('让盒子连接此网络').hitTestable(), findsOneWidget);
+    expect(find.text('隐藏网络'), findsNothing);
+    await tester.tap(find.text('让盒子连接此网络'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 Wi-Fi 密码'), findsOneWidget);
+    await tester.enterText(find.byKey(_passwordKey), 'demo-password');
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 Wi-Fi 密码'), findsNothing);
+    await tester.tap(find.byTooltip('显示密码'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(_passwordKey)).obscureText, isFalse);
+    await tester.enterText(find.byKey(_ssidKey), 'Other');
+    await tester.pumpAndSettle();
+    expect(_text(tester, _passwordKey), isEmpty);
+    expect(tester.widget<TextField>(find.byKey(_passwordKey)).obscureText, isTrue);
+    await tester.ensureVisible(find.text('更多设置'));
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('隐藏网络'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('late phone read preserves typing until explicit use and never submits', (tester) async {
     final phone = _Phone();
     final pending = Completer<PhoneWifiSsid>();
@@ -31,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_text(tester, _ssidKey), 'My-edited-network');
     expect(_text(tester, _passwordKey), 'draft-password');
-    expect(find.textContaining('09:10:11'), findsOneWidget);
+    expect(find.textContaining('手机已连接 Phone-network'), findsOneWidget);
     expect(repository.calls, isNot(contains('setStaConfig')));
     await tester.tap(find.text('使用此名称'));
     await tester.pump();
@@ -51,7 +169,9 @@ void main() {
     expect(_text(tester, _ssidKey), 'Phone-network');
     expect(_text(tester, _passwordKey), 'draft-password');
     expect(find.textContaining('系统定位已关闭'), findsOneWidget);
-    expect(find.textContaining('名称来源：手机 Wi-Fi'), findsOneWidget);
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('wifi-name-evidence')), findsOneWidget);
     phone.next = () async => const PhoneWifiSsid.readable('New-network');
     await tester.tap(find.byKey(const ValueKey('wifi-refresh-phone')));
     await tester.pumpAndSettle();
@@ -99,7 +219,7 @@ void main() {
     expect(find.byKey(const ValueKey('wifi-hotspot-hint')), findsOneWidget);
     await tester.enterText(find.byKey(_ssidKey), 'OPPO-personal-hotspot');
     await tester.enterText(find.byKey(_passwordKey), 'hotspot-password');
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     expect(repository.lastStaObservation?.networkKind, StaNetworkKind.thisPhoneHotspot);
     expect(repository.lastStaObservation?.selectionMethod, WifiSelectionMethod.manual);
@@ -116,7 +236,7 @@ void main() {
       expect(find.byKey(const ValueKey('wifi-hotspot-hint')), findsNothing);
       await tester.enterText(find.byKey(_ssidKey), 'Manual-target');
       await tester.enterText(find.byKey(_passwordKey), 'manual-password');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pump();
       expect(repository.lastStaObservation?.networkKind, StaNetworkKind.router);
       expect(repository.lastStaObservation?.passwordProvided, isTrue);
@@ -132,31 +252,48 @@ void main() {
     await tester.enterText(find.byKey(_passwordKey), 'typed-password');
     await cubit.scanWifi();
     await tester.pump();
-    expect(tester.widget<TextField>(find.byKey(_ssidKey)).controller, same(controller));
-    expect(_text(tester, _passwordKey), 'typed-password');
+    expect(find.text('让盒子连接此网络'), findsNothing);
     expect(tester.widget<StaNetworkForm>(find.byType(StaNetworkForm)).scanStatus, WifiFormScanStatus.scanning);
     repository.emitEvent(_batch([_network('AA:00:00:00:00:01'), _network('AA:00:00:00:00:02', security: WifiSecurity.wpa3Personal), _network('AA:00:00:00:00:03')]));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('返回填写'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(_ssidKey)).controller, same(controller));
     expect(_text(tester, _ssidKey), 'Typed-target');
     expect(_text(tester, _passwordKey), 'typed-password');
+    await tester.tap(find.text('选择其他 Wi-Fi'));
+    await tester.pump();
+    repository.emitEvent(_batch([_network('AA:00:00:00:00:01'), _network('AA:00:00:00:00:02', security: WifiSecurity.wpa3Personal), _network('AA:00:00:00:00:03')]));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:01')));
     await tester.pump();
     expect(_text(tester, _ssidKey), 'Same-name');
     expect(_text(tester, _passwordKey), isEmpty);
     await tester.enterText(find.byKey(_passwordKey), 'first-ap-password');
+    await tester.tap(find.text('换一个网络'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:01')));
     await tester.pump();
     expect(_text(tester, _passwordKey), 'first-ap-password');
+    await tester.tap(find.text('换一个网络'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:03')));
     await tester.pump();
     expect(_text(tester, _passwordKey), isEmpty);
     await tester.enterText(find.byKey(_passwordKey), 'same-security-other-ap-password');
+    await tester.tap(find.text('换一个网络'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:02')));
     await tester.pump();
     expect(_text(tester, _passwordKey), isEmpty);
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('wifi-security-wpa3Personal')), findsOneWidget);
     await tester.enterText(find.byKey(_passwordKey), 'second-ap-password');
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     expect(repository.lastStaObservation?.selectionMethod, WifiSelectionMethod.scanResult);
     expect(repository.lastStaObservation?.hasBssid, isTrue);
@@ -170,16 +307,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(_ssidKey), 'Hidden-target');
     await tester.enterText(find.byKey(_passwordKey), 'hidden-password');
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('隐藏网络'));
     repository.scanFailure = true;
     await cubit.scanWifi();
     await tester.pumpAndSettle();
     expect(find.textContaining('搜索失败'), findsOneWidget);
+    await tester.tap(find.text('返回填写'));
+    await tester.pumpAndSettle();
+
     expect(_text(tester, _passwordKey), 'hidden-password');
     repository.scanFailure = false;
     await cubit.scanWifi();
     await tester.pump();
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    expect(find.text('让盒子连接此网络'), findsNothing);
     expect(repository.calls, isNot(contains('setStaConfig')));
     await cubit.cancelWifiScan();
     repository.emitEvent(
@@ -192,13 +334,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('已取消搜索'), findsOneWidget);
+    await tester.tap(find.text('返回填写'));
+    await tester.pumpAndSettle();
+
     expect(_text(tester, _ssidKey), 'Hidden-target');
     expect(_text(tester, _passwordKey), 'hidden-password');
     await cubit.scanWifi();
     repository.emitEvent(_batch([]));
     await tester.pumpAndSettle();
-    expect(find.textContaining('未发现附近 Wi-Fi'), findsOneWidget);
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    expect(find.textContaining('附近没有找到 Wi-Fi'), findsOneWidget);
+    await tester.tap(find.text('返回填写'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     expect(repository.lastStaObservation?.hidden, isTrue);
     expect(repository.lastStaObservation?.hasBssid, isFalse);
@@ -215,6 +363,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:01')));
     await tester.pump();
+    await tester.tap(find.text('返回填写'));
+    await tester.pumpAndSettle();
     expect(_text(tester, _ssidKey), 'Typed-target');
     expect(_text(tester, _passwordKey), 'typed-password');
     expect(repository.calls, isNot(contains('setStaConfig')));
@@ -231,6 +381,8 @@ void main() {
       ),
     );
     await tester.enterText(find.byKey(_passwordKey), 'old-password');
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('wifi-security-wpa2Personal')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('开放网络').last);
@@ -243,7 +395,7 @@ void main() {
     expect(_text(tester, _passwordKey), isEmpty);
     await tester.enterText(find.byKey(_ssidKey), 'Edited-target');
     await tester.enterText(find.byKey(_passwordKey), 'new-password');
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     await tester.pump();
     expect(submitted?.ssid, 'Edited-target');
     expect(submitted?.bssid, isNull);
@@ -266,8 +418,10 @@ void main() {
       ),
     );
     expect(_text(tester, _ssidKey), 'Phone-read');
-    expect(find.textContaining('盒子记录，不代表手机当前连接'), findsOneWidget);
-    expect(find.textContaining('09:10:11'), findsNWidgets(2));
+    await tester.tap(find.text('更多设置'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('wifi-box-saved')), findsOneWidget);
+    expect(find.textContaining('09:10:11'), findsOneWidget);
   });
 
   testWidgets('scan-only capability requires explicit selection before submit', (tester) async {
@@ -286,13 +440,14 @@ void main() {
         ),
       ),
     );
-    expect(tester.widget<TextField>(find.byKey(_ssidKey)).readOnly, isTrue);
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    expect(find.byKey(_ssidKey), findsNothing);
+    expect(find.text('让盒子连接此网络'), findsNothing);
     expect(submitted, isNull);
     await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:01')));
     await tester.pump();
+    expect(tester.widget<TextField>(find.byKey(_ssidKey)).readOnly, isTrue);
     await tester.enterText(find.byKey(_passwordKey), 'scan-password');
-    await tester.tap(find.text('连接此 Wi-Fi'));
+    await tester.tap(find.text('让盒子连接此网络'));
     expect(submitted?.selectionMethod, WifiSelectionMethod.scanResult);
   });
 
@@ -336,6 +491,9 @@ void main() {
     repository.pendingScan!.complete(_scanAccepted);
     await scan;
     repository.emitEvent(_batch([_network('AA:00:00:00:00:01')]));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('搜索失败'), findsOneWidget);
+    await tester.tap(find.text('返回填写'));
     await tester.pumpAndSettle();
     expect(_text(tester, _ssidKey), 'Timeout-draft');
     expect(_text(tester, _passwordKey), 'timeout-password');

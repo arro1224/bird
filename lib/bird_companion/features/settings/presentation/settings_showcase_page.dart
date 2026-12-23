@@ -142,7 +142,7 @@ class _SettingsShowcasePageState extends State<SettingsShowcasePage> {
                         ),
                         _HomeItem(
                           key: const Key('showcase-photo-settings'),
-                          title: '照片处理',
+                          title: '照片设置',
                           icon: Icons.tune_rounded,
                           onTap: () => _open(_SettingsPage.photos),
                         ),

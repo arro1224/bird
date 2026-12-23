@@ -26,24 +26,9 @@ class DiagnosticRecordsPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ArticleSection('操作失败', '某项功能未能完成，但应用仍可继续使用。连接或配网失败时，可导出手机诊断包，查看本机保留的扫描和连接过程。'),
-              _ArticleSection('应用崩溃', '应用意外关闭或被系统终止。崩溃记录由手机系统管理，本应用不提供历史崩溃列表。', last: true),
-            ],
-          ),
-        ),
-        SizedBox(height: AppSpacing.md),
-        BirdSettingsCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline_rounded, color: AppColors.forestPrimary),
-              SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '手机诊断包不是错误/崩溃历史记录，也不包含盒子运行日志。盒子日志需单独从设备导出。',
-                  style: TextStyle(color: SettingsTypography.secondary, height: 1.45),
-                ),
-              ),
+              _ArticleSection('连不上盒子', '在「系统与日志」导出手机诊断包，里面有最近的连接记录。'),
+              _ArticleSection('盒子工作异常', '连上盒子后，选择「导出盒子运行日志」。'),
+              _ArticleSection('应用意外退出', '请重新打开应用。手机诊断包不包含闪退记录。', last: true),
             ],
           ),
         ),
@@ -196,7 +181,7 @@ class OpenSourceLicensesPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '本应用使用的开源组件及其许可文本由 Flutter 根据实际依赖生成。',
+                '在这里可以查看拍鸟伴侣使用的开源软件及其许可。',
                 style: TextStyle(color: SettingsTypography.secondary, height: 1.5),
               ),
               const SizedBox(height: AppSpacing.md),

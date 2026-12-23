@@ -41,10 +41,15 @@ void main() {
       await request.drain<void>();
       if (request.uri.path.contains('slow-id')) await Future<void>.delayed(const Duration(milliseconds: 250));
       try {
-        request.response.statusCode = request.uri.path.endsWith('/busy') ? 503 : 200;
+        final storage = request.uri.path.endsWith('/history-management/storage');
+        request.response.statusCode = storage
+            ? 409
+            : request.uri.path.endsWith('/busy')
+            ? 503
+            : 200;
         request.response.headers.contentType = ContentType.json;
         if (request.headers.value('x-request-id') case final id?) request.response.headers.set('X-Request-Id', id.toUpperCase());
-        request.response.write('{"data":{"healthy":true,"items":[],"body":"response-secret"}}');
+        request.response.write(storage ? '{"error_code":"cache_budget_busy","details":"sensitive-detail"}' : '{"data":{"healthy":true,"items":[],"body":"response-secret"}}');
         await request.response.close();
       } catch (_) {
         /* The timed-out client may already have closed. */
@@ -62,6 +67,17 @@ void main() {
     await client.dispose();
     await server.close(force: true);
     await recorder.dispose();
+  });
+
+  test('history storage records busy status, correlation and no response content', () async {
+    await expectLater(client.get('/api/v1/history-management/storage'), throwsA(isA<ApiException>()));
+    final snapshot = await recorder.snapshot();
+    final finished = (snapshot['events'] as List).firstWhere((e) => e['event'] == 'http_request_finished');
+    expect(finished['error_code'], 'cache_budget_busy');
+    expect(finished['http_status'], 409);
+    expect(finished['route'], '/api/v1/history-management/storage');
+    expect(finished['response_request_id'], requests.single['request_id']);
+    expect(jsonEncode(snapshot), isNot(contains('sensitive-detail')));
   });
 
   test('real network attempts get distinct UUIDs while write retries keep their idempotency key; no sensitive values are logged', () async {

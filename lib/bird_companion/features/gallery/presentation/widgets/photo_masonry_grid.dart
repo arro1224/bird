@@ -8,16 +8,19 @@ typedef PhotoMasonryItemBuilder =
       int index,
     );
 
-/// A lazy three-column photo sliver with a stable, uniform tile height.
+/// A lazy photo sliver with a stable, uniform tile height.
 class PhotoMasonryGrid extends StatelessWidget {
   const PhotoMasonryGrid({
     super.key,
     required this.photos,
     required this.itemBuilder,
     this.crossAxisCount = 3,
-    this.spacing = 6,
-    this.itemAspectRatio = .78,
+    this.spacing = defaultSpacing,
+    this.itemAspectRatio = defaultAspectRatio,
   });
+
+  static const defaultSpacing = 6.0;
+  static const defaultAspectRatio = .78;
 
   final List<PhotoSummary> photos;
   final PhotoMasonryItemBuilder itemBuilder;

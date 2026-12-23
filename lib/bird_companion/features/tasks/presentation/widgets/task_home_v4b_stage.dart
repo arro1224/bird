@@ -15,16 +15,16 @@ import 'package:flutter/material.dart';
 
 /// 首页主舞台 10 态映射（V5 纯白去卡片化，沿用原状态机语义）。
 enum TaskHomeStageMode {
-  offline,       // 01 未连接盒子
-  idle,          // 02 待命
-  organizing,    // 03 正在整理（导入 / AI 识别）
-  paused,        // 04 已暂停
-  needsReview,   // 05 等你挑片
-  readyToCopy,   // 06 可以存硬盘
-  copying,       // 07 正在存硬盘 / 备份
-  allSaved,      // 08 都存好了
-  safeEjected,   // 09 已安全断开
-  failed,        // 10 有异常
+  offline, // 01 未连接盒子
+  idle, // 02 待命
+  organizing, // 03 正在整理（导入 / AI 识别）
+  paused, // 04 已暂停
+  needsReview, // 05 等你挑片
+  readyToCopy, // 06 可以存硬盘
+  copying, // 07 正在存硬盘 / 备份
+  allSaved, // 08 都存好了
+  safeEjected, // 09 已安全断开
+  failed, // 10 有异常
 }
 
 /// 按真实任务状态解析当前首页唯一主焦点状态。
@@ -71,9 +71,9 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
   if (paused.isNotEmpty) {
     return TaskHomeStageSnapshot(mode: TaskHomeStageMode.paused, primaryTask: paused.first, activeBatch: batch);
   }
-  final pendingCount = tasks.fold<int>(0, (sum, t) => sum + (t.pendingReviewCount ?? 0));
-  if (pendingCount > 0) {
-    final target = tasks.firstWhere((t) => (t.pendingReviewCount ?? 0) > 0);
+  final target = tasks.where((t) => (batch == null || t.sourceBatchId == batch.id) && (t.pendingReviewCount ?? 0) > 0).firstOrNull;
+  final pendingCount = batch?.reviewCount ?? target?.pendingReviewCount ?? 0;
+  if (pendingCount > 0 && target != null) {
     return TaskHomeStageSnapshot(
       mode: TaskHomeStageMode.needsReview,
       primaryTask: target,
@@ -94,7 +94,7 @@ TaskHomeStageSnapshot resolveTaskHomeStage(
       if (batch != null && batch.reviewCount > 0) {
         return TaskHomeStageSnapshot(
           mode: TaskHomeStageMode.needsReview,
-          primaryTask: latestCompleted,
+          primaryTask: latestCompleted.sourceBatchId == batch.id ? latestCompleted : null,
           activeBatch: batch,
           pendingReviewCount: batch.reviewCount,
         );
@@ -282,8 +282,14 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               connectedLabel: 'K7 已连',
               connectedOk: true,
               middleText: () {
-                final count = snap.activeBatch?.totalFiles ?? active?.total ?? 0;
-                return count > 0 ? '卡 ${formatTaskCount(count)} 张' : null;
+                final card = widget.controller.sdCard;
+                return switch (card.state) {
+                  SdCardReadState.missing => '未插入相机卡',
+                  SdCardReadState.scanning => '正在读卡',
+                  SdCardReadState.readFailed => '读卡失败',
+                  SdCardReadState.empty => '空卡',
+                  SdCardReadState.detected => card.photoCount > 0 ? '卡 ${formatTaskCount(card.photoCount)} 张' : '已插卡',
+                };
               }(),
               storageText: formatV5StorageTelemetry(widget.defaultTargetStorage),
               storageAlert: widget.defaultTargetStorage != null && !widget.defaultTargetStorage!.online,
@@ -310,12 +316,8 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
         pendingCount: snap.pendingReviewCount,
         previewPhotos: widget.previewPhotos,
         onOpenReview: task != null
-            ? (widget.onOpenPendingPhotos != null
-                  ? () => widget.onOpenPendingPhotos!(task)
-                  : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null))
-            : (snap.activeBatch != null && widget.onOpenBatchReview != null
-                  ? () => widget.onOpenBatchReview!(snap.activeBatch!.id)
-                  : null),
+            ? (widget.onOpenPendingPhotos != null ? () => widget.onOpenPendingPhotos!(task) : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null))
+            : (snap.activeBatch != null && widget.onOpenBatchReview != null ? () => widget.onOpenBatchReview!(snap.activeBatch!.id) : null),
         onOpenRecommended: () {
           final bid = snap.activeBatch?.id ?? task?.sourceBatchId?.trim();
           if (bid == null || bid.isEmpty || widget.onOpenBatchRecommended == null) return null;
@@ -335,9 +337,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
   Widget _idleBody() {
     final storage = widget.defaultTargetStorage;
     // 顶部三方状态细带已展示目标盘余量，正文不重复复读同一容量数值。
-    final storageLine = storage != null && storage.online
-        ? '${storage.label} 已就绪，插卡整理后随时可存'
-        : '现在没有在运行的任务，插上相机卡就能开始';
+    final storageLine = storage != null && storage.online ? '${storage.label} 已就绪，插卡整理后随时可存' : '现在没有在运行的任务，插上相机卡就能开始';
     return Padding(
       key: const Key('task-empty-current'),
       padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 20, TaskUi.gutter, 20),
@@ -348,7 +348,10 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
             children: [
               Icon(Icons.sd_card_outlined, size: 18, color: TaskUi.brandInk),
               SizedBox(width: 6),
-              Text('等你插卡', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.brandInk)),
+              Text(
+                '等你插卡',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -379,9 +382,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
     final stopping = task.pendingCancellation;
     final activelyAdvancing = !waiting && !finishing && !stopping;
     final remaining = (task.total - task.processed).clamp(0, task.total);
-    final ratio = task.total > 0
-        ? (task.processed / task.total).clamp(0.0, 1.0)
-        : (task.progressPercent / 100.0).clamp(0.0, 1.0);
+    final ratio = task.total > 0 ? (task.processed / task.total).clamp(0.0, 1.0) : (task.progressPercent / 100.0).clamp(0.0, 1.0);
     final canPause = task.availableActions.contains(TaskAction.pause) && !finishing && !stopping;
     final canCancel = task.availableActions.contains(TaskAction.cancel) && !stopping;
     final batchName = task.sourceBatch?.trim().isNotEmpty == true ? task.sourceBatch!.trim() : (isCopy ? '存进硬盘' : '整理照片');
@@ -441,9 +442,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               ),
               const SizedBox(height: 4),
               Text(
-                task.total > 0
-                    ? '还剩 ${formatTaskCount(remaining)} 张${task.remainingMinutes != null ? ' · 约 ${task.remainingMinutes} 分钟' : ''}'
-                    : task.etaLabel,
+                task.total > 0 ? '还剩 ${formatTaskCount(remaining)} 张${task.remainingMinutes != null ? ' · 约 ${task.remainingMinutes} 分钟' : ''}' : task.etaLabel,
                 key: const Key('task-current-status'),
                 style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2),
               ),
@@ -513,7 +512,10 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
             children: [
               Icon(Icons.pause_circle_outline_rounded, size: 17, color: TaskUi.amber),
               SizedBox(width: 6),
-              Text('已暂停', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.amber)),
+              Text(
+                '已暂停',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: TaskUi.amber),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -530,9 +532,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
           TaskV4bPrimaryButton(
             key: Key('task-resume-${task.id}'),
             label: isCopy ? '继续存入' : '继续整理',
-            onPressed: task.availableActions.contains(TaskAction.resume)
-                ? () => _triggerControl(task, TaskAction.resume)
-                : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+            onPressed: task.availableActions.contains(TaskAction.resume) ? () => _triggerControl(task, TaskAction.resume) : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
           ),
           if (task.availableActions.contains(TaskAction.cancel)) ...[
             const SizedBox(height: 10),
@@ -550,15 +550,9 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
 
   Widget _readyToCopyBody(TaskSummary? task, BatchSummary? batch) {
     final storage = widget.defaultTargetStorage;
-    final sub = storage != null && storage.online
-        ? '准备存进 ${storage.label}${storage.availableBytes != null ? ' · 剩 ${formatV4bStorageBytes(storage.availableBytes!)}' : ''}'
-        : '可以一键存进外置硬盘';
-    final title = (batch?.name.trim().isNotEmpty == true)
-        ? batch!.name.trim()
-        : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
-    final readyCount = batch != null && batch.totalFiles > 0
-        ? (batch.keepCount > 0 ? batch.keepCount : batch.analyzedCount)
-        : ((task?.processed ?? 0) > 0 ? task!.processed : (task?.total ?? 0));
+    final sub = storage != null && storage.online ? '准备存进 ${storage.label}${storage.availableBytes != null ? ' · 剩 ${formatV4bStorageBytes(storage.availableBytes!)}' : ''}' : '可以一键存进外置硬盘';
+    final title = (batch?.name.trim().isNotEmpty == true) ? batch!.name.trim() : (task?.sourceBatch?.trim().isNotEmpty == true ? task!.sourceBatch!.trim() : '当前拍摄批次');
+    final readyCount = batch != null && batch.totalFiles > 0 ? (batch.keepCount > 0 ? batch.keepCount : batch.analyzedCount) : ((task?.processed ?? 0) > 0 ? task!.processed : (task?.total ?? 0));
     final batchId = batch?.id ?? task?.sourceBatchId?.trim();
     return Padding(
       padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 14, TaskUi.gutter, 14),
@@ -577,7 +571,10 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               ),
               const Icon(Icons.check_circle_outline_rounded, size: 15, color: TaskUi.brandInk),
               const SizedBox(width: 4),
-              const Text('可以存硬盘', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: TaskUi.brandInk)),
+              const Text(
+                '可以存硬盘',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: TaskUi.brandInk),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -594,7 +591,10 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              const Text('张已整理好', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.ink2)),
+              const Text(
+                '张已整理好',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: TaskUi.ink2),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -609,9 +609,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               photos: widget.previewPhotos,
               totalCount: readyCount > 0 ? readyCount : null,
               onTapPhoto: widget.onOpenPreviewPhoto,
-              onTapMore: batchId != null && batchId.isNotEmpty && widget.onOpenBatchReview != null
-                  ? () => widget.onOpenBatchReview!(batchId)
-                  : null,
+              onTapMore: batchId != null && batchId.isNotEmpty && widget.onOpenBatchReview != null ? () => widget.onOpenBatchReview!(batchId) : null,
             ),
           ],
           const SizedBox(height: 14),
@@ -620,9 +618,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
             label: '存进硬盘',
             onPressed: widget.onStartCopy ?? (widget.onOpenTask != null && task != null ? () => widget.onOpenTask!(task) : null),
           ),
-          if ((task != null && widget.onOpenGalleryForTask != null) ||
-              (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null) ||
-              widget.onCopyAllDirectly != null) ...[
+          if ((task != null && widget.onOpenGalleryForTask != null) || (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null) || widget.onCopyAllDirectly != null) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -640,8 +636,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
                       onPressed: () => widget.onOpenBatchRecommended!(batchId),
                     ),
                   ),
-                if (((task != null && widget.onOpenGalleryForTask != null) || (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null)) && widget.onCopyAllDirectly != null)
-                  const SizedBox(width: 10),
+                if (((task != null && widget.onOpenGalleryForTask != null) || (batchId != null && batchId.isNotEmpty && widget.onOpenBatchRecommended != null)) && widget.onCopyAllDirectly != null) const SizedBox(width: 10),
                 if (widget.onCopyAllDirectly != null)
                   Expanded(
                     child: TaskV4bSecondaryButton(
@@ -746,9 +741,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
               Expanded(
                 child: TaskV4bSecondaryButton(
                   label: '看照片',
-                  onPressed: widget.onOpenGalleryForTask != null
-                      ? () => widget.onOpenGalleryForTask!(task)
-                      : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+                  onPressed: widget.onOpenGalleryForTask != null ? () => widget.onOpenGalleryForTask!(task) : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
                 ),
               ),
               const SizedBox(width: 10),
@@ -786,9 +779,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
     final done = (task.processed - failed).clamp(0, task.processed);
     final canRetry = task.availableActions.contains(TaskAction.retry);
     final title = task.failureReason?.trim().isNotEmpty == true ? task.failureReason! : '读取或写入时暂时中断了';
-    final detail = task.total > 0
-        ? (failed > 0 ? '共 ${formatTaskCount(task.total)} 张，仅这 ${formatTaskCount(failed)} 张没完成。' : '共 ${formatTaskCount(task.total)} 张，本次未能完成。')
-        : '点下方查看详情或重试。';
+    final detail = task.total > 0 ? (failed > 0 ? '共 ${formatTaskCount(task.total)} 张，仅这 ${formatTaskCount(failed)} 张没完成。' : '共 ${formatTaskCount(task.total)} 张，本次未能完成。') : '点下方查看详情或重试。';
     final reassurance = done > 0 ? '其余 ${formatTaskCount(done)} 张都在硬盘里，原片没丢' : '相机卡上的原片都在，没有丢';
     return Padding(
       padding: const EdgeInsets.fromLTRB(TaskUi.gutter, 18, TaskUi.gutter, 18),
@@ -807,9 +798,7 @@ class _TaskHomeV4bStageState extends State<TaskHomeV4bStage> {
           TaskV4bPrimaryButton(
             key: Key('task-need-${task.id}'),
             label: canRetry ? (failed > 0 ? '重试这 ${formatTaskCount(failed)} 张' : '再试一次') : '查看原因',
-            onPressed: canRetry
-                ? () => _triggerControl(task, TaskAction.retry)
-                : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
+            onPressed: canRetry ? () => _triggerControl(task, TaskAction.retry) : (widget.onOpenTask != null ? () => widget.onOpenTask!(task) : null),
           ),
           const SizedBox(height: 10),
           TaskV4bSecondaryButton(

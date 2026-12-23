@@ -12,10 +12,18 @@ import 'fakes/fake_copy_environment.dart';
 void main() {
   test('job review counts and cancellation survive parsing and task mapping', () {
     final job = BirdJobStatus.fromJson(const {
-      'job_id': 'analysis', 'job_type': 'analysis', 'job_state': 'running',
-      'progress': 1, 'workflow_stage': 'finalizing', 'pending_review_count': 38,
-      'pending_cancellation': true, 'total_count': 40, 'finished_count': 40,
-      'failed_count': 0, 'skipped_count': 0, 'available_actions': <String>[],
+      'job_id': 'analysis',
+      'job_type': 'analysis',
+      'job_state': 'running',
+      'progress': 1,
+      'workflow_stage': 'finalizing',
+      'pending_review_count': 38,
+      'pending_cancellation': true,
+      'total_count': 40,
+      'finished_count': 40,
+      'failed_count': 0,
+      'skipped_count': 0,
+      'available_actions': <String>[],
     });
     final task = JobStatusViewAdapter.toTaskSummary(job)!;
     expect(task.pendingReviewCount, 38);
@@ -48,23 +56,33 @@ void main() {
     cubit.setConflictStrategy(ConflictStrategy.skip);
     await cubit.fetchPreview();
     GalleryArgs? args;
-    await tester.pumpWidget(MaterialApp(
-      onGenerateRoute: (settings) {
-        args = settings.arguments as GalleryArgs;
-        return MaterialPageRoute<void>(builder: (context) => Scaffold(body: TextButton(onPressed: () => Navigator.pop(context), child: const Text('返回复制'))));
-      },
-      home: BlocProvider.value(value: cubit, child: const CopyConfigFlow(batchId: 'batch')),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        onGenerateRoute: (settings) {
+          args = settings.arguments as GalleryArgs;
+          return MaterialPageRoute<void>(
+            builder: (context) => Scaffold(
+              body: TextButton(onPressed: () => Navigator.pop(context), child: const Text('返回复制')),
+            ),
+          );
+        },
+        home: BlocProvider.value(
+          value: cubit,
+          child: const CopyConfigFlow(batchId: 'batch'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('copy-content-next')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('开始复制'));
-    await tester.tap(find.text('开始复制'));
+    await tester.ensureVisible(find.text('开始存入'));
+    await tester.tap(find.text('开始存入'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('先去确认'));
     await tester.pumpAndSettle();
     expect(args?.batchId, 'batch');
-    expect(args?.initialQuery.keepState, 'pending');
+    expect(args?.initialQuery.recognitionState, 'needs_review');
+    expect(args?.initialQuery.keepState, isNull);
     expect(repo.createCalls, 0);
     await tester.tap(find.text('返回复制'));
     await tester.pumpAndSettle();
@@ -84,15 +102,23 @@ void main() {
     cubit.selectTarget('target');
     cubit.setConflictStrategy(ConflictStrategy.skip);
     await cubit.fetchPreview();
-    await tester.pumpWidget(MaterialApp(home: BlocProvider.value(value: cubit, child: const CopyConfigFlow(batchId: 'batch'))));
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: {'/copy-job-detail': (_) => const Scaffold(body: Text('复制进度'))},
+        home: BlocProvider.value(
+          value: cubit,
+          child: const CopyConfigFlow(batchId: 'batch'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('copy-content-next')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('开始复制'));
-    await tester.tap(find.text('开始复制'));
+    await tester.ensureVisible(find.text('开始存入'));
+    await tester.tap(find.text('开始存入'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('copy-pending-review-prompt')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('copy-pending-review-prompt')), matching: find.text('1 个文件还没定')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('copy-pending-review-prompt')), matching: find.text('1 个文件的鸟种待确认')), findsOneWidget);
     expect(repo.createCalls, 0);
     await tester.tap(find.byKey(const Key('copy-pending-review-keep-copying')));
     await tester.pumpAndSettle();
@@ -108,12 +134,20 @@ void main() {
     cubit.selectTarget('target');
     cubit.setConflictStrategy(ConflictStrategy.skip);
     await cubit.fetchPreview();
-    await tester.pumpWidget(MaterialApp(home: BlocProvider.value(value: cubit, child: const CopyConfigFlow(batchId: 'batch'))));
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: {'/copy-job-detail': (_) => const Scaffold(body: Text('复制进度'))},
+        home: BlocProvider.value(
+          value: cubit,
+          child: const CopyConfigFlow(batchId: 'batch'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('copy-content-next')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('开始复制'));
-    await tester.tap(find.text('开始复制'));
+    await tester.ensureVisible(find.text('开始存入'));
+    await tester.tap(find.text('开始存入'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('copy-pending-review-prompt')), findsNothing);
     expect(repo.createCalls, 1, reason: 'block=${cubit.state.submissionBlockReason}; notice=${cubit.state.planNotice}; active=${cubit.state.pageActive}; error=${cubit.state.error}');

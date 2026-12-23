@@ -119,6 +119,27 @@ void main() {
     return api.call('tasks/${ticket["task"]}');
   }
 
+  test('deleting latest idle batch advances current; preview cleanup retains the next batch', () async {
+    final batches = BatchApi(client);
+    final before = (await batches.current())!;
+    final plan = await api.plan(Cleaning.records, [before.id]);
+    final ticket = await api.submit(plan, false, false);
+    final result = await advance(ticket, 5);
+    expect(completedRecords(ticket, result), {before.id});
+    await api.finish(ticket['task']);
+    final latest = (await batches.current())!;
+    expect(latest.id, first);
+    expect((await batches.page()).items.first.id, first);
+    final clean = await api.plan(Cleaning.previews, [first]);
+    final t = await api.submit(clean, false, false);
+    await advance(t, 5);
+    final after = (await batches.current())!;
+    expect(after.id, first);
+    expect(after.totalFiles, latest.totalFiles);
+    expect(after.previewCount, 0);
+    expect(after.thumbnailCount, latest.thumbnailCount);
+  });
+
   test('delete only accepted subset, poll group and refresh authoritative history', () async {
     final p = await api.plan(Cleaning.records, [first, first, busy]);
     expect(p.ids, [first, busy]);
@@ -176,7 +197,7 @@ void main() {
     );
     final current = await BatchApi(client).current();
     expect(current, isNotNull);
-    expect((await api.plan(Cleaning.records, [current!.id])).allowed(true, true), isFalse);
+    expect((await api.plan(Cleaning.records, [current!.id])).allowed(true, true), isTrue);
     final plan = await api.plan(Cleaning.records, [busy]);
     expect(() => plan.body(true, true), throwsA(isA<HistoryNotice>()));
     expect((await api.call('tasks'))['items'], isEmpty);

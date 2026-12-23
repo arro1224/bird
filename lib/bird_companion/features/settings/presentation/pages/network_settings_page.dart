@@ -13,6 +13,7 @@ import 'package:aves/bird_companion/features/connection/presentation/direct_ap_h
 import 'package:aves/bird_companion/features/connection/presentation/network_provisioning_cubit.dart';
 import 'package:aves/bird_companion/features/connection/presentation/pages/direct_ap_handoff_panel.dart';
 import 'package:aves/bird_companion/features/connection/presentation/pages/network_provisioning_page.dart';
+import 'package:aves/bird_companion/features/connection/presentation/widgets/k7_device_artwork.dart';
 import 'package:aves/bird_companion/features/connection/data/platform/phone_wifi_platform.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_scaffold.dart';
 import 'package:aves/bird_companion/features/settings/presentation/widgets/bird_settings_card.dart';
@@ -186,7 +187,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
       _bleDisconnected = false;
       await _cubit.resumeAfterBleReconnect(info, handoffDirectAp: false, verifyBusiness: false, cancelToken: token, entryPoint: 'settings_ble_recovered');
       if (!mounted || generation != _controlGeneration || _deviceChanged) return;
-      if (_cubit.state.error != null) _controlError = '蓝牙已连接，网络状态读取未完成，请重试刷新。';
+      if (_cubit.state.error != null && !_statusUnconfirmed) _controlError = '暂时无法读取网络，请刷新重试。';
     } catch (error) {
       if (mounted && generation == _controlGeneration && !token.isCancelled) {
         final message = UserMessageMapper.fromError(error);
@@ -210,7 +211,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
     if (mounted) {
       setState(() {
         _recovering = false;
-        _controlError = timedOut ? '蓝牙恢复超时，当前网络连接保持原状，请重试。' : '已取消蓝牙恢复，当前网络连接保持原状。';
+        _controlError = timedOut ? '蓝牙恢复超时，当前网络连接保持原状，请重试。' : '已取消连接，当前网络连接保持原状。';
       });
     }
   }
@@ -241,73 +242,134 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
     }
   }
 
-  Widget _controlControls() {
-    final canRefresh = !_recovering && !_confirmingStop && !_openingWifiProvisioning && !_cubit.networkOperationBusy && !_deviceChanged && _deviceId != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(_bleDisconnected ? Icons.bluetooth_disabled_rounded : Icons.bluetooth_connected_rounded, color: AppColors.forestPrimary, size: 20),
-              const SizedBox(width: 8),
-              Expanded(child: Text(_bleDisconnected ? '蓝牙控制已断开' : '蓝牙控制已连接', style: Theme.of(context).textTheme.bodyMedium)),
-              if (!_recovering && !_bleDisconnected) IconButton(tooltip: '刷新蓝牙状态', onPressed: canRefresh ? _recoverControl : null, icon: const Icon(Icons.refresh_rounded, size: 20)),
-            ],
-          ),
-          if (_recovering) ...[
-            const Text('正在恢复蓝牙控制…'),
-            TextButton(onPressed: _cancelControl, child: const Text('取消蓝牙恢复')),
-          ] else if (_bleDisconnected)
-            TextButton(onPressed: canRefresh ? _recoverControl : null, child: const Text('恢复当前盒子蓝牙控制')),
-          if (_controlError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_controlError!)),
-        ],
+  Widget _primaryAction(String label, VoidCallback? onPressed) => SizedBox(
+    width: double.infinity,
+    child: FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.forestPrimary,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 58),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: SettingsTypography.item.copyWith(fontWeight: FontWeight.w600),
       ),
-    );
-  }
-
-  Widget _connectionCard({required String mode, required String connection, required bool online}) => BirdSettingsCard(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(child: _statusLine(Icons.router_outlined, '盒子网络', mode, online: mode != '未连接' && mode != '状态待确认')),
-          ],
-        ),
-        const SizedBox(height: 4),
-        _statusLine(online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined, '手机连接', connection, online: online),
-        const Divider(height: 12),
-        _controlControls(),
-      ],
+      child: Text(label, textAlign: TextAlign.center),
     ),
   );
 
-  Widget _statusLine(IconData icon, String label, String value, {required bool online}) {
-    final large = MediaQuery.textScalerOf(context).scale(16) > 18 || MediaQuery.sizeOf(context).width < 360;
-    final name = Text(label, style: const TextStyle(fontSize: 17, color: SettingsTypography.secondary));
-    final detail = Text(
-      value,
-      style: const TextStyle(fontSize: 18, color: SettingsTypography.ink, fontWeight: FontWeight.w600),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Icon(icon, size: 19, color: online ? AppColors.success : SettingsTypography.secondary),
-          const SizedBox(width: 9),
-          if (large)
+  Widget _controlControls() {
+    final canRefresh = !_recovering && !_confirmingStop && !_openingWifiProvisioning && !_cubit.networkOperationBusy && !_deviceChanged && _deviceId != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(_bleDisconnected ? Icons.bluetooth_disabled_rounded : Icons.bluetooth_connected_rounded, color: SettingsTypography.secondary, size: 22),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, detail]),
-            )
-          else ...[
-            SizedBox(width: 92, child: name),
-            Expanded(child: detail),
+              child: Text(
+                _recovering
+                    ? '正在连接蓝牙…'
+                    : _bleDisconnected
+                    ? '蓝牙已断开'
+                    : '蓝牙已连接',
+                style: SettingsTypography.body,
+              ),
+            ),
+            if (_recovering)
+              TextButton(onPressed: _cancelControl, child: const Text('取消连接'))
+            else if (!_bleDisconnected)
+              Tooltip(
+                message: '刷新蓝牙状态',
+                child: TextButton.icon(
+                  onPressed: canRefresh ? _recoverControl : null,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: const Text('刷新'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 6)),
+                ),
+              ),
           ],
+        ),
+        if (_controlError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_controlError!)),
+        if (_bleDisconnected && !_recovering) ...[
+          const SizedBox(height: 16),
+          const Text('设置 Wi-Fi 需要连接盒子的蓝牙。', key: ValueKey('wifi-needs-ble'), style: SettingsTypography.body),
+          const SizedBox(height: 12),
+          _primaryAction('重新连接蓝牙', canRefresh ? _recoverControl : null),
+        ],
+      ],
+    );
+  }
+
+  Widget _connectionCard({required String name, required String network, required String connection, required bool online}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          const ExcludeSemantics(child: K7DeviceArtwork(size: 82)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: SettingsTypography.title),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    Icon(online ? Icons.check_circle_rounded : Icons.link_off_rounded, size: 20, color: online ? AppColors.forestPrimary : SettingsTypography.secondary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(connection, style: SettingsTypography.body.copyWith(color: online ? AppColors.forestPrimary : SettingsTypography.secondary)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ],
       ),
+      const SizedBox(height: 14),
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            const Icon(Icons.wifi_rounded, size: 22, color: SettingsTypography.secondary),
+            const SizedBox(width: 10),
+            const Text('当前网络', style: SettingsTypography.body),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(network, textAlign: TextAlign.end, style: SettingsTypography.item),
+            ),
+          ],
+        ),
+      ),
+      _controlControls(),
+    ],
+  );
+
+  Widget _wifiActions({required bool switching}) {
+    final manual = _deviceInfo?.capabilities.wifiManual == true;
+    final scan = _deviceInfo?.capabilities.wifiScan == true;
+    if (!manual && !scan) return const SizedBox.shrink();
+    VoidCallback? open(WifiSettingsAction action) => _canOpenWifi ? () => _openWifiProvisioning(action) : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 32),
+        BirdSettingsSectionLabel(switching ? '更换盒子 Wi-Fi' : '让盒子连接 Wi-Fi'),
+        const SizedBox(height: 4),
+        if (manual) ...[
+          _primaryAction('使用手机当前 Wi-Fi', open(WifiSettingsAction.currentPhone)),
+          const SizedBox(height: 24),
+          const Text('其他连接方式', style: SettingsTypography.caption),
+          const SizedBox(height: 4),
+          _action('扫描二维码', Icons.qr_code_scanner_rounded, open(WifiSettingsAction.qr)),
+          if (scan) _action('搜索附近网络', Icons.wifi_find_rounded, open(WifiSettingsAction.scan)),
+          _action('手动输入 Wi-Fi', Icons.edit_outlined, open(WifiSettingsAction.manual), last: true),
+        ] else
+          _primaryAction('搜索附近网络', open(WifiSettingsAction.scan)),
+      ],
     );
   }
 
@@ -379,22 +441,38 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
             : NetworkMode.unknown);
     final modeLabel = switch (currentMode) {
       NetworkMode.directAp || NetworkMode.hotspot => '盒子热点',
-      NetworkMode.infrastructureSta => '路由器 Wi-Fi',
+      NetworkMode.infrastructureSta => switch (state.observedSta?.networkKind) {
+        StaNetworkKind.thisPhoneHotspot => '本机热点',
+        StaNetworkKind.otherPhoneHotspot => '其他手机热点',
+        StaNetworkKind.router => '路由器 Wi-Fi',
+        _ => 'Wi-Fi',
+      },
       NetworkMode.lan => '局域网',
       NetworkMode.manual => '手动地址',
       NetworkMode.qr => '扫码连接',
       NetworkMode.none => '未连接',
       NetworkMode.unknown => '状态待确认',
     };
-    final connectionDetail = businessOnline
-        ? 'App 已连接${device?.name.isNotEmpty == true ? ' · ${device!.name}' : ''}'
-        : currentMode == NetworkMode.none
-        ? '盒子当前未建立网络连接'
-        : currentMode == NetworkMode.unknown
-        ? '暂时无法读取盒子的连接方式'
-        : session?.device != null
-        ? '手机与盒子的连接已断开，请重新连接'
-        : '已找到盒子网络，还需确认手机是否连上盒子';
+    final deviceName = device?.name.trim();
+    final bleName = _deviceInfo?.deviceName.trim();
+    final name = deviceName != null && deviceName.isNotEmpty
+        ? deviceName
+        : bleName != null && bleName.isNotEmpty
+        ? bleName
+        : '拍鸟盒子';
+    // A hotspot can report a remembered router as well. Only show the active network.
+    final ssid = state.observedMode == ProvisioningNetworkMode.infrastructureSta && !_bleDisconnected && !_statusUnconfirmed ? state.observedSta?.ssid : null;
+    final network = _statusUnconfirmed || (_bleDisconnected && !businessOnline)
+        ? '状态待确认'
+        : ssid != null && ssid.trim().isNotEmpty
+        ? ssid
+        : modeLabel;
+    final connection = businessOnline
+        ? '手机已连接'
+        : session == null
+        ? '手机连接待确认'
+        : '手机未连接';
+    final direct = currentMode == NetworkMode.directAp || currentMode == NetworkMode.hotspot;
     Widget body;
     if (_deviceChanged) {
       body = const Center(child: Text('当前设备已切换，请返回后打开新设备的网络设置。'));
@@ -414,56 +492,23 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
           ),
         ],
       );
-    } else if (_deviceInfo != null || _wasDirect || terminal || _stopRequested) {
+    } else {
+      final reconnect = _deviceInfo == null && !_wasDirect && !terminal && !_stopRequested;
       body = ListView(
-        key: const Key('network-settings-direct-ap'),
+        key: reconnect ? const Key('network-settings-ble-reconnect') : const Key('network-settings-direct-ap'),
         padding: const EdgeInsets.all(AppSpacing.settingsPageHorizontal),
         children: [
           if (terminal) ...[
             BirdSettingsCard(child: _stopSummary()),
             const SizedBox(height: 12),
-            BirdSettingsCard(padding: EdgeInsets.zero, child: _controlControls()),
+            _controlControls(),
+            if (!_phoneRecovered) _action('重试验证旧网络', Icons.sync_rounded, _cubit.retryStoppedNetwork, last: true),
           ] else
-            _connectionCard(mode: modeLabel, connection: connectionDetail, online: businessOnline),
-          const SizedBox(height: AppSpacing.lg),
-          const BirdSettingsSectionLabel('连接 Wi-Fi'),
-          BirdSettingsCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                if (_bleDisconnected)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.bluetooth_disabled_rounded, size: 18, color: SettingsTypography.secondary),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Wi-Fi 设置需要蓝牙控制：请先在上方恢复当前盒子的蓝牙，再配置盒子要连接的 Wi-Fi。',
-                            key: ValueKey('wifi-needs-ble'),
-                            style: TextStyle(color: SettingsTypography.secondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (!_bleDisconnected && !_recovering && state.phase != NetworkProvisioningPhase.stoppingDirectAp) ...[
-                  if (_deviceInfo?.capabilities.wifiManual == true) _action('连接手机当前 Wi-Fi', Icons.wifi_rounded, _canOpenWifi ? () => _openWifiProvisioning(WifiSettingsAction.currentPhone) : null),
-                  if (_deviceInfo?.capabilities.wifiManual == true) _action('扫描 Wi-Fi 二维码', Icons.qr_code_scanner_rounded, _canOpenWifi ? () => _openWifiProvisioning(WifiSettingsAction.qr) : null),
-                  if (_deviceInfo?.capabilities.wifiScan == true) _action('搜索附近 Wi-Fi', Icons.wifi_find_rounded, _canOpenWifi ? () => _openWifiProvisioning(WifiSettingsAction.scan) : null),
-                  if (_deviceInfo?.capabilities.wifiManual == true) _action('手动输入 Wi-Fi', Icons.edit_outlined, _canOpenWifi ? () => _openWifiProvisioning(WifiSettingsAction.manual) : null, last: !terminal || _phoneRecovered),
-                ],
-                if (terminal && !_phoneRecovered) _action('重试验证旧网络', Icons.sync_rounded, _cubit.retryStoppedNetwork, last: true),
-              ],
-            ),
-          ),
-          if (state.phase == NetworkProvisioningPhase.readingNetworkStatus) const Text('正在读取盒子网络状态，读取完成后可选择网络。'),
-          if (_openingWifiProvisioning) const Text('正在打开 Wi-Fi 设置…'),
-          if (_cubit.canRetryNetworkStatus && state.phase == NetworkProvisioningPhase.failure)
-            TextButton(onPressed: _bleDisconnected || _recovering || _deviceChanged ? null : () => unawaited(_cubit.retryNetworkStatus()), child: const Text('重新读取网络状态')),
-          if (!terminal && (currentMode == NetworkMode.directAp || currentMode == NetworkMode.hotspot))
+            _connectionCard(name: name, network: network, connection: connection, online: businessOnline),
+          if (!_bleDisconnected && state.phase == NetworkProvisioningPhase.readingNetworkStatus) const Text('正在读取盒子网络状态，读取完成后可选择网络。'),
+          if (_statusUnconfirmed && !_bleDisconnected && !_recovering) TextButton(onPressed: () => unawaited(_cubit.retryNetworkStatus()), child: const Text('重新读取网络状态')),
+          if (!_bleDisconnected && !_recovering && state.phase != NetworkProvisioningPhase.stoppingDirectAp) _wifiActions(switching: currentMode == NetworkMode.infrastructureSta && !_statusUnconfirmed),
+          if (!terminal && direct)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Align(
@@ -479,18 +524,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
           if (state.phase == NetworkProvisioningPhase.stoppingDirectAp) const Text('正在停止盒子直连'),
           if (_stopRequested && state.recoveredMode == ProvisioningNetworkMode.directAp) const Text('停止直连未完成，盒子已恢复直连模式。可刷新蓝牙状态后重试，或选择其他 Wi-Fi。'),
           if (_stopRequested && state.confirmedMode == ProvisioningNetworkMode.directAp) const Text('盒子仍处于直连模式，可重新确认后停止。'),
-          if (!terminal && _bleDisconnected) const Text('停止直连需要蓝牙控制，请先恢复当前盒子的蓝牙。'),
-          if (!terminal && !_bleDisconnected && _recovering) const Text('正在读取盒子的网络状态，请稍候再停止直连。'),
-          if (!terminal && !_bleDisconnected && !_recovering && _cubit.networkOperationBusy && state.phase != NetworkProvisioningPhase.stoppingDirectAp) const Text('盒子网络操作正在进行，结束后可停止直连。'),
-          if (state.error != null) const Text('网络操作尚未验证完成，请重试或检查原 Wi-Fi 是否可用。'),
-        ],
-      );
-    } else {
-      body = ListView(
-        key: const Key('network-settings-ble-reconnect'),
-        padding: const EdgeInsets.all(AppSpacing.settingsPageHorizontal),
-        children: [
-          _connectionCard(mode: modeLabel, connection: '要查看网络状态，请先恢复蓝牙控制。', online: false),
+          if (state.error != null && _controlError == null && !_bleDisconnected && !_statusUnconfirmed) const Text('未能确认连接，请检查 Wi-Fi 后重试。'),
         ],
       );
     }
@@ -553,7 +587,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> with WidgetsB
                   canPop: !completing,
                   child: BirdSettingsScaffold(
                     title: switch (action) {
-                      WifiSettingsAction.currentPhone => '连接手机 Wi-Fi',
+                      WifiSettingsAction.currentPhone => '给盒子连 Wi-Fi',
                       WifiSettingsAction.qr => '扫码连接 Wi-Fi',
                       WifiSettingsAction.scan => '搜索 Wi-Fi',
                       WifiSettingsAction.manual => '手动连接 Wi-Fi',

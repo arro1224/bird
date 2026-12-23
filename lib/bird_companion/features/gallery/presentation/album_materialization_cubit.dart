@@ -155,6 +155,10 @@ class AlbumMaterializationCubit extends Cubit<AlbumMaterializationState> {
   }
 
   void _onDataChange(AppDataChange change) {
+    if (change is RecordsDeleted && change.deviceId == _requestedDeviceId && change.ids.contains(state.projectId)) {
+      _onDeviceChanged(null);
+      return;
+    }
     if (!state.preparing) return;
     if (change is AnalysisCompleted && change.projectId != state.projectId) {
       return;

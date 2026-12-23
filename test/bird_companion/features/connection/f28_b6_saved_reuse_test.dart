@@ -96,8 +96,7 @@ void main() {
     });
 
     test('a failed business verification does not report a usable network', () async {
-      final repository = FakeProvisioningRepository(networkStatus: _status())
-        ..verifyNetworkStatusError = const ProvisioningException(code: ProvisioningErrorCode.healthCheckFailed, retryable: true);
+      final repository = FakeProvisioningRepository(networkStatus: _status())..verifyNetworkStatusError = const ProvisioningException(code: ProvisioningErrorCode.healthCheckFailed, retryable: true);
       final cubit = NetworkProvisioningCubit(repository)..openWifiProvisioning(_info());
       addTearDown(() async {
         await cubit.close();
@@ -142,7 +141,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('wifi-ssid')), 'Office-wifi');
       await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'wrong-secret');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pumpAndSettle();
       expect(find.text('加入 Wi-Fi 失败'), findsOneWidget);
       expect(find.text('密码不正确'), findsOneWidget);
@@ -153,7 +152,7 @@ void main() {
       expect(_text(tester, const ValueKey('wifi-password')), isEmpty);
       expect(find.text('密码不正确'), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'correct-secret');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pumpAndSettle();
       expect(repository.calls.where((call) => call == 'setStaConfig'), hasLength(2));
     });
@@ -184,16 +183,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('wifi-result-AA:00:00:00:00:01')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'secret');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pumpAndSettle();
       expect(find.text('加入网络超时'), findsOneWidget);
       expect(find.text('加入 Wi-Fi 失败'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('wifi-retry-password')));
       await tester.pumpAndSettle();
       expect(_text(tester, const ValueKey('wifi-ssid')), 'Scanned');
-      expect(find.textContaining('上次确认的目标：AA:00:00:00:00:01'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wifi-retried-target')), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'secret2');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pumpAndSettle();
       expect(repository.lastStaObservation?.selectionMethod, WifiSelectionMethod.scanResult);
       expect(repository.lastStaObservation?.hasBssid, isTrue);
@@ -209,22 +208,32 @@ void main() {
         boxReadAt: DateTime(2026, 11, 30, 9, 30, 5),
         onContinueOnCurrentNetwork: () => continued++,
       );
-      expect(find.textContaining('盒子报告当前已连接：Box-wifi'), findsOneWidget);
+      expect(find.text('盒子当前连接'), findsOneWidget);
+      expect(find.text('Box-wifi'),findsOneWidget);
+      expect(find.byKey(const ValueKey('wifi-continue-current')),findsNothing);
+      await tester.tap(find.text('更多设置'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('09:30:05'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('wifi-continue-current')));
       await tester.tap(find.byKey(const ValueKey('wifi-continue-current')));
       await tester.pumpAndSettle();
       expect(continued, 1);
-      expect(find.text('连接此 Wi-Fi'), findsOneWidget);
+      expect(find.text('让盒子连接此网络'), findsOneWidget);
     });
 
     testWidgets('the saved-config entry explains the missing confirmation instead of offering a fake reuse', (tester) async {
       await _form(
         tester,
         savedNetwork: const InfrastructureStaSnapshot(saved: true, ssid: 'Home-5G'),
-        savedReuse: StaSavedReuseOption.of(capabilities: _info().capabilities, saved: const InfrastructureStaSnapshot(saved: true, ssid: 'Home-5G')),
+        savedReuse: StaSavedReuseOption.of(
+          capabilities: _info().capabilities,
+          saved: const InfrastructureStaSnapshot(saved: true, ssid: 'Home-5G'),
+        ),
       );
-      expect(find.textContaining('盒子已保存配置：Home-5G'), findsOneWidget);
-      expect(find.textContaining('尚未与板端确认'), findsOneWidget);
+      await tester.tap(find.text('更多设置'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('盒子记住了「Home-5G」'), findsOneWidget);
+      expect(find.textContaining('重新连接时请填写密码'), findsOneWidget);
       expect(find.byKey(const ValueKey('wifi-reuse-saved')), findsNothing);
     });
 
@@ -248,7 +257,13 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: StaNetworkForm(
-              initialTarget: const WifiJoinTarget(ssid: 'Restored', security: WifiSecurity.wpa3Personal, networkKind: StaNetworkKind.otherPhoneHotspot, selectionMethod: WifiSelectionMethod.scanResult, bssid: 'AA:00:00:00:00:09'),
+              initialTarget: const WifiJoinTarget(
+                ssid: 'Restored',
+                security: WifiSecurity.wpa3Personal,
+                networkKind: StaNetworkKind.otherPhoneHotspot,
+                selectionMethod: WifiSelectionMethod.scanResult,
+                bssid: 'AA:00:00:00:00:09',
+              ),
               savedNetwork: const InfrastructureStaSnapshot(saved: true, ssid: 'Restored'),
               onSubmit: (value) => submitted = value,
             ),
@@ -257,9 +272,9 @@ void main() {
       );
       expect(_text(tester, const ValueKey('wifi-ssid')), 'Restored');
       expect(_text(tester, const ValueKey('wifi-password')), isEmpty);
-      expect(find.textContaining('上次确认的目标：AA:00:00:00:00:09'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wifi-retried-target')), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('wifi-password')), 'secret');
-      await tester.tap(find.text('连接此 Wi-Fi'));
+      await tester.tap(find.text('让盒子连接此网络'));
       await tester.pumpAndSettle();
       expect(submitted?.ssid, 'Restored');
       expect(submitted?.bssid, 'AA:00:00:00:00:09');

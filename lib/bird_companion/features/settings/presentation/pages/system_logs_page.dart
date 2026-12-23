@@ -55,7 +55,7 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
       }
       if (!mounted) return;
       setState(() => _downloadedPath = downloaded.file.path);
-      _showMessage('日志已保存到 ${downloaded.file.path}');
+      _showMessage('盒子日志已保存在手机上');
     } catch (error) {
       if (!mounted) return;
       final message = UserMessageMapper.fromError(error);
@@ -84,7 +84,7 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
               _LogRow(
                 Icons.description_outlined,
                 '导出盒子运行日志',
-                subtitle: '需连接盒子',
+                subtitle: _exporting ? '正在保存…' : null,
                 onTap: _exporting ? null : () => _exportLogs(scope: 'device'),
               ),
               _LogRow(
@@ -127,15 +127,13 @@ class _SystemLogsPageState extends State<SystemLogsPage> {
               ),
             ],
           ),
-          if (_downloadedPath != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            BirdSettingsCard(
-              child: SelectableText(
-                '本地文件位置：$_downloadedPath',
-                key: const Key('logs-local-file-path'),
-              ),
+          if (_downloadedPath != null)
+            ExpansionTile(
+              title: const Text('查看日志保存位置'),
+              children: [
+                SelectableText(_downloadedPath!, key: const Key('logs-local-file-path')),
+              ],
             ),
-          ],
         ],
       ),
     );

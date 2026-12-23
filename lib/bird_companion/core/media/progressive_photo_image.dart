@@ -7,6 +7,17 @@ import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+class DetailPreviewScope extends InheritedWidget {
+  const DetailPreviewScope({super.key, required super.child, required this.fileId, this.remember, this.waiting, required this.onFrame, required this.onError});
+  final String fileId;
+  final void Function(String, ImageProvider)? remember;
+  final Widget? waiting;
+  final void Function(String, bool, bool) onFrame;
+  final void Function(String, Object) onError;
+  @override
+  bool updateShouldNotify(DetailPreviewScope oldWidget) => oldWidget.fileId != fileId || oldWidget.waiting != waiting;
+}
+
 /// Adapts a photo DTO to the shared progressive media state machine.
 ///
 /// A preview can keep its thumbnail visible until the first decoded preview
@@ -30,6 +41,7 @@ class ProgressivePhotoImage extends StatelessWidget {
     this.cacheHeight,
     this.preserveDecodeAspectRatio = false,
     this.legacyCacheVariant,
+    this.onThumbnailPresented,
     this.onFirstFrame,
     this.onDecodedFrame,
   }) : assert(
@@ -52,15 +64,30 @@ class ProgressivePhotoImage extends StatelessWidget {
   final int? cacheHeight;
   final bool preserveDecodeAspectRatio;
   final String? legacyCacheVariant;
+  final ValueChanged<bool>? onThumbnailPresented;
   final VoidCallback? onFirstFrame;
   final VoidCallback? onDecodedFrame;
 
   @override
   Widget build(BuildContext context) {
-    final uri = _uriFor(kind);
+    final scope = context.dependOnInheritedWidgetOfExactType<DetailPreviewScope>();
+    final detail = scope?.fileId == photo.id && kind == MediaAssetKind.preview ? scope : null;
+    var uri = _uriFor(kind);
+    final thumb = photo.preview.thumbnailUri;
+    // Some old snapshots fall back to the thumbnail URL in both fields.
+    if (detail != null && (uri == null || uri.toString().isEmpty || uri == thumb)) {
+      if (thumb != null && thumb.path.endsWith('/thumbnail') && !thumb.hasQuery) {
+        uri = thumb.resolve('preview');
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) detail.onError(photo.id, const FormatException());
+        });
+        return thumb?.toString().isNotEmpty == true ? _placeholder(context) : const Center(child: Icon(Icons.broken_image_outlined));
+      }
+    }
     final placeholder = _placeholder(context);
     if (uri == null || uri.toString().isEmpty) {
-      final hasThumbnailFallback = kind == MediaAssetKind.preview && fallbackToThumbnail && photo.preview.thumbnailUri != null;
+      final hasThumbnailFallback = kind == MediaAssetKind.preview && fallbackToThumbnail && thumb?.toString().isNotEmpty == true;
       return hasThumbnailFallback ? placeholder : (missingBuilder ?? placeholderBuilder)(context);
     }
 
@@ -119,7 +146,7 @@ class ProgressivePhotoImage extends StatelessWidget {
         kind: kind,
       ),
       uri: uri,
-      status: _statusFor(kind),
+      status: detail != null && _statusFor(kind).isWaiting ? MediaAssetStatus.legacy : _statusFor(kind),
     );
     return ProgressiveMediaImage(
       key: ValueKey(
@@ -131,18 +158,28 @@ class ProgressivePhotoImage extends StatelessWidget {
       allowNetworkFallback: allowNetworkFallback,
       fit: fit,
       onFirstFrame: onFirstFrame,
+      onVisibleImage: detail == null ? null : (image) => detail.remember?.call(photo.id, image),
+      onPresented: detail == null ? onThumbnailPresented : (cache) => detail.onFrame(photo.id, true, cache),
       onDecodedFrame: onDecodedFrame,
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
       preserveDecodeAspectRatio: preserveDecodeAspectRatio,
       placeholderBuilder: (_) => _placeholder(context),
-      failureBuilder: failureBuilder ?? _defaultFailure,
+      failureBuilder: detail == null
+          ? failureBuilder ?? _defaultFailure
+          : (c, error, retry) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (c.mounted) detail.onError(photo.id, error);
+              });
+              return thumb?.toString().isNotEmpty == true ? _placeholder(context) : const Center(child: Icon(Icons.broken_image_outlined));
+            },
     );
   }
 
   Widget _placeholder(BuildContext context) {
-    final base = placeholderBuilder(context);
-    if (kind != MediaAssetKind.preview || !fallbackToThumbnail || photo.preview.thumbnailUri == null) {
+    final scope = context.getInheritedWidgetOfExactType<DetailPreviewScope>();
+    final base = kind == MediaAssetKind.preview && scope?.fileId == photo.id && scope?.waiting != null ? scope!.waiting! : placeholderBuilder(context);
+    if (kind != MediaAssetKind.preview || (!fallbackToThumbnail && context.getInheritedWidgetOfExactType<DetailPreviewScope>() == null) || photo.preview.thumbnailUri?.toString().isNotEmpty != true) {
       return KeyedSubtree(
         key: ValueKey(
           'media-asset-pending-${photo.id}-${kind.wireValue}',
@@ -155,13 +192,14 @@ class ProgressivePhotoImage extends StatelessWidget {
       child: ProgressivePhotoImage(
         photo: photo,
         kind: MediaAssetKind.thumbnail,
+        onThumbnailPresented: scope?.fileId == photo.id ? (cache) => scope!.onFrame(photo.id, false, cache) : null,
         loader: loader,
         coordinator: coordinator,
         deviceNamespace: deviceNamespace,
         allowNetworkFallback: allowNetworkFallback,
-        placeholderBuilder: placeholderBuilder,
+        placeholderBuilder: (_) => base,
         missingBuilder: missingBuilder,
-        failureBuilder: (_, _, _) => base,
+        failureBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined)),
         fit: fit,
         cacheWidth: cacheWidth,
         cacheHeight: cacheHeight,

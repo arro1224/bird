@@ -210,7 +210,7 @@ class _WifiQrScannerPageState extends State<WifiQrScannerPage> {
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        _problem ?? (widget.demoMode ? '模拟扫码，无需打开相机。' : '请扫描路由器或另一台设备提供的标准 Wi-Fi 二维码，或从相册选择二维码图片。密码只用于本次 BLE 配网。'),
+                        _problem ?? (widget.demoMode ? '模拟扫码，无需打开相机。' : '扫描 Wi-Fi 二维码，或从相册选取。密码只用于这次连接。'),
                       ),
                     ),
                   ],
@@ -227,20 +227,21 @@ class _WifiQrScannerPageState extends State<WifiQrScannerPage> {
             if (!widget.demoMode)
               BirdButton(
                 label: _importing ? '正在识别图片…' : '从相册选择',
-              onPressed: candidate == null && !_importing ? () => unawaited(_pickFromGallery()) : null,
-              icon: const Icon(Icons.photo_library_outlined),
-              variant: BirdButtonVariant.outlined,
-            ),
+                onPressed: candidate == null && !_importing ? () => unawaited(_pickFromGallery()) : null,
+                icon: const Icon(Icons.photo_library_outlined),
+                variant: BirdButtonVariant.outlined,
+              ),
             const SizedBox(height: AppSpacing.sm),
-            if (!widget.demoMode || candidate != null) BirdButton(
-              label: candidate == null ? (_problem == null ? '等待扫码' : '重新扫描') : '确认连接此 Wi-Fi',
-              onPressed: candidate == null ? (_problem == null ? null : _rescan) : _confirm,
-              icon: Icon(candidate == null ? Icons.qr_code_scanner_rounded : Icons.wifi_rounded),
-            ),
+            if (!widget.demoMode || candidate != null)
+              BirdButton(
+                label: candidate == null ? (_problem == null ? '等待扫码' : '重新扫描') : '确认连接此 Wi-Fi',
+                onPressed: candidate == null ? (_problem == null ? null : _rescan) : _confirm,
+                icon: Icon(candidate == null ? Icons.qr_code_scanner_rounded : Icons.wifi_rounded),
+              ),
             if (candidate != null) ...[
               const SizedBox(height: AppSpacing.sm),
               BirdButton(
-                label: '不是这个网络，重新选择',
+                label: '重新选择',
                 onPressed: _rescan,
                 variant: BirdButtonVariant.outlined,
               ),
@@ -302,6 +303,7 @@ class _ScannerCorner extends StatelessWidget {
     ),
   );
 }
+
 class _WifiQrCandidateCard extends StatelessWidget {
   const _WifiQrCandidateCard({required this.credentials});
 
@@ -318,21 +320,9 @@ class _WifiQrCandidateCard extends StatelessWidget {
         BirdListItem(
           leading: const Icon(Icons.wifi_rounded),
           title: credentials.ssid,
-          subtitle: _securityLabel(credentials.security),
+          subtitle: credentials.security == WifiSecurity.open ? '开放网络，无需密码' : '二维码已包含密码',
         ),
-        if (credentials.hidden)
-          const BirdListItem(
-            leading: Icon(Icons.visibility_off_outlined),
-            title: '隐藏网络',
-            subtitle: '连接时会按二维码声明作为隐藏网络处理。',
-          ),
-        if (credentials.bssid != null)
-          const BirdListItem(
-            leading: Icon(Icons.router_outlined),
-            title: '已指定接入点',
-            subtitle: '二维码包含接入点标识；为保护隐私不在页面展示。',
-          ),
-        const Text('为保护网络安全，密码不会在确认页显示。'),
+        if (credentials.hidden) const Text('这是隐藏网络'),
       ],
     ),
   );
@@ -388,10 +378,3 @@ class _WifiQrCameraFailure extends StatelessWidget {
     );
   }
 }
-
-String _securityLabel(WifiSecurity security) => switch (security) {
-  WifiSecurity.open => '开放网络',
-  WifiSecurity.wpa2Personal => 'WPA2-Personal',
-  WifiSecurity.wpa3Personal => 'WPA3-Personal',
-  WifiSecurity.wpa2Wpa3Transition => 'WPA2/WPA3-Personal',
-};

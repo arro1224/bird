@@ -4,9 +4,10 @@ import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 
 class PhotoSequencePage {
-  const PhotoSequencePage({required this.ids, required this.hasMore});
+  const PhotoSequencePage({required this.ids, required this.hasMore, this.photos = const []});
 
   final List<String> ids;
+  final List<PhotoSummary> photos;
   final bool hasMore;
 }
 

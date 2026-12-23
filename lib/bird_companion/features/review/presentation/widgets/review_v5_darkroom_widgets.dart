@@ -4,6 +4,7 @@ import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
 import 'package:aves/bird_companion/core/models/photo_models.dart';
 import 'package:aves/bird_companion/core/models/review_models.dart';
 import 'package:aves/bird_companion/features/review/presentation/review_media_context.dart';
+import 'package:aves/bird_companion/features/review/presentation/widgets/photo_filmstrip.dart';
 import 'package:flutter/material.dart';
 
 /// Shows the photo cue and eye zoom controls over the preview.
@@ -102,6 +103,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
   const PhotoDetailV5Filmstrip({
     super.key,
     required this.sequence,
+    this.thumbnailSize = 'medium',
     required this.currentIndex,
     required this.swipeCount,
     required this.memberLookup,
@@ -111,6 +113,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
   });
 
   final List<String> sequence;
+  final String thumbnailSize;
   final int currentIndex;
   final int swipeCount;
   final Map<String, PhotoSummary> memberLookup;
@@ -121,43 +124,33 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (sequence.length <= 1) return const SizedBox.shrink();
-    const maxVisible = 6;
-    final start = sequence.length <= maxVisible
-        ? 0
-        : (currentIndex - 2).clamp(0, sequence.length - maxVisible);
-    final end = (start + maxVisible).clamp(0, sequence.length);
-    final window = sequence.sublist(start, end);
-    final note = swipeCount < 2
-        ? '同组 ${sequence.length} 张 · 左右滑切换'
-        : '同组 ${sequence.length} 张';
+    final group = memberLookup[sequence.first]?.groupId;
+    final same = group != null && group.trim().isNotEmpty && sequence.every((id) => memberLookup[id]?.groupId == group);
+    final note = '${same ? "同组" : "当前列表"} ${sequence.length} 张${swipeCount < 2 ? " · 左右滑切换" : ""}';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 48,
-            child: Row(
-              children: [
-                for (var i = 0; i < window.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 5),
-                  Expanded(
-                    child: _FilmstripCell(
-                      fileId: window[i],
-                      index: start + i,
-                      active: start + i == currentIndex,
-                      recommended: start + i == 0,
-                      summary: memberLookup[window[i]],
-                      keepState: keepOverrides[window[i]] ??
-                          _keepFromSummary(memberLookup[window[i]]),
-                      media: media,
-                      onTap: () => onSelectId(window[i]),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          PhotoFilmstrip(
+            thumbnailSize: thumbnailSize,
+            itemCount: sequence.length,
+            currentIndex: currentIndex,
+            itemBuilder: (context, index, height) {
+              final id = sequence[index];
+              return _FilmstripCell(
+                fileId: id,
+                index: index,
+                height: height,
+                active: index == currentIndex,
+                recommended: memberLookup[id]?.isRecommended == true,
+                summary: memberLookup[id],
+                keepState: keepOverrides[id] ?? _keepFromSummary(memberLookup[id]),
+                media: media,
+                onTap: () => onSelectId(id),
+              );
+            },
           ),
           const SizedBox(height: 6),
           Text(
@@ -177,6 +170,7 @@ class PhotoDetailV5Filmstrip extends StatelessWidget {
 class _FilmstripCell extends StatelessWidget {
   const _FilmstripCell({
     required this.fileId,
+    required this.height,
     required this.index,
     required this.active,
     required this.recommended,
@@ -187,6 +181,7 @@ class _FilmstripCell extends StatelessWidget {
   });
 
   final String fileId;
+  final double height;
   final int index;
   final bool active;
   final bool recommended;
@@ -197,11 +192,6 @@ class _FilmstripCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = switch (keepState) {
-      KeepState.keep || KeepState.featured => ('留', AppColors.brand, AppColors.cream),
-      KeepState.discard => ('弃', AppColors.paperStrong, AppColors.ink),
-      _ => null,
-    };
     return Semantics(
       button: true,
       selected: active,
@@ -209,80 +199,30 @@ class _FilmstripCell extends StatelessWidget {
       child: GestureDetector(
         key: Key('photo-detail-strip-$fileId'),
         onTap: onTap,
-        child: Opacity(
-          opacity: active ? 1 : 0.66,
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.brandLight,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(
-                color: active ? AppColors.brand : AppColors.outline,
-                width: active ? 2 : 1,
-              ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (summary != null)
-                  ProgressivePhotoImage(
-                    photo: summary!,
-                    kind: MediaAssetKind.thumbnail,
-                    loader: media.loader,
-                    coordinator: media.coordinator,
-                    deviceNamespace: media.deviceNamespace,
-                    allowNetworkFallback: media.allowNetworkFallback,
-                    fit: BoxFit.cover,
-                    cacheWidth: 160,
-                    cacheHeight: 120,
-                    missingBuilder: (_) => _indexStub(index),
-                    placeholderBuilder: (_) => _indexStub(index),
-                  )
-                else
-                  _indexStub(index),
-                if (recommended)
-                  Positioned(
-                    left: 3,
-                    top: 3,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandLight,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: const Text(
-                        '荐',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.brandDark,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (badge != null)
-                  Positioned(
-                    right: 3,
-                    bottom: 3,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: badge.$2,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        badge.$1,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: badge.$3,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+        behavior: HitTestBehavior.opaque,
+        child: Center(
+          child: SizedBox(
+            height: height,
+            width: double.infinity,
+            child: PhotoFilmstripFrame(
+              active: active,
+              recommended: recommended,
+              keepState: keepState,
+              child: summary != null
+                  ? ProgressivePhotoImage(
+                      photo: summary!,
+                      kind: MediaAssetKind.thumbnail,
+                      loader: media.loader,
+                      coordinator: media.coordinator,
+                      deviceNamespace: media.deviceNamespace,
+                      allowNetworkFallback: media.allowNetworkFallback,
+                      fit: BoxFit.cover,
+                      cacheWidth: 160,
+                      cacheHeight: 120,
+                      missingBuilder: (_) => _indexStub(index),
+                      placeholderBuilder: (_) => _indexStub(index),
+                    )
+                  : _indexStub(index),
             ),
           ),
         ),
@@ -335,7 +275,7 @@ class PhotoDetailSpeciesRows extends StatelessWidget {
             border: Border(top: BorderSide(color: AppColors.outline)),
           ),
           padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
+          child: Row(
             children: [
               Expanded(
                 child: Wrap(
@@ -345,8 +285,7 @@ class PhotoDetailSpeciesRows extends StatelessWidget {
                   children: [
                     Text(
                       species,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
                       style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w600,
@@ -430,9 +369,7 @@ class PhotoDetailSpeciesRows extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    subjectCount > 1
-                        ? '画面含 $subjectCount 只鸟 · 逐只改鸟种'
-                        : '逐只改鸟种',
+                    subjectCount > 1 ? '画面含 $subjectCount 只鸟 · 逐只改鸟种' : '逐只改鸟种',
                     style: const TextStyle(fontSize: 17.5, color: AppColors.inkMuted),
                   ),
                 ),

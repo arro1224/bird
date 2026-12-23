@@ -23,10 +23,10 @@ final class PhoneWifiSsid {
   /// Copy shown under the entry card; intentionally says nothing about passwords.
   String get hint => switch (failure) {
     null => '手机当前连接的 Wi-Fi 名称，仅供填写参考，请确认目标并输入密码',
-    PhoneWifiReadFailure.permissionDenied => '未授予定位权限，读不到当前 Wi-Fi 名称，可手动填写',
-    PhoneWifiReadFailure.approximateLocation => '定位权限只有大致位置，读不到 Wi-Fi 名称；可在系统设置改为精确位置，或手动填写',
-    PhoneWifiReadFailure.locationDisabled => '系统定位已关闭，读不到当前 Wi-Fi 名称，可手动填写',
-    PhoneWifiReadFailure.notConnected => '手机当前未连接 Wi-Fi；如要使用本机热点，请在网络类型中选择本机热点并填写热点设置中的名称和密码',
+    PhoneWifiReadFailure.permissionDenied => '未授予定位权限，请手动填写 Wi-Fi 名称。',
+    PhoneWifiReadFailure.approximateLocation => '仅允许大致位置，请手动填写 Wi-Fi 名称。',
+    PhoneWifiReadFailure.locationDisabled => '系统定位已关闭，请手动填写 Wi-Fi 名称。',
+    PhoneWifiReadFailure.notConnected => '手机未连接 Wi-Fi，请手动输入或选择其他网络。',
     PhoneWifiReadFailure.unsupported => '此设备不支持读取当前 Wi-Fi 名称，请手动填写',
     PhoneWifiReadFailure.unavailable => '读不到当前 Wi-Fi 名称，可手动填写或选择网络',
   };

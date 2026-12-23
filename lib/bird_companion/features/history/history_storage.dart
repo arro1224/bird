@@ -72,7 +72,14 @@ class _StorageState extends State<_Storage> {
     });
     try {
       await api.ready();
-      stats = await api.call('storage');
+      try {
+        stats = await api.call('storage');
+      } on ApiException catch (e) {
+        if (e.code != 'cache_budget_busy') rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 750));
+        if (!mounted || !api.connected()) rethrow;
+        stats = await api.call('storage');
+      }
       await scope.deps.cache.write(key, jsonEncode(stats));
       try {
         policy = await api.call('policy');
@@ -194,10 +201,16 @@ class _StorageState extends State<_Storage> {
           if (!enabled) Text('上次统计 $when', style: SettingsTypography.caption),
           ExpansionTile(
             title: const Text('空间明细', style: SettingsTypography.item),
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               summary('放大预览图', size('preview')),
               summary('相册缩略图', size('thumbnail')),
+              if (partial) _notice('仅统计盒子已登记的预览图和缩略图，不含原片和其他文件。'),
+              for (final k in ['preview', 'thumbnail'])
+                if ((amount(objectOf(cache[k])['unknown_entries']) ?? 0) > 0) _notice('${k == "preview" ? "预览图" : "缩略图"}有 ${objectOf(cache[k])["unknown_entries"]} 项大小未知'),
               if (enabled)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -205,21 +218,25 @@ class _StorageState extends State<_Storage> {
                 ),
             ],
           ),
-          if (partial) _notice('部分照片暂时无法统计。'),
         ]),
       FilledButton(onPressed: enabled ? () => _go(_Select(scope, Cleaning.previews, null)) : null, child: const Text('选择要清理的放大预览图')),
       _notice('相册缩略图、拍摄记录和标记都会保留。'),
       const Divider(height: 20, color: AppColors.divider),
-      _box([
-        link(Icons.update, '定期清理预览图', !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)), value: schedule),
-        const Divider(height: 1),
-        link(Icons.shield_outlined, '保护预览图免于自动清理', enabled ? () => _go(_Protections(scope)) : null),
-      ]),
-      _box([
-        link(Icons.history, '清理记录', () => _go(_HistoryLog(scope))),
-        const Divider(height: 1),
-        link(Icons.receipt_long_outlined, '已删记录的复制摘要', enabled ? () => _go(_Archive(scope)) : null),
-      ]),
+      BirdSettingsCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            link(Icons.update, '定期清理预览图', !enabled || policy == null ? null : () => _go(_Policy(scope, policy!)), value: schedule),
+            const Divider(height: 1),
+            link(Icons.shield_outlined, '保护预览图免于自动清理', enabled ? () => _go(_Protections(scope)) : null),
+            const Divider(height: 1),
+            link(Icons.history, '清理记录', () => _go(_HistoryLog(scope))),
+            const Divider(height: 1),
+            link(Icons.receipt_long_outlined, '已删记录的复制摘要', enabled ? () => _go(_Archive(scope)) : null),
+          ],
+        ),
+      ),
     ], reload: busy ? null : _load);
   }
 }
@@ -284,9 +301,16 @@ class _PolicyState extends State<_Policy> {
     if (enabled) _notice('清理期限（从上次放大查看算起）'),
     if (enabled)
       Wrap(
-        spacing: 7, runSpacing: 5,
+        spacing: 7,
+        runSpacing: 5,
         children: [
-          for (final d in [30, 90, 180, 365]) ChoiceChip(label: Text('$d 天', style: const TextStyle(fontSize: 17)), labelPadding: const EdgeInsets.symmetric(horizontal: 5), selected: d == days, onSelected: busy ? null : (_) => setState(() => days = d)),
+          for (final d in [30, 90, 180, 365])
+            ChoiceChip(
+              label: Text('$d 天', style: const TextStyle(fontSize: 17)),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 5),
+              selected: d == days,
+              onSelected: busy ? null : (_) => setState(() => days = d),
+            ),
         ],
       ),
     const SizedBox(height: 12),
@@ -371,7 +395,7 @@ class _ProtectionsState extends State<_Protections> {
             secondary: _batchCover(item, width: MediaQuery.sizeOf(c).width < 360 ? 54 : 74),
             contentPadding: EdgeInsets.zero,
             title: Text(item.name, style: SettingsTypography.item),
-            subtitle: Text(_stamp(item.createdAt), style: SettingsTypography.caption),
+            subtitle: Text('${item.takenAt} · ${item.photoSummary}', style: SettingsTypography.caption),
             value: protected!.contains(item.id),
             onChanged: busy ? null : (v) => _toggle(item, v),
           ),
@@ -429,7 +453,7 @@ class _ArchiveState extends State<_Archive> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('复制摘要'),
-          content: Text('已复制 ${amount(r["copied_count"] ?? r["success_count"]) ?? "未知"} 个文件\n${r["verified"] == true ? "凭证已验证" : "凭证状态待核对"}'),
+          content: Text(copyReceiptSummary(r)),
           actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('关闭'))],
         ),
       );

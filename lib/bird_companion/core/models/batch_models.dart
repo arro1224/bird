@@ -21,6 +21,8 @@ class BatchSummary extends Equatable {
     this.cover,
     this.recognizedCount,
     this.filteredCount,
+    this.previewCount,
+    this.thumbnailCount,
     this.countsUpdatedAt,
     this.countsFromCache = false,
     this.countsDeviceId,
@@ -43,7 +45,14 @@ class BatchSummary extends Equatable {
   final int sceneCount;
   final int burstGroupCount;
   final PreviewRef? cover;
-  final int? recognizedCount, filteredCount;
+  final int? recognizedCount, filteredCount, previewCount, thumbnailCount;
+
+  String get photoSummary => [
+    '$totalFiles 张',
+    if (previewCount != null) '盒子预览 $previewCount 张',
+    if (thumbnailCount != null) '小图 $thumbnailCount 张',
+  ].join(' · ');
+  String get takenAt => createdAt.toLocal().toString().substring(0, 16);
   final DateTime? countsUpdatedAt;
   final bool countsFromCache;
   final String? countsDeviceId;
@@ -82,6 +91,8 @@ class BatchSummary extends Equatable {
     burstGroupCount: (json['burst_group_count'] as num?)?.toInt() ?? 0,
     cover: json['cover'] is Map ? PreviewRef.fromJson(Map<String, dynamic>.from(json['cover'] as Map)) : null,
     recognizedCount: ProtocolValidation.optionalNonNegativeInt(json, 'recognized_count'),
+    previewCount: ProtocolValidation.optionalNonNegativeInt(json, 'preview_count'),
+    thumbnailCount: ProtocolValidation.optionalNonNegativeInt(json, 'thumbnail_count'),
     filteredCount: ProtocolValidation.optionalNonNegativeInt(json, 'filtered_count'),
     countsUpdatedAt: ProtocolValidation.optionalDateTime(json, '_app_counts_updated_at'),
     countsFromCache: json['_app_counts_from_cache'] == true,
@@ -108,6 +119,8 @@ class BatchSummary extends Equatable {
     'burst_group_count': burstGroupCount,
     if (cover != null) 'cover': cover!.toJson(),
     if (recognizedCount != null) 'recognized_count': recognizedCount,
+    if (previewCount != null) 'preview_count': previewCount,
+    if (thumbnailCount != null) 'thumbnail_count': thumbnailCount,
     if (filteredCount != null) 'filtered_count': filteredCount,
     if (countsUpdatedAt != null) '_app_counts_updated_at': countsUpdatedAt!.toUtc().toIso8601String(),
     if (countsFromCache) '_app_counts_from_cache': true,
@@ -143,6 +156,8 @@ class BatchSummary extends Equatable {
     cover: cover,
     recognizedCount: recognizedCount,
     filteredCount: filteredCount,
+    previewCount: previewCount,
+    thumbnailCount: thumbnailCount,
     countsUpdatedAt: countsUpdatedAt ?? this.countsUpdatedAt,
     countsFromCache: countsFromCache ?? this.countsFromCache,
     countsDeviceId: countsDeviceId ?? this.countsDeviceId,
@@ -168,6 +183,8 @@ class BatchSummary extends Equatable {
     cover,
     recognizedCount,
     filteredCount,
+    previewCount,
+    thumbnailCount,
     countsUpdatedAt,
     countsFromCache,
     countsDeviceId,

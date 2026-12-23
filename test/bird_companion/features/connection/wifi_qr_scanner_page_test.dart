@@ -12,7 +12,11 @@ void main() {
   const guest = 'WIFI:T:WPA3;S:Guest-Net;P:another-value;;';
 
   testWidgets('a valid picked image shows the target network without the password', (tester) async {
-    final harness = await _openScanner(tester, picker: const _FakePicker(path: '/tmp/qr.png'), codes: [studio]);
+    final harness = await _openScanner(
+      tester,
+      picker: const _FakePicker(path: '/tmp/qr.png'),
+      codes: [studio],
+    );
 
     await tester.tap(find.text('从相册选择'));
     await tester.pump();
@@ -20,7 +24,7 @@ void main() {
 
     expect(find.text('确认目标网络'), findsOneWidget);
     expect(find.text('Studio'), findsOneWidget);
-    expect(find.text('WPA2-Personal'), findsOneWidget);
+    expect(find.text('二维码已包含密码'), findsOneWidget);
     // The password never reaches the confirmation surface.
     expect(find.textContaining('synthetic-value'), findsNothing);
     expect(find.text('确认连接此 Wi-Fi'), findsOneWidget);
@@ -34,7 +38,11 @@ void main() {
   });
 
   testWidgets('a photo holding two different codes is rejected instead of picking the first', (tester) async {
-    final harness = await _openScanner(tester, picker: const _FakePicker(path: '/tmp/two.png'), codes: [studio, guest]);
+    final harness = await _openScanner(
+      tester,
+      picker: const _FakePicker(path: '/tmp/two.png'),
+      codes: [studio, guest],
+    );
 
     await tester.tap(find.text('从相册选择'));
     await tester.pump();
@@ -51,7 +59,11 @@ void main() {
   });
 
   testWidgets('a photo without any code asks for another image and does not submit', (tester) async {
-    final harness = await _openScanner(tester, picker: const _FakePicker(path: '/tmp/blank.png'), codes: const []);
+    final harness = await _openScanner(
+      tester,
+      picker: const _FakePicker(path: '/tmp/blank.png'),
+      codes: const [],
+    );
 
     await tester.tap(find.text('从相册选择'));
     await tester.pump();

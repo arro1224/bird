@@ -25,12 +25,13 @@ class CopyBackupSettingsPage extends StatelessWidget {
       builder: (context, _) => ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.settingsPageHorizontal,
-          AppSpacing.md,
+          AppSpacing.xs,
           AppSpacing.settingsPageHorizontal,
           AppSpacing.xl,
         ),
         children: [
           BirdSettingsCard(
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -47,13 +48,13 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 const Divider(height: 1),
                 BirdSettingsRow(
                   title: '同时保存挑片标记',
-                  trailing: Switch(value: controller.reviewExportEnabled, onChanged: controller.setReviewExportEnabled),
+                  trailing: _CopySwitch(value: controller.reviewExportEnabled, onChanged: controller.setReviewExportEnabled),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
                   title: '把标记写进照片副本',
                   subtitle: controller.reviewExportEnabled ? null : '先打开「同时保存挑片标记」。',
-                  trailing: Switch(
+                  trailing: _CopySwitch(
                     value: controller.embedReviewMetadata,
                     onChanged: controller.reviewExportEnabled ? controller.setEmbedReviewMetadata : null,
                   ),
@@ -62,21 +63,25 @@ class CopyBackupSettingsPage extends StatelessWidget {
                 const ExpansionTile(
                   key: Key('copy-mark-details'),
                   tilePadding: EdgeInsets.zero,
+                  minTileHeight: 60,
+                  shape: Border(),
+                  collapsedShape: Border(),
                   title: Text(
                     '标记保存方式',
                     style: SettingsTypography.item,
                   ),
                   childrenPadding: EdgeInsets.only(bottom: 14),
-                  children: [Text('挑片标记会另存为 XMP 文件和 CSV 清单，不改相机卡原片。开启写入后，支持的 JPEG、HEIF、TIFF 副本也会带上标记。RAW 仅另存标记。', style: TextStyle(fontSize: 18, height: 1.5))],
+                  children: [Text('挑片标记另存为 XMP 文件和 CSV 清单，不改相机卡原片。RAW 照片只另存标记。', style: SettingsTypography.body)],
                 ),
+                const Divider(height: 1),
                 BirdSettingsRow(
                   title: '电量不足时提醒',
-                  trailing: Switch(value: controller.lowBatteryReminder, onChanged: controller.setLowBatteryReminder),
+                  trailing: _CopySwitch(value: controller.lowBatteryReminder, onChanged: controller.setLowBatteryReminder),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
                   title: '复制完成自动打开任务报告',
-                  trailing: Switch(value: controller.autoOpenReport, onChanged: controller.setAutoOpenReport),
+                  trailing: _CopySwitch(value: controller.autoOpenReport, onChanged: controller.setAutoOpenReport),
                   minHeight: 60,
                 ),
                 BirdSettingsRow(
@@ -105,26 +110,11 @@ class CopyBackupSettingsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '保留原始文件名',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(height: AppSpacing.xs),
-          Text('复制时不修改相机生成的文件名，避免与原始素材失去对应关系。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),
+          Text('按拍摄日期建文件夹', style: SettingsTypography.title),
+          SizedBox(height: AppSpacing.sm),
+          Text('例如，2026 年 7 月 10 日拍的照片会存到硬盘的 BirdBox/2026/07/10 文件夹。', style: SettingsTypography.body),
           SizedBox(height: AppSpacing.md),
-          Text(
-            '固定目录规则',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(height: AppSpacing.xs),
-          Text('目标盘写入 BirdBox/年/月/日/原始文件名，日期取自拍摄时间。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),
-          SizedBox(height: AppSpacing.md),
-          Text(
-            '文件名限制',
-            style: TextStyle(color: SettingsTypography.heading, fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(height: AppSpacing.xs),
-          Text('暂时不能自定义文件名。文件扩展名的大小写保持不变。', style: TextStyle(color: SettingsTypography.secondary, height: 1.5)),
+          Text('照片保留相机里的文件名。', style: SettingsTypography.body),
         ],
       ),
     ),
@@ -132,5 +122,21 @@ class CopyBackupSettingsPage extends StatelessWidget {
       label: '知道了',
       onPressed: () => Navigator.pop(context),
     ),
+  );
+}
+
+class _CopySwitch extends StatelessWidget {
+  const _CopySwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Switch(
+    value: value,
+    onChanged: onChanged,
+    inactiveTrackColor: const Color(0xFF747B80),
+    inactiveThumbColor: Colors.white,
+    trackOutlineColor: onChanged == null ? null : const WidgetStatePropertyAll(Colors.transparent),
   );
 }

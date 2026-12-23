@@ -26,10 +26,29 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('恢复默认显示设置'));
+    await tester.tap(find.text('恢复默认设置'));
     await tester.pump();
     expect(controller.gridColumns, 4);
     expect(controller.showSubjectBox, isTrue);
+  });
+
+  testWidgets('single photo preview responds to the switch and the whole row independently of album marks', (tester) async {
+    final controller = BirdSettingsController()..setShowRatingOverlay(false);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_app(DisplaySettingsPage(controller: controller)));
+    final box = find.byKey(const Key('display-subject-preview-box'));
+    final toggle = find.byKey(const Key('display-subject-box'));
+    expect(box, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(box, findsNothing);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    await tester.tap(find.text('标出鸟的位置'));
+    await tester.pumpAndSettle();
+    expect(box, findsOneWidget);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(controller.showRatingOverlay, isFalse);
+    expect(find.descendant(of: find.byKey(const Key('display-album-preview')), matching: box), findsNothing);
   });
 
   testWidgets('display segmented controls animate without text interpolation errors', (tester) async {

@@ -2,7 +2,7 @@ import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/models/batch_models.dart';
 import 'package:aves/bird_companion/features/batches/domain/batch_history_filter.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:aves/bird_companion/features/batches/presentation/widgets/batch_cover_image.dart';
 
 class BatchListTile extends StatelessWidget {
   const BatchListTile({super.key, required this.batch, required this.onOpen, required this.onResume, this.actionLabel = '查看图库'});
@@ -47,7 +47,7 @@ class BatchListTile extends StatelessWidget {
                           style: const TextStyle(color: AppColors.brandDark, fontSize: 21, fontWeight: FontWeight.w900),
                         ),
                         const SizedBox(height: 6),
-                        Text('${batch.totalFiles} 张', style: const TextStyle(color: AppColors.inkMuted)),
+                        Text('${batch.takenAt}\n${batch.photoSummary}', style: const TextStyle(color: AppColors.inkMuted)),
                         const SizedBox(height: 7),
                         DecoratedBox(
                           decoration: BoxDecoration(
@@ -90,13 +90,12 @@ class _HistoryCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = batch.cover?.thumbnailUri?.toString();
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: SizedBox(
         width: 132,
         height: 92,
-        child: url?.isNotEmpty == true ? CachedNetworkImage(imageUrl: url!, fit: BoxFit.cover, errorWidget: (_, _, _) => const _HistoryPlaceholder()) : const _HistoryPlaceholder(),
+        child: BatchCoverImage(batch, fallback: const _HistoryPlaceholder()),
       ),
     );
   }

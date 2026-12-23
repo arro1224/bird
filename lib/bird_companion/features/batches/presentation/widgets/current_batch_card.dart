@@ -1,7 +1,7 @@
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/models/batch_models.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:aves/bird_companion/features/batches/presentation/widgets/batch_cover_image.dart';
 
 class CurrentBatchCard extends StatelessWidget {
   const CurrentBatchCard({
@@ -72,7 +72,6 @@ class _BatchCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = (batch.cover?.previewUri ?? batch.cover?.thumbnailUri)?.toString();
     return AspectRatio(
       aspectRatio: 1.72,
       child: Container(
@@ -85,7 +84,7 @@ class _BatchCover extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (url?.isNotEmpty == true) CachedNetworkImage(imageUrl: url!, fit: BoxFit.cover, errorWidget: (_, _, _) => const _CoverPlaceholder()) else const _CoverPlaceholder(),
+            BatchCoverImage(batch, fallback: const _CoverPlaceholder()),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xB014341E)]),
@@ -117,8 +116,9 @@ class _BatchCover extends StatelessWidget {
     final local = batch.createdAt.toLocal();
     final date = '${local.month}月${local.day}日';
     final name = batch.name.replaceFirst(RegExp(r'^\d{4}[.\-/年]\d{1,2}[.\-/月]\d{1,2}日?\s*'), '').trim();
-    if (name.contains(date)) return name;
-    return '${name.isEmpty ? batch.name : name} · $date';
+    final time = batch.takenAt.substring(11);
+    if (name.contains(date)) return '$name · $time';
+    return '${name.isEmpty ? batch.name : name} · $date $time';
   }
 }
 

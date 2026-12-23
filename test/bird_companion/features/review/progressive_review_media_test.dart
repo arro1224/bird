@@ -73,6 +73,50 @@ void main() {
     expect(upright.height, 60);
   });
 
+  testWidgets('清理后缺大图保留同一张缩略图，不把缩略图当大图上报，也不重复拉取', (tester) async {
+    final photo = _summary(previewStatus: MediaAssetStatus.pending, thumbnailStatus: MediaAssetStatus.ready);
+    const key = MediaAssetKey(deviceId: 'box-1', fileId: 'photo-1', kind: MediaAssetKind.preview);
+    coordinator.manageDetail(key, true);
+    var available = false;
+    var misses = 0;
+    final seen = <bool>[];
+    final loader = _FakeLoader((descriptor, force) async {
+      if (descriptor.key.kind == MediaAssetKind.preview && !available) {
+        const error = MediaAssetFailure(kind: MediaAssetFailureKind.notReady, statusCode: 404, errorCode: 'asset_not_ready', retryable: true);
+        coordinator.recordFailure(key, error);
+        throw error;
+      }
+      return _imageResult(descriptor.key.kind.wireValue);
+    });
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    await tester.runAsync(() => precacheImage(FileImage(_imageResult('x').file), tester.element(find.byType(SizedBox).first)).timeout(const Duration(seconds: 5)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DetailPreviewScope(
+            fileId: photo.id,
+            onFrame: (_, large, _) => seen.add(large),
+            onError: (_, _) => misses++,
+            child: ProgressivePhotoImage(photo: photo, kind: MediaAssetKind.preview, loader: loader, coordinator: coordinator, deviceNamespace: 'box-1', fallbackToThumbnail: true, placeholderBuilder: (_) => const SizedBox()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 6));
+    expect(misses, greaterThan(0));
+    expect(_displayedKinds(tester), contains('thumbnail'));
+    expect(seen, contains(false));
+    expect(seen, isNot(contains(true)));
+    expect(loader.kinds.where((k) => k == MediaAssetKind.preview), hasLength(1));
+    available = true;
+    coordinator.refreshDetail(key);
+    await tester.pumpAndSettle();
+    expect(seen.last, isTrue);
+    expect(_displayedKinds(tester), contains('preview'));
+    coordinator.manageDetail(key, false);
+  });
+
   testWidgets('详情页等待 preview 时保留 thumbnail，解码完成后定向替换', (
     tester,
   ) async {

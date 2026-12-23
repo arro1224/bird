@@ -1,5 +1,9 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
+import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
+import 'package:aves/bird_companion/features/history/detail_session.dart';
+import 'package:aves/bird_companion/features/history/history_api.dart';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
@@ -83,6 +87,7 @@ class PhotoDetailPage extends StatelessWidget {
         reviewContext: reviewContext,
         initialShowSubjects: preferences.showSubjectBox,
         autoAdvance: preferences.autoAdvance,
+        thumbnailSize: preferences.thumbnailSize,
         media: media,
       ),
     );
@@ -99,6 +104,7 @@ class _View extends StatefulWidget {
     required this.hasMoreSequence,
     required this.initialShowSubjects,
     required this.autoAdvance,
+    required this.thumbnailSize,
     required this.media,
     this.loadMoreSequence,
     this.reviewContext,
@@ -111,6 +117,7 @@ class _View extends StatefulWidget {
   final bool hasMoreSequence;
   final bool initialShowSubjects;
   final bool autoAdvance;
+  final String thumbnailSize;
   final ReviewMediaContext media;
   final PhotoSequenceLoader? loadMoreSequence;
   final ReviewContext? reviewContext;
@@ -138,6 +145,64 @@ class _ViewState extends State<_View> {
   late bool _hasMoreSequence;
   var _loadingMoreSequence = false;
   var _sessionInvalidated = false;
+  DetailSession? _viewer;
+  MediaAssetKey? _detailKey;
+  bool _hasPreview = false, _hasThumbnail = false;
+  ImageProvider? _lastPreview;
+  Widget? get _transitionImage => _lastPreview == null || _hasThumbnail || _hasPreview || _previewNote != null
+      ? null
+      : Stack(
+          fit: StackFit.expand,
+          children: [
+            Image(image: _lastPreview!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            const ColoredBox(
+              color: Color(0x88000000),
+              child: Center(
+                child: Text('正在切换…', style: TextStyle(color: Colors.white, fontSize: 18)),
+              ),
+            ),
+          ],
+        );
+  String? _previewNote;
+  bool get _canZoom => _viewer == null || _hasPreview;
+  void _trackFile() {
+    final viewer = _viewer;
+    if (viewer == null) return;
+    _untrack();
+    _hasPreview = _hasThumbnail = false;
+    _previewNote = null;
+    _detailKey = MediaAssetKey(deviceId: widget.media.deviceNamespace!, fileId: _currentFileId, kind: MediaAssetKind.preview);
+    widget.media.coordinator!.manageDetail(_detailKey!, true);
+    viewer.show(_currentFileId);
+  }
+
+  void _untrack() {
+    if (_detailKey != null) widget.media.coordinator!.manageDetail(_detailKey!, false);
+  }
+
+  void _onFrame(String id, bool large, bool cached) {
+    if (!mounted || _currentFileId != id || _hasPreview || _viewer == null) return;
+    if (!large) {
+      if (!_hasThumbnail) setState(() => _hasThumbnail = true);
+      return;
+    }
+    setState(() {
+      _hasPreview = true;
+      _previewNote = cached ? '手机缓存 · 大图预览' : null;
+    });
+    _viewer!.presented(id);
+  }
+
+  void _previewFailed(String id, Object error) {
+    if (!mounted || id != _currentFileId || _hasPreview || _viewer == null) return;
+    if (error is MediaAssetFailure && (error.kind == MediaAssetFailureKind.notReady || error.errorCode == 'detail_required' || error.details['reason'] == 'cache_evicted' || error.details['reason'] == 'detail_required')) {
+      _viewer!.missing(id);
+      return;
+    }
+    final message = error is MediaAssetFailure && error.kind == MediaAssetFailureKind.transient ? '连接中断，请检查网络' : '大图暂不可用';
+    if (_previewNote != message) setState(() => _previewNote = message);
+  }
+
   var _subjectMutationBusy = false;
   final _subjectRequiredVersions = <String, int>{};
   StreamSubscription<void>? _subjectChanges;
@@ -193,9 +258,9 @@ class _ViewState extends State<_View> {
     }
     _hasMoreSequence = widget.hasMoreSequence;
     _showSubjects = widget.initialShowSubjects;
-    final contextIndex = widget.reviewContext?.safeCurrentIndex;
     final sequenceIndex = _sequence.indexOf(widget.fileId);
-    _currentIndex = contextIndex ?? (sequenceIndex < 0 ? 0 : sequenceIndex);
+    if (sequenceIndex < 0 && _sequence.isNotEmpty) _loadedSequence.insert(0, widget.fileId);
+    _currentIndex = sequenceIndex >= 0 ? sequenceIndex : 0;
   }
 
   @override
@@ -203,6 +268,23 @@ class _ViewState extends State<_View> {
     super.didChangeDependencies();
     if (_subjectSubscriptionsReady) return;
     _subjectSubscriptionsReady = true;
+    final owner = widget.media.deviceNamespace;
+    if (owner != null && owner.isNotEmpty && widget.media.loader != null && widget.media.coordinator != null) {
+      final deps = BirdCompanionScope.of(context);
+      final session = deps.deviceSessionCubit;
+      final route = ModalRoute.of(context);
+      _viewer = DetailSession(
+        HistoryApi(deps.apiClient, owner, () => session.state.isConnected && session.state.device?.id == owner),
+        visible: () => mounted && !_sessionInvalidated && route?.isCurrent != false && WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused,
+        reload: (id) {
+          if (mounted && id == _currentFileId) widget.media.coordinator!.refreshDetail(_detailKey!);
+        },
+        notice: (message) {
+          if (mounted && _previewNote != message) setState(() => _previewNote = message);
+        },
+      );
+      _trackFile();
+    }
     _subjectChanges = _offlineBirds?.decisionChanges.listen((_) {
       if (mounted) setState(() {});
     });
@@ -221,6 +303,8 @@ class _ViewState extends State<_View> {
 
   @override
   void dispose() {
+    _viewer?.close();
+    _untrack();
     unawaited(_subjectChanges?.cancel());
     unawaited(_appliedSubjectChanges?.cancel());
     _zoomController.dispose();
@@ -273,14 +357,14 @@ class _ViewState extends State<_View> {
         setState(() => _swipeCount++);
         await _goNext(context);
       } else {
-        BirdFeedback.success(context, '已经是本组最后一张');
+        BirdFeedback.success(context, '已经是最后一张');
       }
     } else {
       if (_previousId != null) {
         setState(() => _swipeCount++);
         await _goPrevious(context);
       } else {
-        BirdFeedback.success(context, '已经是本组第一张');
+        BirdFeedback.success(context, '已经是第一张');
       }
     }
   }
@@ -310,19 +394,12 @@ class _ViewState extends State<_View> {
       title: BlocBuilder<PhotoDetailCubit, PhotoDetailState>(
         builder: (context, state) {
           final detail = state.detail;
-          final speciesName = _species.text.trim().isNotEmpty
-              ? _species.text.trim()
-              : (detail?.photo.summary.recognition?.top1Class ??
-                  detail?.photo.summary.recognition?.candidates.firstOrNull?.name);
+          final speciesName = _species.text.trim().isNotEmpty ? _species.text.trim() : (detail?.photo.summary.recognition?.top1Class ?? detail?.photo.summary.recognition?.candidates.firstOrNull?.name);
           final groupName = widget.reviewContext?.groupName?.trim();
           final headerTitle = (speciesName != null && speciesName.isNotEmpty)
-              ? (groupName != null && groupName.isNotEmpty && !speciesName.contains(groupName)
-                    ? '$speciesName · $groupName'
-                    : speciesName)
+              ? (groupName != null && groupName.isNotEmpty && !speciesName.contains(groupName) ? '$speciesName · $groupName' : speciesName)
               : (groupName != null && groupName.isNotEmpty ? groupName : '单张挑片');
-          final counter = _currentDisplayIndex == null
-              ? _currentFileId
-              : '$_currentDisplayIndex / ${widget.totalCount ?? _sequence.length}';
+          final counter = _currentDisplayIndex == null ? '单张查看' : '$_currentDisplayIndex / ${widget.totalCount ?? _sequence.length}';
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -447,6 +524,31 @@ class _ViewState extends State<_View> {
         final detail = state.detail;
         if (detail == null) {
           if (state.loading) {
+            final previous = _transitionImage;
+            if (previous != null) {
+              return Align(
+                alignment: Alignment.topCenter,
+                child: AspectRatio(aspectRatio: 1.22, child: previous),
+              );
+            }
+            final next = _memberLookup[_currentFileId];
+            if (next != null && next.preview.thumbnailUri?.toString().isNotEmpty == true) {
+              return Align(
+                alignment: Alignment.topCenter,
+                child: AspectRatio(
+                  aspectRatio: 1.22,
+                  child: ProgressivePhotoImage(
+                    photo: next,
+                    kind: MediaAssetKind.thumbnail,
+                    loader: widget.media.loader,
+                    coordinator: widget.media.coordinator,
+                    deviceNamespace: widget.media.deviceNamespace,
+                    placeholderBuilder: (_) => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
+                    failureBuilder: (_, _, _) => const Center(child: Icon(Icons.image_outlined)),
+                  ),
+                ),
+              );
+            }
             return const Center(child: CircularProgressIndicator(color: AppColors.brand));
           }
           final error = state.error;
@@ -464,7 +566,7 @@ class _ViewState extends State<_View> {
         final recognition = _LegacyRecognition(detail);
         final candidates = recognition.candidates;
         final alternate = candidates.length > 1 ? candidates[1] : null;
-        final cueText = _photoStageCue(detail, _keep, isRecommended: _currentIndex == 0 && _sequence.length > 1);
+        final cueText = _photoStageCue(detail, _keep, isRecommended: detail.photo.summary.isRecommended);
         final actionsLocked = state.saving || state.loading || _sessionInvalidated || _subjectMutationBusy || _hasPendingBirdWrites || !_hasCurrentPhotoVersion(state);
         final legacyContent = Material(
           color: AppColors.paper,
@@ -483,10 +585,10 @@ class _ViewState extends State<_View> {
                         children: [
                           SubjectOverlayView(
                             photo: detail.photo,
-                            subjects: _showSubjects ? detail.photo.subjects : const [],
+                            subjects: _canZoom && _showSubjects ? detail.photo.subjects : const [],
                             onPrevious: _previousId == null ? null : () => _goPrevious(context),
                             onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
-                            onEnlarge: _sessionInvalidated ? null : () => _openViewer(context, detail.photo),
+                            onEnlarge: _sessionInvalidated || !_canZoom ? null : () => _openViewer(context, detail.photo),
                             navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence,
                             mediaAssetLoader: widget.media.loader,
                             mediaAssetCoordinator: widget.media.coordinator,
@@ -498,16 +600,17 @@ class _ViewState extends State<_View> {
                             transformationController: _zoomController,
                             zoomEnabled: _zoomed,
                           ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: PhotoDetailStageControls(
-                              cueText: cueText,
-                              zoomed: _zoomed,
-                              onToggleZoom: () => _toggleEyeZoom(detail),
+                          if (_canZoom)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: PhotoDetailStageControls(
+                                cueText: cueText,
+                                zoomed: _zoomed,
+                                onToggleZoom: () => _toggleEyeZoom(detail),
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     );
@@ -515,6 +618,7 @@ class _ViewState extends State<_View> {
                 ),
               ),
               PhotoDetailV5Filmstrip(
+                thumbnailSize: widget.thumbnailSize,
                 sequence: _sequence,
                 currentIndex: _currentIndex,
                 swipeCount: _swipeCount,
@@ -577,51 +681,50 @@ class _ViewState extends State<_View> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton(
-                                onPressed: state.saving ? null : () => _editTags(context, detail),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.brand,
-                                  side: const BorderSide(color: AppColors.outline),
-                                  minimumSize: const Size(0, 48),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton(
+                                  onPressed: state.saving ? null : () => _editTags(context, detail),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.brand,
+                                    side: const BorderSide(color: AppColors.outline),
+                                    minimumSize: const Size(0, 48),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  child: const Text('添加或管理标签'),
                                 ),
-                                child: const Text('添加或管理标签'),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
-                              TextButton.icon(
-                                key: const ValueKey('restore-ai-species'),
-                                onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
-                                icon: const Icon(Icons.restore),
-                                label: const Text('恢复 AI 鸟种'),
+                              const SizedBox(height: 12),
+                              if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
+                                TextButton.icon(
+                                  key: const ValueKey('restore-ai-species'),
+                                  onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
+                                  icon: const Icon(Icons.restore),
+                                  label: const Text('恢复 AI 鸟种'),
+                                ),
+                              const SizedBox(height: 10),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('标出照片中的鸟'),
+                                value: _showSubjects,
+                                onChanged: (value) => setState(() => _showSubjects = value),
                               ),
-                            const SizedBox(height: 10),
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: const Text('标出照片中的鸟'),
-                              value: _showSubjects,
-                              onChanged: (value) => setState(() => _showSubjects = value),
-                            ),
-                            ListTile(contentPadding: EdgeInsets.zero, title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
-                            if (detail.photo.summary.capturedAt != null)
-                              ListTile(contentPadding: EdgeInsets.zero, title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
-                            ExifPanel(exif: detail.photo.exif),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () => _openHistory(context, detail),
-                                icon: const Icon(Icons.history_rounded),
-                                label: const Text('查看修改记录'),
+                              ListTile(contentPadding: EdgeInsets.zero, title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
+                              if (detail.photo.summary.capturedAt != null) ListTile(contentPadding: EdgeInsets.zero, title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
+                              ExifPanel(exif: detail.photo.exif),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _openHistory(context, detail),
+                                  icon: const Icon(Icons.history_rounded),
+                                  label: const Text('查看修改记录'),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     ],
                   ),
                 ),
@@ -632,75 +735,94 @@ class _ViewState extends State<_View> {
         final project = widget.reviewContext?.batchId;
         final multiBird = _multiBirdRepository(context);
         final dependencies = BirdCompanionScope.of(context);
-        return SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (state.conflict)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: ReviewConflictBanner(
-                    saving: state.saving,
-                    onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
-                    onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
-                  ),
-                ),
-              if (!_hasCurrentPhotoVersion(state))
-                Card(
-                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
+        return DetailPreviewScope(
+          fileId: _viewer == null ? '' : _currentFileId,
+          waiting: _transitionImage,
+          remember: (id, image) {
+            if (mounted && id == _currentFileId) _lastPreview = image;
+          },
+          onFrame: _onFrame,
+          onError: _previewFailed,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_previewNote != null || (_hasThumbnail && !_hasPreview))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: Row(
                       children: [
-                        const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。'),
-                        TextButton(onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true), child: const Text('刷新照片信息')),
+                        Expanded(child: Text([if (_hasThumbnail && !_hasPreview) '仅缩略图', ?_previewNote].join(' · '))),
+                        if (!_hasPreview && _previewNote != null && _previewNote != '正在准备大图…') TextButton(onPressed: _viewer?.retry, child: const Text('重试')),
                       ],
                     ),
                   ),
-                ),
-              if (_hasPendingBirdWrites)
-                const Card(
-                  margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
-                ),
-              if (multiBird == null)
-                legacyContent
-              else
-                MultiBirdDetailSection(
-                  key: ValueKey('multibird-${widget.media.deviceNamespace}-$project-${detail.photo.summary.id}'),
-                  repository: multiBird,
-                  projectId: project!,
-                  photo: detail.photo,
-                  photoVersion: detail.decision?.version ?? detail.photo.summary.version,
-                  media: widget.media,
-                  showBoxes: _showSubjects,
-                  changes: dependencies.dataChangeBus.changes,
-                  refreshes: dependencies.refreshCoordinator.changes.map((_) {}),
-                  devices: dependencies.deviceSessionCubit.stream.map((s) => s.device?.id),
-                  isCurrent: () => dependencies.deviceSessionCubit.state.device?.id == widget.media.deviceNamespace,
-                  onSessionChanged: () {
-                    if (mounted && !_sessionInvalidated) setState(() => _sessionInvalidated = true);
-                  },
-                  onReloadPhoto: () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true),
-                  searchSpecies: _searchMultiBirdSpecies,
-                  onDecisionSaved: (result) => _birdDecisionSaved(context.read<PhotoDetailCubit>(), result),
-                  onMutationBusy: (busy) {
-                    if (mounted) setState(() => _subjectMutationBusy = busy);
-                  },
-                  legacyContent: legacyContent,
-                  photoActions: PhotoDetailDecisionBar(
-                    saving: actionsLocked,
-                    keepState: _keep,
-                    onDiscard: () => _save(context, detail, KeepState.discard),
-                    onPending: () => _save(context, detail, KeepState.pending),
-                    onKeep: () => _save(context, detail, KeepState.keep),
+                if (state.conflict)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: ReviewConflictBanner(
+                      saving: state.saving,
+                      onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
+                      onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
+                    ),
                   ),
-                  moreInformation: _moreInformation(context, detail, actionsLocked: actionsLocked),
-                  onPrevious: _previousId == null ? null : () => _goPrevious(context),
-                  onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
-                  navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence && !_sessionInvalidated && !_subjectMutationBusy,
-                ),
-            ],
+                if (!_hasCurrentPhotoVersion(state))
+                  Card(
+                    margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        children: [
+                          const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。'),
+                          TextButton(onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true), child: const Text('刷新照片信息')),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_hasPendingBirdWrites)
+                  const Card(
+                    margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
+                  ),
+                if (multiBird == null)
+                  legacyContent
+                else
+                  MultiBirdDetailSection(
+                    key: ValueKey('multibird-${widget.media.deviceNamespace}-$project-${detail.photo.summary.id}'),
+                    repository: multiBird,
+                    projectId: project!,
+                    photo: detail.photo,
+                    photoVersion: detail.decision?.version ?? detail.photo.summary.version,
+                    media: widget.media,
+                    showBoxes: _canZoom && _showSubjects,
+                    changes: dependencies.dataChangeBus.changes,
+                    refreshes: dependencies.refreshCoordinator.changes.map((_) {}),
+                    devices: dependencies.deviceSessionCubit.stream.map((s) => s.device?.id),
+                    isCurrent: () => dependencies.deviceSessionCubit.state.device?.id == widget.media.deviceNamespace,
+                    onSessionChanged: () {
+                      if (mounted && !_sessionInvalidated) setState(() => _sessionInvalidated = true);
+                    },
+                    onReloadPhoto: () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true),
+                    searchSpecies: _searchMultiBirdSpecies,
+                    onDecisionSaved: (result) => _birdDecisionSaved(context.read<PhotoDetailCubit>(), result),
+                    onMutationBusy: (busy) {
+                      if (mounted) setState(() => _subjectMutationBusy = busy);
+                    },
+                    legacyContent: legacyContent,
+                    photoActions: PhotoDetailDecisionBar(
+                      saving: actionsLocked,
+                      keepState: _keep,
+                      onDiscard: () => _save(context, detail, KeepState.discard),
+                      onPending: () => _save(context, detail, KeepState.pending),
+                      onKeep: () => _save(context, detail, KeepState.keep),
+                    ),
+                    moreInformation: _moreInformation(context, detail, actionsLocked: actionsLocked),
+                    onPrevious: _previousId == null ? null : () => _goPrevious(context),
+                    onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
+                    navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence && !_sessionInvalidated && !_subjectMutationBusy,
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -913,6 +1035,7 @@ class _ViewState extends State<_View> {
     if (index < 0 || index == _currentIndex) return;
     setState(() {
       _currentIndex = index;
+      _trackFile();
       _appliedDetail = null;
       _showSubjects = widget.initialShowSubjects;
       _resetZoom();
@@ -957,6 +1080,9 @@ class _ViewState extends State<_View> {
       final addedIds = page.ids.where(knownIds.add).toList();
       setState(() {
         _loadedSequence = [..._loadedSequence, ...addedIds];
+        for (final photo in page.photos) {
+          _memberLookup.putIfAbsent(photo.id, () => photo);
+        }
         _hasMoreSequence = page.hasMore;
         _loadingMoreSequence = false;
       });
@@ -1116,7 +1242,7 @@ class _ViewState extends State<_View> {
                     photoView: PhotoInspectionView(
                       photo: photo,
                       media: widget.media,
-                      title: recognition?.manual == true || recognition?.candidates.isNotEmpty == true ? '照片' : '原图',
+                      title: recognition?.manual == true || recognition?.candidates.isNotEmpty == true ? '照片' : '大图预览',
                       onEnlarge: current ? (_) => _openViewer(metricsContext, photo) : null,
                     ),
                     conclusion: recognition?.conclusion ?? (current ? '识别结果暂不可用' : '连接已变化，请返回相册'),
@@ -1149,10 +1275,10 @@ class _ViewState extends State<_View> {
     final media = widget.media;
     unawaited(
       openPhotoViewer(context, (_) {
-        if (media.deviceNamespace == null) return PhotoInspectionView(photo: photo, media: media, title: '原图', zoomable: true);
+        if (media.deviceNamespace == null) return PhotoInspectionView(photo: photo, media: media, title: '大图预览', zoomable: true);
         return StreamBuilder(
           stream: dependencies.deviceSessionCubit.stream,
-          builder: (_, _) => dependencies.deviceSessionCubit.state.device?.id == media.deviceNamespace ? PhotoInspectionView(photo: photo, media: media, title: '原图', zoomable: true) : const Center(child: Text('连接已变化，请返回相册重新打开照片。')),
+          builder: (_, _) => dependencies.deviceSessionCubit.state.device?.id == media.deviceNamespace ? PhotoInspectionView(photo: photo, media: media, title: '大图预览', zoomable: true) : const Center(child: Text('连接已变化，请返回相册重新打开照片。')),
         );
       }),
     );
@@ -1162,9 +1288,7 @@ class _ViewState extends State<_View> {
     if (!_ownsPhotoContext(context)) return;
     final source = routeContext ?? context;
     if (routeContext == null) {
-      final currentName = _species.text.trim().isNotEmpty
-          ? _species.text.trim()
-          : (detail.photo.summary.recognition?.top1Class ?? '');
+      final currentName = _species.text.trim().isNotEmpty ? _species.text.trim() : (detail.photo.summary.recognition?.top1Class ?? '');
       final picked = await showSpeciesV4bPickerSheet(
         context,
         currentSpecies: currentName,

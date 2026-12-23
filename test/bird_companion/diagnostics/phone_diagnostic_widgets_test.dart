@@ -76,7 +76,9 @@ void main() {
     await tester.pumpWidget(
       PhoneDiagnosticLifecycle(
         recorder: recorder,
-        child: const MaterialApp(home: Scaffold(body: Center(child: TextField()))),
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: TextField())),
+        ),
       ),
     );
     await tester.pump();
@@ -152,6 +154,9 @@ void main() {
         },
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('复制短摘要'), findsNothing);
+    await tester.tap(find.text('诊断详情与复制'));
     await tester.pumpAndSettle();
     expect(find.text('手机请求与状态记录 1 条'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('ble-save-full-file')));

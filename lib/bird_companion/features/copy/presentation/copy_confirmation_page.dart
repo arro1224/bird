@@ -218,7 +218,7 @@ class _CopySubmitResult extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         Text(
-          fullBackup ? '盒子正在后台备份摄影资料，可立即查看实时进度。' : '盒子正在将确认的照片存进硬盘，可立即查看实时进度。',
+          fullBackup ? '盒子正在后台备份摄影资料，可立即查看实时进度。' : '盒子正在按所选范围存进硬盘，可立即查看实时进度。',
           style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2, height: 1.45),
         ),
       ],
@@ -451,7 +451,7 @@ class _CopyConfigFlowState extends State<CopyConfigFlow> with WidgetsBindingObse
 
   /// P1：二次预检发现还有文件没人工确认时，先核对再创建任务。
   ///
-  /// 「仍然复制当前范围」= 记下这次数量继续；「先去确认」= 进本批次未标记
+  /// 「仍然复制当前范围」= 记下这次数量继续；「先去确认」= 进本批次待确认
   /// 相册，回来后重新预检，不自动开始复制。
   Future<void> _showPendingReviewPrompt(CopyPendingReviewPrompt prompt) async {
     if (_pendingReviewDialogOpen || !mounted) return;
@@ -467,11 +467,11 @@ class _CopyConfigFlowState extends State<CopyConfigFlow> with WidgetsBindingObse
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          '${prompt.count} 张照片还没定',
+          '${prompt.count} 个文件的鸟种待确认',
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: TaskUi.ink),
         ),
         content: Text(
-          canReview ? '这些照片还没人工确认。现在存入会把它们一起带上，存完后仍可以在相册里补确认。' : '这些照片还没人工确认。现在存入会把它们一起带上。',
+          canReview ? '继续存入会包含这些文件，之后仍可在相册里确认鸟种。' : '继续存入会包含这些文件。',
           style: const TextStyle(fontSize: 17, color: TaskUi.ink2, height: 1.48),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
@@ -549,7 +549,7 @@ class _CopyConfigFlowState extends State<CopyConfigFlow> with WidgetsBindingObse
       BirdRoutes.gallery,
       arguments: GalleryArgs(
         batchId,
-        initialQuery: const PhotoQuery(keepState: 'pending'),
+        initialQuery: const PhotoQuery(recognitionState: 'needs_review'),
         restoreSavedView: false,
       ),
     );
@@ -655,9 +655,7 @@ class CopyContentStep extends StatelessWidget {
                   ),
                 const SizedBox(height: 6),
                 Text(
-                  target != null
-                      ? (fullBackup ? '原样存进 ${target.presentationName}' : '准备存进 ${target.presentationName}')
-                      : '请先选择一块外置硬盘',
+                  target != null ? (fullBackup ? '原样存进 ${target.presentationName}' : '准备存进 ${target.presentationName}') : '请先选择一块外置硬盘',
                   style: const TextStyle(fontSize: 18, color: TaskUi.ink2),
                 ),
               ],
@@ -667,12 +665,7 @@ class CopyContentStep extends StatelessWidget {
           ?modeSelector,
         ] else ...[
           _v4bQuickSummary(context),
-          if (state.error != null ||
-              state.occupiedByRunningJob ||
-              state.planNotice != null ||
-              state.preflightNotice != null ||
-              state.scopeUnavailable ||
-              state.targetMediaId == null && state.preferredTargetMediaId != null) ...[
+          if (state.error != null || state.occupiedByRunningJob || state.planNotice != null || state.preflightNotice != null || state.scopeUnavailable || state.targetMediaId == null && state.preferredTargetMediaId != null) ...[
             const SizedBox(height: 16),
             _StateMessages(state: state),
             if (state.occupiedByRunningJob) _OccupiedJobHint(task: state.blockingTask),
