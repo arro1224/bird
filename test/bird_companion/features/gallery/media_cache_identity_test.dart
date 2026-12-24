@@ -2,6 +2,12 @@ import 'package:aves/bird_companion/core/files/media_cache_identity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a different thumbnail revision must not return the previous bytes', () {
+    String key(int v) => mediaCacheIdentity(uri: Uri.parse('http://box/photos/1?version=$v&signature=secret'), mediaId: '1', variant: 'thumbnail');
+    expect(key(1), isNot(key(2)));
+    expect(key(1), isNot(contains('secret')));
+  });
+
   test('signed URL refresh keeps media identity stable', () {
     final first = mediaCacheIdentity(
       uri: Uri.parse(

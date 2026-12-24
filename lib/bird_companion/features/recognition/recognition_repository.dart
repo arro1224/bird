@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/network/api_client.dart';
+import 'package:aves/bird_companion/core/network/event_client.dart';
 import 'package:aves/bird_companion/core/network/api_endpoints.dart';
 import 'package:aves/bird_companion/core/storage/local_cache.dart';
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
@@ -20,6 +21,68 @@ class RecognitionRepository extends ChangeNotifier {
   final _repeat = <(String?, int, Uri?, String)>{};
   final _cursorWrites = <String, Future<void>>{};
   bool _closed = false;
+  StreamSubscription<DeviceEvent>? _events;
+  StreamSubscription<EventConnectionState>? _connections;
+  final _liveJobs = <(String, String)>{};
+  bool get listensForCommits => _events != null;
+  void Function(Map<String, dynamic>)? _diagnostic;
+
+  // The Tasks tab is lazy. Delivery of recognition facts must not depend on
+  // whether it has ever been mounted. WS wakes REST, never supplies counts.
+  void bindEvents(EventClient events, {void Function(Map<String, dynamic>)? diagnostic}) {
+    if (_closed || listensForCommits) return;
+    _diagnostic = diagnostic;
+    void request((String, String) key) {
+      if (_closed || key.$1 != deviceId()) return;
+      unawaited(
+        sync(key.$2).catchError((Object error) {
+          _record({'event': 'recognition_replay_failed', 'error_class': error.runtimeType.toString()});
+        }),
+      );
+    }
+
+    _events = events.events.listen((event) {
+      if (_closed || !events.isFromCurrentConnection(event)) return;
+      final device = deviceId();
+      if (device == null || device.isEmpty) return;
+      // Completion may follow the last file by several seconds, or the job
+      // may produce no matches. Wake the gallery for a final REST snapshot.
+      if (event.type == 'job_updated') {
+        final nested = event.payload['job'];
+        final data = nested is Map ? nested : event.payload;
+        if (data['job_type'] != 'analysis' || data['job_state'] != 'completed') return;
+        final project = data['source_project_id'];
+        final id = data['job_id'];
+        if (project is! String || project.trim().isEmpty || id is! String || id.trim().isEmpty || id.trim() != id) return;
+        changes.publishChange(AnalysisCompleted(deviceId: device, projectId: project));
+        if (_liveJobs.contains((device, id))) request((device, id));
+        return;
+      }
+      if (event.type != 'RecognitionResultCommitted') return;
+      final job = event.payload['recognition_job_id'];
+      if (job is! String || job.isEmpty || job.trim() != job) return;
+      final key = (device, job);
+      _liveJobs.remove(key);
+      _liveJobs.add(key);
+      if (_liveJobs.length > 16) _liveJobs.remove(_liveJobs.first);
+      _record({'event': 'recognition_wakeup', if (event.payload['event_seq'] is int) 'event_seq': event.payload['event_seq']});
+      request(key);
+    });
+    _connections = events.connectionStates.listen((state) {
+      if (state != EventConnectionState.connected) return;
+      for (final key in _liveJobs.toList()) {
+        request(key);
+      }
+    });
+  }
+
+  void _record(Map<String, dynamic> fields) {
+    try {
+      _diagnostic?.call(fields);
+    } catch (_) {
+      // Telemetry is optional.
+    }
+  }
 
   String _key(String id) => '${deviceId()}:$id';
   Map<String, dynamic>? snapshot(String job) => _snapshots[(deviceId(), job)];
@@ -109,6 +172,10 @@ class RecognitionRepository extends ChangeNotifier {
         }
         if (!current()) return;
       }
+      _record({'event': 'recognition_replay_page', 'cursor_before': start, 'cursor_after': cursor, 'event_seq': high, 'changed_count': accepted.length, 'has_more': data['has_more']});
+      if (requestedDevice != null && data['has_more'] == false && const {'completed', 'failed', 'cancelled'}.contains(data['state'])) {
+        _liveJobs.remove((requestedDevice, job));
+      }
       final session = data['smart_follow_session_id'] as String?;
       if (session != null) {
         final sessionData = await api.get(ApiEndpoints.smartFollowSession(session));
@@ -154,6 +221,9 @@ class RecognitionRepository extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    unawaited(_events?.cancel());
+    unawaited(_connections?.cancel());
+    _liveJobs.clear();
     super.dispose();
   }
 }

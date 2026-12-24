@@ -20,6 +20,7 @@ import '../mock_box_server.dart';
 class DemoRuntime {
   DemoRuntime._(this.server, this.dependencies, this.provisioning, this.clientIdentity);
 
+  static const liveAlbum = bool.fromEnvironment('BIRDBOX_LIVE_ALBUM');
   static const deviceId = 'bbx-1118de0011184de08de0111811180001';
   static const sampleNames = ['egret.png', 'kingfisher.png', 'multibird-scene.png', 'sandpiper.png', 'warbler.png'];
   final MockBoxServer server;
@@ -39,17 +40,27 @@ class DemoRuntime {
       final bytes = await rootBundle.load('tool/mock_box_server/assets/$name');
       await File('${media.path}/$name').writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
     }
+    final thumbnails = <String, Uint8List>{};
+    if (liveAlbum) {
+      for (final name in sampleNames.where((n) => n != 'multibird-scene.png')) {
+        final webp = name.replaceFirst('.png', '.webp');
+        final bytes = await rootBundle.load('assets/bird_companion/settings/preview/$webp');
+        thumbnails[name] = Uint8List.sublistView(bytes);
+      }
+    }
     B7SimulatedProvisioningRepository? provisioning;
     final server = MockBoxServer(
       photoCount: profile?.total ?? 60,
       acceptanceProfile: profile,
+      progressiveMedia: liveAlbum,
       embeddedDemo: true,
       assetDirectory: media,
+      thumbnailWebp: thumbnails,
       deviceId: deviceId,
       requireAuthentication: true,
       tokenLifetime: const Duration(days: 365),
       workflowAutoAdvance: true,
-      stateFile: File('${directory.path}/state.json'),
+      stateFile: liveAlbum ? null : File('${directory.path}/state.json'),
       logRequests: false,
       networkModeProvider: () => switch (provisioning?.currentNetworkMode) {
         ProvisioningNetworkMode.infrastructureSta => 'infrastructure_sta',
@@ -59,6 +70,13 @@ class DemoRuntime {
     BirdCompanionDependencies? dependencies;
     try {
       final uri = await server.start();
+      if (liveAlbum) {
+        for (var i = 1; i <= server.photoCount; i++) {
+          final id = RepairAcceptanceProfile.fileId(i);
+          await server.setMediaAssetStatus(id, 'thumbnail', 'ready', emitEvent: false);
+          await server.setMediaAssetStatus(id, 'preview', 'ready', emitEvent: false);
+        }
+      }
       final identity = MemoryClientIdentityStore();
       provisioning = B7SimulatedProvisioningRepository(
         baseUri: uri,
@@ -138,7 +156,6 @@ class DemoConnectivityMonitor extends ConnectivityMonitor implements DiagnosticN
   @override
   Future<List<String>> get networkTypes async => const ['simulated_loopback'];
 }
-
 
 /// Supplies a predictable phone Wi-Fi name in the offline demo without Android location access.
 final class DemoPhoneWifiPlatform implements PhoneWifiPlatform {

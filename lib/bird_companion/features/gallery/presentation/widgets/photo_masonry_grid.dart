@@ -29,21 +29,27 @@ class PhotoMasonryGrid extends StatelessWidget {
   final double itemAspectRatio;
 
   @override
-  Widget build(BuildContext context) => SliverGrid.builder(
-    key: const ValueKey('photo-masonry-grid'),
-    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: crossAxisCount,
-      mainAxisSpacing: spacing,
-      crossAxisSpacing: spacing,
-      childAspectRatio: itemAspectRatio,
-    ),
-    itemCount: photos.length,
-    itemBuilder: (context, index) {
-      final photo = photos[index];
-      return KeyedSubtree(
-        key: ValueKey('photo-masonry-item-${photo.id}'),
-        child: itemBuilder(context, photo, index),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final indices = <Key, int>{
+      for (var i = 0; i < photos.length; i++) ValueKey('photo-masonry-item-${photos[i].id}'): i,
+    };
+    return SliverGrid.builder(
+      findChildIndexCallback: (key) => indices[key],
+      key: const ValueKey('photo-masonry-grid'),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        childAspectRatio: itemAspectRatio,
+      ),
+      itemCount: photos.length,
+      itemBuilder: (context, index) {
+        final photo = photos[index];
+        return KeyedSubtree(
+          key: ValueKey('photo-masonry-item-${photo.id}'),
+          child: itemBuilder(context, photo, index),
+        );
+      },
+    );
+  }
 }

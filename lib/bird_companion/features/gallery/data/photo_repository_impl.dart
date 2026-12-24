@@ -105,7 +105,7 @@ class PhotoRepositoryImpl implements PhotoRepository, PhotoQueryExecutionReposit
     }
     cancellationToken?.throwIfCancelled();
     if (!isCurrent()) throw const PhotoQueryCancelled();
-    final key = (scope, jsonEncode({...q.toJson(), if (preferFresh) 'fresh_read': true}));
+    final key = (scope, jsonEncode({...q.toJson(), if (q.cursor != null) 'cursor': q.cursor, if (preferFresh) 'fresh_read': true}));
     final previous = _reads[key];
     if (previous != null && !previous.hasSubscribers) {
       _reads.remove(key);

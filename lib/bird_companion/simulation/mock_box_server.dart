@@ -19,6 +19,7 @@ class MockBoxServer {
   MockBoxServer({
     int? photoCount,
     Directory? assetDirectory,
+    this.thumbnailWebp = const {},
     this.logRequests = true,
     this.requireAuthentication = false,
     this.deviceId = 'mock-k7-001',
@@ -89,6 +90,7 @@ class MockBoxServer {
   int _demoSequence = 0;
   final int photoCount;
   final Directory assetDirectory;
+  final Map<String, List<int>> thumbnailWebp;
   final bool logRequests;
   final bool requireAuthentication;
   final String deviceId;
@@ -150,6 +152,71 @@ class MockBoxServer {
   final Map<String, int> _workflowElapsedMs = {};
   final Map<String, DateTime> _workflowLastTickAt = {};
   Timer? _workflowTicker;
+  Timer? _galleryReplay;
+  String? _replayJobId;
+  bool get _replaying => _replayJobId != null && _smartFollowRecognized < photoCount;
+
+  /// Opt-in live album fixture. Only the simulated box generates facts.
+  /// The app still receives WS notifications, pages REST and loads signed
+  /// thumbnails through its regular repositories.
+  void replayGalleryRecognition() {
+    if (acceptanceProfile != RepairAcceptanceProfile.repair110 || !progressiveMedia || _smartFollowSessionId != null) {
+      throw StateError('Live replay requires the isolated repair-110 fixture.');
+    }
+    if (_galleryReplay != null) return;
+    _smartFollowRecognized = 0;
+    for (final photo in _photos) {
+      photo
+        ..['analysis_state'] = 'processing'
+        ..['thumbnail_status'] = 'pending'
+        ..['preview_status'] = 'ready';
+    }
+    // An app restart must not reuse a persisted cursor from another replay.
+    _jobSequence = _clock().millisecondsSinceEpoch;
+    final job = _newJob('analysis', 'mock-batch-current', workflowStage: 'analyzing');
+    final id = job['job_id'] as String;
+    _replayJobId = id;
+    _workflowElapsedMs.remove(id);
+    _workflowLastTickAt.remove(id);
+    job['available_actions'] = <String>[];
+    unawaited(_emitJob(job));
+    var tick = 0;
+    var ready = 0;
+    _galleryReplay = Timer.periodic(const Duration(milliseconds: 800), (timer) {
+      tick++;
+      // First let the user open the high-confidence category. Hold the
+      // transition at 38 to exercise an empty review filter mid-analysis.
+      if (tick <= 4 || tick > 23 && tick <= 28) return;
+      final before = _smartFollowRecognized;
+      final end = min(photoCount, before + (before < 38 ? 2 : 4));
+      for (var i = before; i < end; i++) {
+        _photos[i]['analysis_state'] = i < 86 ? 'completed' : 'skipped';
+      }
+      _smartFollowRecognized = end;
+      // Delay review thumbnails relative to their classification.
+      final target = end <= 38
+          ? end
+          : end == photoCount
+          ? photoCount
+          : max(38, end - 8);
+      while (ready < target) {
+        unawaited(setMediaAssetStatus(_photos[ready++]['file_id'] as String, 'thumbnail', 'ready'));
+      }
+      job
+        ..['progress'] = end / photoCount
+        ..['finished_count'] = end
+        ..['pending_review_count'] = _photoSummaryCounts()['pending_review_count']
+        ..['version'] = tick
+        ..['updated_at'] = _clock().toUtc().toIso8601String();
+      _emitEvent('RecognitionResultCommitted', {'project_id': 'mock-batch-current', 'recognition_job_id': id, 'event_seq': end});
+      if (end == photoCount) {
+        timer.cancel();
+        _galleryReplay = null;
+        unawaited(completeJob(id));
+      }
+    });
+  }
+
   Timer? _smartFollowTicker;
   // SmartFollow 边识别边复制内存态（联合开发任务书 §6.3–§6.7）。
   // 只模拟状态机与接口，不做真识别/真复制；推进靠 POST /mock/control/smart-follow。
@@ -401,6 +468,8 @@ class MockBoxServer {
   }
 
   Future<void> close() async {
+    _galleryReplay?.cancel();
+    _galleryReplay = null;
     _workflowTicker?.cancel();
     _workflowTicker = null;
     _smartFollowTicker?.cancel();
@@ -2809,7 +2878,8 @@ class MockBoxServer {
       'version': _projectVersions['mock-batch-current'] ?? 0,
       'name': acceptanceProfile == null ? '2026.07.16 崇明东滩' : '返修验收 ${acceptanceProfile!.total} 张',
       'created_at': '2026-07-16T06:12:00Z',
-      'state': 'ready_to_review',
+      'state': _replaying ? 'analyzing' : 'ready_to_review',
+      if (_replaying) 'active_job_id': _replayJobId,
       'total_files': photoCount,
       ..._photoSummaryCounts(),
       'pending_copy_count': 0,
@@ -3602,6 +3672,15 @@ class MockBoxServer {
       _logResponseStatus(request, HttpStatus.notModified);
       return;
     }
+    final thumbnail = kind == 'thumbnail' ? thumbnailWebp[assetName] : null;
+    if (thumbnail != null) {
+      request.response.headers.contentType = ContentType('image', 'webp');
+      request.response.contentLength = thumbnail.length;
+      request.response.add(thumbnail);
+      await request.response.close();
+      _logResponseStatus(request, HttpStatus.ok);
+      return;
+    }
     final file = File(
       '${assetDirectory.path}${Platform.pathSeparator}$assetName',
     );
@@ -3971,7 +4050,8 @@ class MockBoxServer {
   Map<String, dynamic> _recognitionEventsMock(String jobId, Map<String, String> query) {
     final after = int.tryParse(query['after_event_seq'] ?? '0') ?? 0;
     final items = <Map<String, dynamic>>[];
-    for (var seq = after + 1; seq <= _smartFollowRecognized; seq++) {
+    final last = min(_smartFollowRecognized, after + (int.tryParse(query['page_size'] ?? '') ?? 100).clamp(1, 100));
+    for (var seq = after + 1; seq <= last; seq++) {
       final photo = acceptanceProfile == null ? null : _photos[seq - 1];
       final eligible = photo == null ? _smartFollowEligibleSeqs.contains(seq) : RepairAcceptanceProfile.recognized(photo);
       items.add({
@@ -3989,10 +4069,14 @@ class MockBoxServer {
       'recognition_job_id': jobId,
       'items': items,
       'last_event_seq': _smartFollowRecognized,
-      'has_more': false,
+      'has_more': last < _smartFollowRecognized,
       'committed_count': _smartFollowRecognized,
       'failed_count': acceptanceProfile == null ? _smartFollowFailed : _photos.take(_smartFollowRecognized).where((photo) => photo['analysis_state'] == 'failed').length,
-      'state': _acceptanceWorkflow == null ? (running ? 'running' : 'completed') : (_acceptanceWorkflow.recognitionFinished ? 'completed' : 'running'),
+      'state': jobId == _replayJobId
+          ? (_replaying ? 'running' : 'completed')
+          : _acceptanceWorkflow == null
+          ? (running ? 'running' : 'completed')
+          : (_acceptanceWorkflow.recognitionFinished ? 'completed' : 'running'),
       'smart_follow_session_id': _smartFollowSessionId,
     };
   }

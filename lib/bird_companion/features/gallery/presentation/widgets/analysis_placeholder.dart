@@ -8,14 +8,16 @@ class AnalysisPlaceholder extends StatelessWidget {
   Widget build(BuildContext c) => ColoredBox(
     color: Theme.of(c).colorScheme.surfaceContainerHighest,
     child: Center(
-      child: Text(switch (state) {
-        AnalysisState.processing => '正在识别',
-        AnalysisState.failed => '未能完成识别',
-        AnalysisState.skipped => '已跳过',
-        AnalysisState.lowConfidence => '识别结果不确定',
-        AnalysisState.completed => '已完成',
-        _ => '待分析',
-      }),
+      child: switch (state) {
+        AnalysisState.completed => Icon(Icons.image_outlined, color: Theme.of(c).colorScheme.onSurfaceVariant, semanticLabel: '正在加载缩略图'),
+        _ => Text(switch (state) {
+          AnalysisState.processing => '正在识别',
+          AnalysisState.failed => '未能完成识别',
+          AnalysisState.skipped => '已跳过',
+          AnalysisState.lowConfidence => '识别结果不确定',
+          _ => '待分析',
+        }),
+      },
     ),
   );
 }

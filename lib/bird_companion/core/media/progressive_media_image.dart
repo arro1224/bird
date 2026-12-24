@@ -78,7 +78,7 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
   @override
   void didUpdateWidget(ProgressiveMediaImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final resourceChanged = oldWidget.descriptor.key != widget.descriptor.key || oldWidget.descriptor.uri != widget.descriptor.uri || oldWidget.loader != widget.loader || oldWidget.coordinator != widget.coordinator;
+    final resourceChanged = !oldWidget.descriptor.sameResource(widget.descriptor) || oldWidget.loader != widget.loader || oldWidget.coordinator != widget.coordinator;
     if (resourceChanged) {
       _cancelCurrentLoad();
       unawaited(_assetSubscription?.cancel());
@@ -93,7 +93,8 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
       _fallbackActivated = false;
     }
     widget.coordinator.track(widget.descriptor);
-    if (resourceChanged || oldWidget.descriptor.status != widget.descriptor.status || (!oldWidget.allowNetworkFallback && widget.allowNetworkFallback)) {
+    final renewed = oldWidget.descriptor.uri != widget.descriptor.uri;
+    if (resourceChanged || _loaded == null && (renewed && !_loading || oldWidget.descriptor.status != widget.descriptor.status || (!oldWidget.allowNetworkFallback && widget.allowNetworkFallback))) {
       unawaited(_activateForStatus());
     }
   }

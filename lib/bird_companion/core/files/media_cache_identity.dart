@@ -12,7 +12,11 @@ String mediaCacheIdentity({
   final explicitNamespace = deviceNamespace?.trim();
   final namespace = explicitNamespace == null || explicitNamespace.isEmpty ? uri.authority : explicitNamespace;
   final stableUri = uri.replace(
-    queryParameters: const <String, String>{},
+    // Preserve explicit content revisions without persisting signed tokens.
+    queryParameters: {
+      for (final entry in uri.queryParametersAll.entries)
+        if (const {'v', 'version', 'revision', 'etag', 'content_version'}.contains(entry.key)) entry.key: entry.value,
+    },
     fragment: '',
   );
   return 'bird-media:${Uri.encodeComponent(namespace)}:'

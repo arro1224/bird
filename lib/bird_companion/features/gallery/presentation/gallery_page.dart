@@ -690,13 +690,19 @@ class _GalleryView extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (state.filtering && (!rootMode || state.items.isNotEmpty))
+                    if (state.filtering && rootMode && (state.liveCategory || state.items.isNotEmpty))
+                      Positioned(
+                        left: 12,
+                        right: 12,
+                        bottom: 12,
+                        child: _SlowFilterCancel(onCancel: context.read<GalleryCubit>().cancelFiltering),
+                      ),
+                    if (state.filtering && !rootMode)
                       Positioned(
                         left: 12,
                         right: 12,
                         bottom: 12,
                         child: _FilterScanProgress(
-                          compact: rootMode,
                           scannedCount: state.scannedCount,
                           matchedCount: state.matchedCount,
                           onCancel: context.read<GalleryCubit>().cancelFiltering,
@@ -766,7 +772,7 @@ class _GalleryView extends StatelessWidget {
       onRetry: rootMode && !state.resultComplete ? gallery.refresh : null,
     );
     if (!rootMode) return empty;
-    if (state.filtering) {
+    if (state.filtering && !state.liveCategory) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -790,6 +796,19 @@ class _GalleryView extends StatelessWidget {
           );
         }
         final error = state.error;
+        if (error == null && state.liveCategory && (state.filtering || state.resultComplete || state.refreshPending)) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                '正在识别，符合条件的照片会自动出现',
+                key: ValueKey('gallery-waiting-recognition'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 17, color: AppColors.ink),
+              ),
+            ),
+          );
+        }
         if (error == null) return empty;
         return Center(
           child: ErrorNotice(
@@ -997,7 +1016,7 @@ class _GalleryHeader extends StatelessWidget {
               ),
               SizedBox(height: rootMode ? 4 : 12),
             ],
-            if (!rootMode && !state.filtering && !state.resultComplete && !state.fromCache && state.items.isNotEmpty)
+            if (!rootMode && !state.filtering && !state.refreshPending && !state.resultComplete && !state.fromCache && state.items.isNotEmpty)
               TextButton(
                 onPressed: () => context.read<GalleryCubit>().refresh(force: true),
                 child: const Text('筛选未完成，点击重新筛选'),
@@ -1031,11 +1050,11 @@ class _GalleryHeader extends StatelessWidget {
               _QuickFilters(
                 query: state.query,
                 pinFilterAction: true,
-                pendingCount: state.pendingCount,
+                pendingCount: state.query.recognitionState == 'needs_review' ? state.categoryTotal ?? state.pendingCount : state.pendingCount,
                 keepCount: state.keepCount,
                 discardCount: state.discardCount,
-                recognizedCount: state.recognizedCount,
-                filteredCount: state.filteredCount,
+                recognizedCount: state.query.recognitionState == 'recognized' ? state.categoryTotal ?? state.recognizedCount : state.recognizedCount,
+                filteredCount: state.query.analysisState == 'skipped' ? state.categoryTotal ?? state.filteredCount : state.filteredCount,
                 multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
                 offline: offline,
               ),
@@ -1045,7 +1064,7 @@ class _GalleryHeader extends StatelessWidget {
                 createdAt: createdAt,
                 offline: offline,
               ),
-              if (state.items.isNotEmpty && (offline || !state.loading && !state.filtering && (!state.resultComplete || state.cacheScope == PhotoCacheScope.partial)))
+              if (state.items.isNotEmpty && (offline || !state.loading && !state.filtering && !state.refreshPending && (!state.resultComplete || state.cacheScope == PhotoCacheScope.partial)))
                 GalleryCandidateNotice(
                   album: true,
                   loadedCount: state.items.length,
@@ -1060,11 +1079,11 @@ class _GalleryHeader extends StatelessWidget {
             ] else ...[
               _QuickFilters(
                 query: state.query,
-                pendingCount: state.pendingCount,
+                pendingCount: state.query.recognitionState == 'needs_review' ? state.categoryTotal ?? state.pendingCount : state.pendingCount,
                 keepCount: state.keepCount,
                 discardCount: state.discardCount,
-                recognizedCount: state.recognizedCount,
-                filteredCount: state.filteredCount,
+                recognizedCount: state.query.recognitionState == 'recognized' ? state.categoryTotal ?? state.recognizedCount : state.recognizedCount,
+                filteredCount: state.query.analysisState == 'skipped' ? state.categoryTotal ?? state.filteredCount : state.filteredCount,
                 multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
                 offline: offline,
               ),
@@ -1470,6 +1489,9 @@ class _GalleryCountsNotice extends StatelessWidget {
   final bool offline;
   @override
   Widget build(BuildContext context) {
+    // Routine online updates belong in the existing chips. Don't insert a
+    // line above the grid for each loading/stale/fresh transition.
+    if (!offline && state.error == null && (state.loading || state.filtering || !state.countsFromLocalCache && state.countsStatus != GalleryCountsStatus.unread)) return const SizedBox.shrink();
     if (state.countsFromLocalCache) {
       return Text(state.pendingOperationCount > 0 ? '手机缓存内统计（含待同步修改）' : '手机缓存内统计', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted));
     }
@@ -1478,7 +1500,6 @@ class _GalleryCountsNotice extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (state.countsStatus == GalleryCountsStatus.loading) const Text('正在更新统计…', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
         if (state.countsStatus == GalleryCountsStatus.unread) const Text('统计暂不可用', style: TextStyle(fontSize: 12, color: AppColors.inkMuted)),
         if ((offline || state.countsStatus == GalleryCountsStatus.stale) && state.pendingCount != null) Text('上次统计：$stamp${offline ? ' · 当前离线' : ' · 待更新'}', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted)),
       ],
@@ -1696,6 +1717,39 @@ class _GalleryEmptyState extends StatelessWidget {
   );
 }
 
+// Only a user-initiated query sets filtering. Don't flash progress for a
+// quick category change, but allow a genuinely slow request to be stopped.
+class _SlowFilterCancel extends StatefulWidget {
+  const _SlowFilterCancel({required this.onCancel});
+  final VoidCallback onCancel;
+  @override
+  State<_SlowFilterCancel> createState() => _SlowFilterCancelState();
+}
+
+class _SlowFilterCancelState extends State<_SlowFilterCancel> {
+  late final Timer _timer;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 1200), () => setState(() => _visible = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _visible
+      ? Center(
+          child: FilledButton.tonal(onPressed: widget.onCancel, child: const Text('取消筛选')),
+        )
+      : const SizedBox.shrink();
+}
+
 class _FilterScanProgress extends StatelessWidget {
   const _FilterScanProgress({
     required this.scannedCount,
@@ -1718,6 +1772,7 @@ class _FilterScanProgress extends StatelessWidget {
       border: Border.all(color: AppColors.brand.withValues(alpha: .22)),
     ),
     child: Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(

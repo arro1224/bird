@@ -34,6 +34,28 @@ void main() {
     await eventClient.dispose();
   });
 
+  testWidgets('签名更新复用已加载的缩略图，内容版本或文件变化必须重载', (tester) async {
+    final loader = _FakeLoader((_, _) async => _imageResult(etag: 'frame'));
+    Future<void> show(String file, int version, int expires) async {
+      final photo = PhotoSummary(
+        id: file,
+        filename: file,
+        format: 'JPEG',
+        analysisState: AnalysisState.completed,
+        preview: PreviewRef(thumbnailUri: Uri.parse('http://box.local/$file/thumbnail?version=$version&expires=$expires&signature=s$expires'), thumbnailStatus: MediaAssetStatus.ready),
+      );
+      await tester.pumpWidget(_tileHarness(photo: photo, loader: loader, coordinator: coordinator));
+      await tester.pump();
+    }
+
+    await show('one', 1, 1);
+    await show('one', 1, 2);
+    expect(loader.calls, 1);
+    await show('one', 2, 3);
+    await show('two', 2, 3);
+    expect(loader.fileIds, ['one', 'one', 'two']);
+  });
+
   testWidgets('pending 缩略图等待 asset_ready 且只加载目标照片', (
     tester,
   ) async {

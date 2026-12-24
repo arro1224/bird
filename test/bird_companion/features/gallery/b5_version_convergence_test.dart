@@ -36,6 +36,42 @@ void main() {
     await work;
   }
 
+  test('silent refresh ignores progress and restores a multi-page window before publishing', () async {
+    await initial(1, next: 'p2');
+    final more = cubit.loadMore();
+    repo.reads[1].done.complete(page(1, 'second'));
+    await more;
+    final observed = <GalleryState>[];
+    final subscription = cubit.stream.listen(observed.add);
+    addTearDown(subscription.cancel);
+    bus.publishChange(const RecognitionFactsChanged(deviceId: 'box-a', projectId: 'trip', fileIds: {'new'}));
+    await repo.waitFor(3);
+    repo.progress?.call(PhotoQueryProgress(scannedCount: 1, matchedCount: 1, previewItems: page(2, 'new').items));
+    repo.reads[2].done.complete(page(2, 'new', next: 'next'));
+    await repo.waitFor(4);
+    expect(repo.reads.last.query.cursor, 'next');
+    expect(cubit.state.items.map((e) => e.id), ['initial', 'second']);
+    repo.reads[3].done.complete(PhotoPage(items: [...page(2, 'initial').items, ...page(2, 'second').items], hasMore: false, projectVersion: 2));
+    await until(() => cubit.state.items.length == 3);
+    expect(cubit.state.items.map((e) => e.id), ['initial', 'second', 'new']);
+    expect(observed.every((s) => s.items.length >= 2 && s.resultComplete && !s.loading && !s.filtering), isTrue);
+  });
+
+  test('partial fallback is retryable without shrinking the previous window', () async {
+    await initial(1);
+    reconnect.requestRefresh();
+    await repo.waitFor(2);
+    repo.reads.last.done.complete(const PhotoPage(items: [], hasMore: false, resultComplete: false, cacheScope: PhotoCacheScope.partial, fromCache: true, projectVersion: 1));
+    await until(() => !cubit.state.resultComplete);
+    expect(cubit.state.items.single.id, 'initial');
+    expect(cubit.state.refreshPending, isFalse);
+    final retry = cubit.refresh(force: true);
+    repo.reads.last.done.complete(page(2, 'recovered'));
+    await retry;
+    expect(cubit.state.items.single.id, 'recovered');
+    expect(cubit.state.resultComplete, isTrue);
+  });
+
   test('B5 event before first snapshot releases ownership and performs a fresh follow-up', () async {
     final states = <GalleryState>[];
     final sub = cubit.stream.listen(states.add);
@@ -288,6 +324,7 @@ class _Read {
 class _Repo implements PhotoRepository, PhotoQueryExecutionRepository, PhotoFreshQueryRepository {
   final reads = <_Read>[];
   bool failInvalidation = false;
+  PhotoQueryProgressCallback? progress;
   Future<void> waitFor(int count) => until(() => reads.length >= count);
   Future<PhotoPage> read(PhotoQuery query, bool fresh) {
     final request = _Read(query, fresh);
@@ -306,7 +343,11 @@ class _Repo implements PhotoRepository, PhotoQueryExecutionRepository, PhotoFres
   @override
   Future<PhotoPage> pageWithProgress(String batchId, PhotoQuery query, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken}) => read(query, false);
   @override
-  Future<PhotoPage> freshPage(String batchId, PhotoQuery query, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken}) => read(query, true);
+  Future<PhotoPage> freshPage(String batchId, PhotoQuery query, {PhotoQueryProgressCallback? onProgress, PhotoQueryCancellationToken? cancellationToken}) {
+    progress = onProgress;
+    return read(query, true);
+  }
+
   @override
   Future<void> invalidateLocalQueries(String batchId, {Iterable<AppDataChange> changes = const []}) async {
     if (failInvalidation) throw StateError('cache unavailable');

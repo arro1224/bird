@@ -45,6 +45,8 @@ enum GalleryBirdSummaryStatus { hidden, loading, fresh, cache, unavailable, need
 class GalleryState {
   const GalleryState({
     this.loading = false,
+    this.recognizing = false,
+    this.refreshPending = false,
     this.items = const [],
     this.query = const PhotoQuery(),
     this.hasMore = true,
@@ -78,6 +80,17 @@ class GalleryState {
     this.multiBirdMessage,
   });
   final bool loading, hasMore;
+  final bool recognizing, refreshPending;
+
+  bool get liveCategory => recognizing && !query.multiBirdOnly && (query.recognitionState != null || query.analysisState == 'skipped');
+
+  // Only a complete, batch-wide category query can replace the category
+  // total. Never equate a page length or a narrowed search to the total.
+  int? get categoryTotal {
+    if (loading || filtering || fromCache || !resultComplete && !refreshPending || query.activeLabels.length != 1 || (hasMore && matchedCount <= items.length)) return null;
+    return matchedCount;
+  }
+
   final bool fromCache;
   final List<PhotoSummary> items;
   final PhotoQuery query;
@@ -108,6 +121,8 @@ class GalleryState {
   final String? multiBirdMessage;
   GalleryState copyWith({
     bool? loading,
+    bool? recognizing,
+    bool? refreshPending,
     List<PhotoSummary>? items,
     PhotoQuery? query,
     bool? hasMore,
@@ -145,6 +160,8 @@ class GalleryState {
     bool replaceMultiBird = false,
   }) => GalleryState(
     loading: loading ?? this.loading,
+    recognizing: recognizing ?? this.recognizing,
+    refreshPending: refreshPending ?? this.refreshPending,
     items: items ?? this.items,
     query: query ?? this.query,
     hasMore: hasMore ?? this.hasMore,
@@ -233,6 +250,9 @@ class GalleryCubit extends Cubit<GalleryState> {
   Future<void>? _summaryRefresh;
   bool _summaryRefreshQueued = false;
   int _summaryEpoch = 0;
+  int? _summaryVersion;
+  int? _analyzedCount;
+  bool _loadMoreQueued = false;
   StreamSubscription<int>? _refreshSubscription;
   StreamSubscription<AppDataChange>? _dataSubscription;
   Timer? _searchDebounce;
@@ -248,7 +268,7 @@ class GalleryCubit extends Cubit<GalleryState> {
   bool _backgroundPaused = false;
   void Function(Map<String, dynamic>)? diagnostic;
 
-  void _record(String event, {PhotoQuery? query, int? version, String? outcome}) {
+  void _record(String event, {PhotoQuery? query, int? version, String? outcome, bool? automatic, PhotoPage? page}) {
     try {
       diagnostic?.call({
         'event': event,
@@ -258,6 +278,15 @@ class GalleryCubit extends Cubit<GalleryState> {
         'current_project_version': _highestProjectVersion,
         'returned_project_version': version,
         'outcome': outcome,
+        'automatic': ?automatic,
+        if (query?.recognitionState != null) 'category': query!.recognitionState,
+        if (page != null) ...{
+          'visible_count': page.items.length,
+          'scanned_count': page.scannedCount,
+          'matched_count': page.matchedCount ?? page.items.length,
+          'result_complete': page.resultComplete,
+          'queued_changes': _pendingChanges.length,
+        },
         if (query != null)
           'request_kind': query.keepState != null
               ? 'gallery_keep_state'
@@ -280,7 +309,18 @@ class GalleryCubit extends Cubit<GalleryState> {
     _versionReadAttempts++;
     _backgroundPaused = _versionReadAttempts >= 3;
     _record('gallery_snapshot_deferred', version: error.receivedVersion, outcome: _backgroundPaused ? 'manual_retry' : 'retry');
-    emit(state.copyWith(loading: false, filtering: false, hasMore: false, resultComplete: false, items: state.query.multiBirdOnly ? const [] : null, replaceMultiBird: state.query.multiBirdOnly, error: _backgroundPaused ? error : null));
+    emit(
+      state.copyWith(
+        loading: false,
+        filtering: false,
+        hasMore: false,
+        resultComplete: false,
+        refreshPending: !_backgroundPaused,
+        items: _backgroundPaused && state.query.multiBirdOnly ? const [] : null,
+        replaceMultiBird: state.query.multiBirdOnly,
+        error: _backgroundPaused ? error : null,
+      ),
+    );
   }
 
   void _checkSnapshot(PhotoPage page, {bool append = false}) {
@@ -355,9 +395,16 @@ class GalleryCubit extends Cubit<GalleryState> {
     if (state.countsFromLocalCache) return;
     final previousTime = state.countsUpdatedAt;
     if (previousTime != null && (summary.countsUpdatedAt == null || summary.countsUpdatedAt!.isBefore(previousTime))) return;
+    if (summary.countsFromCache && state.countsStatus != GalleryCountsStatus.unread && previousTime != null) return;
+    if (_summaryVersion != null && summary.projectVersion != null && summary.projectVersion! < _summaryVersion!) return;
+    final recognizing = const {'analyzing', 'recognizing', 'processing'}.contains(summary.state);
+    if (recognizing && state.recognizing && summary.projectVersion == _summaryVersion && summary.analyzedCount < (_analyzedCount ?? 0)) return;
+    _summaryVersion = summary.projectVersion;
+    _analyzedCount = summary.analyzedCount;
     final hasPending = _operationCounts().pending > 0;
     emit(
       state.copyWith(
+        recognizing: recognizing,
         pendingCount: summary.pendingReviewCount,
         recognizedCount: summary.recognizedCount,
         filteredCount: summary.filteredCount,
@@ -390,7 +437,7 @@ class GalleryCubit extends Cubit<GalleryState> {
     final epoch = ++_summaryEpoch;
     final device = _boundDevice;
     final startedAt = DateTime.now();
-    emit(state.copyWith(countsStatus: GalleryCountsStatus.loading));
+    if (state.countsUpdatedAt == null) emit(state.copyWith(countsStatus: GalleryCountsStatus.loading));
     final task = () async {
       try {
         final summary = await source.summary(batchId).timeout(const Duration(seconds: 10));
@@ -432,12 +479,13 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   GalleryState _queryStartState(PhotoQuery query, {required bool loading, required bool filtering}) {
     final repository = _repo;
-    final cached = repository is PhotoCachedQueryRepository ? (repository as PhotoCachedQueryRepository).cachedPage(batchId, query) : null;
+    final cached = !state.recognizing && repository is PhotoCachedQueryRepository ? (repository as PhotoCachedQueryRepository).cachedPage(batchId, query) : null;
     final changed = jsonEncode(query.toJson()) != jsonEncode(state.query.copyWith(clearCursor: true).toJson());
     final operations = _operationCounts();
     return _withCachedCounts(
       state.copyWith(
         query: query,
+        refreshPending: false,
         loading: loading,
         filtering: filtering,
         items: cached?.items ?? (changed ? const [] : state.items),
@@ -485,8 +533,8 @@ class GalleryCubit extends Cubit<GalleryState> {
       _versionReadAttempts = 0;
       _birdVersionRetries = 0;
     }
-    unawaited(refreshSummary(force: query == null));
     final q = (query ?? state.query).copyWith(clearCursor: true);
+    preferFresh = preferFresh || state.recognizing;
     final key = jsonEncode({...q.toJson(), if (preferFresh) 'fresh_read': true});
     final running = _runningRefresh;
     if (running != null && _runningQueryKey == key) {
@@ -495,9 +543,12 @@ class GalleryCubit extends Cubit<GalleryState> {
     }
     _searchDebounce?.cancel();
     _searchDebounce = null;
+    final queued = automatic && _loadMoreQueued;
     _cancelActiveQuery();
+    _loadMoreQueued = queued;
     final device = _boundDevice;
-    final task = _executeRefresh(q, device, timing, preferFresh: preferFresh);
+    unawaited(refreshSummary(force: query == null));
+    final task = _executeRefresh(q, device, timing, preferFresh: preferFresh, automatic: automatic);
     _runningQueryKey = key;
     _runningRefresh = task;
     unawaited(
@@ -505,43 +556,53 @@ class GalleryCubit extends Cubit<GalleryState> {
         if (!identical(_runningRefresh, task)) return;
         _runningRefresh = null;
         _runningQueryKey = null;
+        if (!_drainingChanges && _loadMoreQueued) {
+          _loadMoreQueued = false;
+          if (state.error == null && state.hasMore) unawaited(loadMore());
+        }
         _scheduleBackgroundRefresh();
       }),
     );
     return task;
   }
 
-  Future<void> _executeRefresh(PhotoQuery q, String? device, GalleryTiming? timing, {bool preferFresh = false}) async {
+  Future<void> _executeRefresh(PhotoQuery q, String? device, GalleryTiming? timing, {required bool preferFresh, required bool automatic}) async {
     final generation = ++_requestGeneration;
     final filtering = q.multiBirdOnly || PhotoQueryPlan(q).requiresLocalScan;
     final trace = timing ?? GalleryTiming.start();
     trace?.event('query_start', {
+      'automatic': automatic,
       'local_scan': filtering,
       'recognized_only': q.recognitionState == 'recognized',
     });
-    _record('gallery_query_started', query: q);
+    _record('gallery_query_started', query: q, automatic: automatic);
     final cancellationToken = PhotoQueryCancellationToken(isCurrent: () => _isCurrent(generation, device));
     _activeCancellation = cancellationToken;
-    emit(_queryStartState(q, loading: true, filtering: filtering));
+    if (!automatic) emit(_queryStartState(q, loading: true, filtering: filtering));
     try {
-      Future<PhotoPage> load() => preferFresh && _repo is PhotoFreshQueryRepository
-          ? (_repo as PhotoFreshQueryRepository).freshPage(batchId, q, cancellationToken: cancellationToken, onProgress: (progress) => _onQueryProgress(generation, device, progress, trace))
-          : _repo is PhotoQueryExecutionRepository
-          ? (_repo as PhotoQueryExecutionRepository).pageWithProgress(
-              batchId,
-              q,
-              cancellationToken: cancellationToken,
-              onProgress: (progress) => _onQueryProgress(
-                generation,
-                device,
-                progress,
-                trace,
-              ),
-            )
-          : _repo.page(batchId, q);
+      void progress(PhotoQueryProgress update) {
+        if (!automatic) _onQueryProgress(generation, device, update, trace);
+      }
+
+      Future<PhotoPage> load() async {
+        final first = await (preferFresh && _repo is PhotoFreshQueryRepository
+            ? (_repo as PhotoFreshQueryRepository).freshPage(batchId, q, cancellationToken: cancellationToken, onProgress: progress)
+            : _repo is PhotoQueryExecutionRepository
+            ? (_repo as PhotoQueryExecutionRepository).pageWithProgress(batchId, q, cancellationToken: cancellationToken, onProgress: progress)
+            : _repo.page(batchId, q));
+        cancellationToken.throwIfCancelled();
+        if (!automatic || state.items.isEmpty) return first;
+        return _restoreWindow(first, q, cancellationToken);
+      }
+
       final p = await (trace == null ? load() : trace.run(load));
       if (!_isCurrent(generation, device)) {
         trace?.event('superseded');
+        return;
+      }
+      if (automatic && state.items.isNotEmpty && (!p.resultComplete || p.cacheScope == PhotoCacheScope.partial)) {
+        // An incomplete fallback cannot prove that visible files disappeared.
+        emit(state.copyWith(loading: false, filtering: false, hasMore: false, resultComplete: false, refreshPending: false));
         return;
       }
       _checkSnapshot(p);
@@ -554,7 +615,7 @@ class GalleryCubit extends Cubit<GalleryState> {
       }
       _versionReadAttempts = 0;
       _backgroundPaused = false;
-      _record('gallery_snapshot_applied', query: q, version: version, outcome: p.fromCache ? 'cache' : 'network');
+      _record('gallery_snapshot_applied', query: q, version: version, automatic: automatic, page: p, outcome: p.fromCache ? 'cache' : 'network');
       final operationCounts = _operationCounts();
       final hadCachedCounts = state.countsFromLocalCache;
       _visibleTiming = trace;
@@ -575,6 +636,7 @@ class GalleryCubit extends Cubit<GalleryState> {
             loading: false,
             filtering: false,
             items: p.items,
+            clearError: true,
             replaceMultiBird: true,
             multiBirdCount: p.multiBirdCount,
             unknownBirdCount: p.unknownBirdCount,
@@ -588,6 +650,7 @@ class GalleryCubit extends Cubit<GalleryState> {
             scannedCount: p.scannedCount,
             matchedCount: p.matchedCount ?? p.items.length,
             resultComplete: p.resultComplete && _pendingChanges.isEmpty,
+            refreshPending: p.resultComplete && _pendingChanges.isNotEmpty,
             cacheScope: p.cacheScope,
             pendingOperationCount: operationCounts.pending,
             conflictOperationCount: operationCounts.conflict,
@@ -598,6 +661,7 @@ class GalleryCubit extends Cubit<GalleryState> {
       );
       unawaited(_refreshBirdSummaries());
       if (hadCachedCounts && p.cachedCounts == null) unawaited(refreshSummary(force: true));
+      if (automatic) return;
       await _cache?.write(albumViewCacheKey(deviceNamespace: device, projectId: batchId), {
         ...q.toJson(),
         'view_schema_version': q.multiBirdOnly ? 3 : 2,
@@ -627,13 +691,65 @@ class GalleryCubit extends Cubit<GalleryState> {
       if (!_isCurrent(generation, device)) return;
       _backgroundPaused = true;
       final authFailure = e is ApiException && (e.statusCode == 401 || e.statusCode == 403);
-      emit(state.copyWith(loading: false, filtering: false, error: e, resultComplete: false, items: q.multiBirdOnly && authFailure ? const [] : null, replaceMultiBird: q.multiBirdOnly));
+      emit(state.copyWith(loading: false, filtering: false, error: e, resultComplete: false, refreshPending: false, hasMore: false, items: q.multiBirdOnly && authFailure ? const [] : null, replaceMultiBird: q.multiBirdOnly));
     } finally {
       if (identical(_activeCancellation, cancellationToken)) {
         _activeCancellation = null;
         _scheduleBackgroundRefresh();
       }
     }
+  }
+
+  // Re-read the already visible window under ONE new cursor/version. Keep
+  // surviving IDs in place and append arrivals. An explicit refresh or a
+  // different filter returns to the requested sort order.
+  Future<PhotoPage> _restoreWindow(PhotoPage first, PhotoQuery q, PhotoQueryCancellationToken token) async {
+    _checkSnapshot(first);
+    final old = state.items;
+    final missing = old.map((photo) => photo.id).toSet();
+    final fresh = <String, PhotoSummary>{};
+    final seen = <String>{};
+    var page = first;
+    while (true) {
+      if (!page.resultComplete || page.cacheScope == PhotoCacheScope.partial) return page;
+      final previousCount = fresh.length;
+      for (final photo in page.items) {
+        missing.remove(photo.id);
+        fresh[photo.id] = photo;
+      }
+      final cursor = page.nextCursor;
+      if (!page.hasMore) break;
+      if (cursor == null || cursor.isEmpty || !seen.add(cursor) || fresh.length == previousCount) throw StateError('照片分页未能继续');
+      // Local scan cursors only slice the in-memory result. Server paging
+      // stays bounded to the old depth plus one page of possible insertions.
+      if (fresh.length >= old.length && (missing.isEmpty || !PhotoQueryPlan.isLocalCursor(cursor) && fresh.length >= old.length + q.pageSize)) break;
+      final next = q.next(cursor);
+      page = await (_repo is PhotoQueryExecutionRepository ? (_repo as PhotoQueryExecutionRepository).pageWithProgress(batchId, next, cancellationToken: token) : _repo.page(batchId, next));
+      token.throwIfCancelled();
+      _checkSnapshot(page);
+      if (page.projectVersion != first.projectVersion) {
+        throw PhotoSnapshotChanged([first.projectVersion, page.projectVersion].whereType<int>().fold<int?>(null, (a, b) => a == null || b > a ? b : a), receivedVersion: page.projectVersion);
+      }
+    }
+    final items = <PhotoSummary>[
+      for (final previous in old) ?fresh.remove(previous.id),
+      ...fresh.values,
+    ];
+    return PhotoPage(
+      items: items,
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor,
+      fromCache: first.fromCache,
+      cachedAt: first.cachedAt,
+      cacheScope: first.cacheScope,
+      scannedCount: first.scannedCount,
+      matchedCount: first.matchedCount,
+      cachedCounts: first.cachedCounts,
+      projectVersion: first.projectVersion,
+      multiBirdCount: first.multiBirdCount,
+      unknownBirdCount: first.unknownBirdCount,
+      multiBirdMessage: first.multiBirdMessage,
+    );
   }
 
   void cancelFiltering() {
@@ -755,6 +871,7 @@ class GalleryCubit extends Cubit<GalleryState> {
 
   void _cancelActiveQuery({bool invalidateGeneration = false}) {
     _birdSummaryEpoch++;
+    _loadMoreQueued = false;
     _activeCancellation?.cancel();
     _activeCancellation = null;
     _runningRefresh = null;
@@ -768,6 +885,8 @@ class GalleryCubit extends Cubit<GalleryState> {
     final device = _currentDevice;
     if (device == _boundDevice) return false;
     _boundDevice = device;
+    _summaryVersion = null;
+    _analyzedCount = null;
     _displayedProjectVersion = null;
     _highestProjectVersion = null;
     _versionReadAttempts = 0;
@@ -826,6 +945,10 @@ class GalleryCubit extends Cubit<GalleryState> {
     }
     if (change is BatchReviewDecisionChanged && (change.projectId != batchId || _currentDevice != null && change.deviceId != _currentDevice)) return;
     _birdSummaryEpoch++;
+    if (change is RecognitionFactsChanged || change is AnalysisCompleted || change is ProjectFilesChanged) {
+      _queueBackgroundRefresh(change);
+      return;
+    }
     emit(state.copyWith(birdSummaries: const {}, birdSummaryStatus: GalleryBirdSummaryStatus.hidden, replaceMultiBird: true));
     if (change is! ReviewDecisionChanged && change is! BatchReviewDecisionChanged) {
       emit(state.copyWith(countsStatus: state.pendingCount == null ? GalleryCountsStatus.unread : GalleryCountsStatus.stale));
@@ -891,7 +1014,7 @@ class GalleryCubit extends Cubit<GalleryState> {
       return true;
     } catch (error) {
       if (_isCurrent(generation, device)) {
-        emit(state.copyWith(error: error, resultComplete: false));
+        emit(state.copyWith(error: error, resultComplete: false, refreshPending: false));
       }
       return false;
     }
@@ -918,6 +1041,10 @@ class GalleryCubit extends Cubit<GalleryState> {
       if (_isCurrent(generation, device)) await _refresh(preferFresh: true, automatic: true);
     } finally {
       _drainingChanges = false;
+      if (_loadMoreQueued && _runningRefresh == null && state.error == null) {
+        _loadMoreQueued = false;
+        unawaited(loadMore());
+      }
       _scheduleBackgroundRefresh();
     }
   }
@@ -936,6 +1063,10 @@ class GalleryCubit extends Cubit<GalleryState> {
       return;
     }
     if (state.loading || !state.hasMore) return;
+    if (_runningRefresh != null || _drainingChanges) {
+      _loadMoreQueued = true;
+      return;
+    }
     final generation = ++_requestGeneration;
     _birdSummaryEpoch++;
     final device = _boundDevice;
@@ -969,6 +1100,7 @@ class GalleryCubit extends Cubit<GalleryState> {
             scannedCount: p.scannedCount,
             matchedCount: p.matchedCount ?? merged.length,
             resultComplete: p.resultComplete && _pendingChanges.isEmpty,
+            refreshPending: p.resultComplete && _pendingChanges.isNotEmpty,
             cacheScope: p.cacheScope,
             pendingOperationCount: operationCounts.pending,
             conflictOperationCount: operationCounts.conflict,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:aves/bird_companion/core/network/event_client.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/models/protocol_validation.dart';
 import 'package:aves/bird_companion/core/network/api_client.dart';
@@ -25,6 +26,24 @@ class ReplayApi extends ApiClient {
   }
 }
 
+class ReplayEvents extends EventClient {
+  final commits = StreamController<DeviceEvent>.broadcast();
+  final states = StreamController<EventConnectionState>.broadcast();
+  @override
+  Stream<DeviceEvent> get events => commits.stream;
+  @override
+  Stream<EventConnectionState> get connectionStates => states.stream;
+
+  void wake(int generation) => commits.add(
+    DeviceEvent(
+      type: 'RecognitionResultCommitted',
+      payload: {'recognition_job_id': 'job', 'event_seq': 2},
+      timestamp: DateTime.now(),
+      connectionGeneration: generation,
+    ),
+  );
+}
+
 void main() {
   late ReplayApi api;
   late MemoryMultiBirdCache cache;
@@ -46,6 +65,59 @@ void main() {
     await bus.dispose();
     await api.dispose();
   });
+  test('album receives paged facts before Tasks opens and replays only unfinished jobs on reconnect', () async {
+    final events = ReplayEvents();
+    addTearDown(events.dispose);
+    addTearDown(events.commits.close);
+    addTearDown(events.states.close);
+    final cursors = <int>[];
+    api.next = (_, cursor) async {
+      cursors.add(cursor);
+      return page([event(cursor + 1)], high: cursor == 2 ? 3 : 2, more: cursor == 0)..['state'] = cursor == 2 ? 'completed' : 'running';
+    };
+    repo.bindEvents(events);
+    events.wake(1);
+    await pumpEventQueue();
+    expect(cursors, isEmpty);
+    events.wake(0);
+    await pumpEventQueue();
+    expect(cursors, [0, 1]);
+    events.states.add(EventConnectionState.disconnected);
+    events.states.add(EventConnectionState.connected);
+    await pumpEventQueue();
+    events.states.add(EventConnectionState.connected);
+    await pumpEventQueue();
+    expect(cursors, [0, 1, 2]);
+    expect(facts.expand((e) => e.fileIds), ['file-1', 'file-2', 'file-3']);
+  });
+
+  test('completion without more matches wakes the gallery for its final snapshot', () async {
+    final events = ReplayEvents();
+    addTearDown(events.dispose);
+    addTearDown(events.commits.close);
+    addTearDown(events.states.close);
+    repo.bindEvents(events);
+    final finished = <AnalysisCompleted>[];
+    final sub = bus.changes.where((e) => e is AnalysisCompleted).cast<AnalysisCompleted>().listen(finished.add);
+    addTearDown(sub.cancel);
+    for (final state in ['running', 'completed']) {
+      events.commits.add(
+        DeviceEvent(
+          type: 'job_updated',
+          payload: {
+            'job': {'job_type': 'analysis', 'job_id': 'job', 'job_state': state, 'source_project_id': 'project'},
+          },
+          timestamp: DateTime.now(),
+          connectionGeneration: 0,
+        ),
+      );
+    }
+    await pumpEventQueue();
+    expect(finished.single.projectId, 'project');
+    expect(finished.single.deviceId, 'box-a');
+    expect(api.calls, 0);
+  });
+
   test('durable replay recovers missing wakeups and duplicate wakeups do not duplicate accepted facts', () async {
     api.next = (_, cursor) async => page(cursor == 0 ? [event(1)] : [], high: 1);
     await Future.wait([repo.sync('job'), repo.sync('job'), repo.sync('job')]);

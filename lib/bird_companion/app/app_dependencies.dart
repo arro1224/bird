@@ -144,6 +144,7 @@ class BirdCompanionDependencies {
     // R3：WebSocket 只当唤醒信号，仓储收到后重读会话（不拿 payload 数字改状态）。
     // 断线期间漏掉的通知由页面/前台的显式 refresh 补齐，不依赖这条订阅。
     smartFollowRepository.bindEvents(eventClient.events);
+    recognitionRepository.bindEvents(eventClient, diagnostic: connectionAttempts.record);
     _projectFileEvents = ProjectFilesEventBridge(
       events: eventClient,
       changes: dataChangeBus,

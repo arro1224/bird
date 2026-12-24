@@ -80,6 +80,20 @@ class MediaAssetDescriptor extends Equatable {
   final Uri? uri;
   final MediaAssetStatus status;
 
+  // A renewed thumbnail URL can have a new signature every second. Only
+  // ignore those credentials, never a different version, variant or device.
+  bool sameResource(MediaAssetDescriptor other) {
+    if (key != other.key) return false;
+    if (uri == other.uri) return true;
+    if (key.kind != MediaAssetKind.thumbnail || uri == null || other.uri == null) return false;
+    Uri contentUri(Uri value) => value.replace(
+      queryParameters: {
+        ...value.queryParametersAll,
+      }..removeWhere((name, _) => const {'expires', 'signature', 'sig', 'exp'}.contains(name)),
+    );
+    return contentUri(uri!) == contentUri(other.uri!);
+  }
+
   MediaAssetDescriptor copyWith({
     Uri? uri,
     MediaAssetStatus? status,

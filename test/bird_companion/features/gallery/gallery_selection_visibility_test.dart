@@ -36,6 +36,106 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('手动刷新保留照片，短查询不闪进度，长查询仍能取消', (tester) async {
+    final deps = _Dependencies(2, connected: true);
+    deps.photoRepository.pageOverride = (_) async => PhotoPage(items: deps.photoRepository.photos, hasMore: false);
+    await _pumpAlbum(tester, deps, initialQuery: const PhotoQuery(recognitionState: 'recognized'));
+    await tester.pumpAndSettle();
+    final gallery = tester.element(find.byKey(const ValueKey('album-filter-button'))).read<GalleryCubit>();
+    final request = Completer<PhotoPage>();
+    deps.photoRepository.pageOverride = (_) => request.future;
+    final result = gallery.refresh(force: true);
+    await tester.pump();
+    await tester.pump();
+    expect(gallery.state.filtering, isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('photo-0')), findsOneWidget);
+    expect(find.text('正在读取照片列表…'), findsNothing);
+    expect(find.text('取消筛选'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.tap(find.text('取消筛选'));
+    await tester.pump();
+    expect(gallery.state.filtering, isFalse);
+    request.complete(const PhotoPage(items: [], hasMore: false));
+    await result;
+    expect(gallery.state.items, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('识别期间等待、首屏与第二屏自动更新都不改变已有照片位置', (tester) async {
+    final deps = _Dependencies(80, connected: true);
+    final photos = deps.photoRepository.photos;
+    var current = <PhotoSummary>[];
+    deps.photoRepository.pageOverride = (_) async => PhotoPage(items: current, hasMore: false, matchedCount: current.length);
+    await _pumpAlbum(tester, deps, initialQuery: const PhotoQuery(recognitionState: 'needs_review'));
+    await tester.pumpAndSettle();
+    final gallery = tester.element(find.byKey(const ValueKey('album-filter-button'))).read<GalleryCubit>();
+    void summary(int count, {bool finished = false}) {
+      gallery.applyBatchSummary(
+        BatchSummary(
+          id: 'project-1',
+          name: '测试',
+          createdAt: DateTime.utc(2026),
+          totalFiles: 80,
+          analyzedCount: count,
+          reviewCount: count,
+          recognizedCount: 0,
+          filteredCount: 0,
+          keepCount: 0,
+          discardCount: 0,
+          pendingCopyCount: 0,
+          copyState: 'idle',
+          state: finished ? 'completed' : 'analyzing',
+          countsUpdatedAt: DateTime.now(),
+        ),
+        deviceId: 'box-a',
+      );
+    }
+
+    Future<void> update() async {
+      deps.dataChangeBus.publishChange(const RecognitionFactsChanged(deviceId: 'box-a', projectId: 'project-1', fileIds: {'new'}));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 225));
+      await tester.pump();
+      expect(find.byKey(const Key('gallery-candidate-notice')), findsNothing);
+      expect(find.textContaining('已扫描'), findsNothing);
+    }
+
+    summary(0);
+    await update();
+    expect(find.byKey(const ValueKey('gallery-waiting-recognition')), findsOneWidget);
+    expect(find.text('没有符合条件的照片'), findsNothing);
+    current = photos.take(40).toList();
+    await update();
+    final first = find.byKey(const ValueKey('photo-0'));
+    final y = tester.getTopLeft(first);
+    summary(30);
+    current = [...photos.skip(40).take(8), ...current];
+    await update();
+    expect(tester.getTopLeft(first), y);
+    expect(find.text('待确认 48'), findsOneWidget);
+    final grid = find.byKey(const PageStorageKey<String>('photo-gallery-scroll-project-1'));
+    final position = tester.state<ScrollableState>(find.descendant(of: grid, matching: find.byType(Scrollable)).first).position;
+    position.jumpTo(720);
+    await tester.pumpAndSettle();
+    final visible = find.byKey(const ValueKey('photo-18'));
+    expect(visible.hitTestable(), findsOneWidget);
+    final offset = tester.getTopLeft(visible);
+    for (var i = 0; i < 10; i++) {
+      current = [photos[48 + i], ...current];
+      await update();
+      await tester.pump(const Duration(milliseconds: 775));
+      expect(tester.getTopLeft(visible), offset);
+    }
+    expect(gallery.state.items[18].id, 'photo-18');
+    summary(80, finished: true);
+    current = [];
+    await update();
+    expect(find.text('没有符合条件的照片'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('离线分类、筛选条和结果共用投影，并标明缓存统计范围', (tester) async {
     final dependencies = _Dependencies(2);
     final photos = dependencies.photoRepository;

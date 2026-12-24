@@ -102,6 +102,16 @@ class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
               const SizedBox(height: 8),
               const Text('盒子状态、识别结果、文件复制和网络切换为模拟效果。无需真实盒子、电脑或联网；审阅记录和任务历史保存在本机。'),
               const SizedBox(height: 12),
+              if (DemoRuntime.liveAlbum && widget.runtime.server.photoCount == 110)
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('重新演示 110 张照片识别'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    widget.runtime.server.replayGalleryRecognition();
+                    widget.runtime.dependencies.refreshCoordinator.requestRefresh();
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.refresh),
                 title: const Text('重新连接内置盒子'),

@@ -106,7 +106,7 @@ class MediaAssetCoordinator {
     MediaAssetSnapshot? previous,
     MediaAssetDescriptor incoming,
   ) {
-    if (previous == null || previous.descriptor.uri != incoming.uri) {
+    if (previous == null || !previous.descriptor.sameResource(incoming)) {
       return incoming;
     }
     final runtimeStatus = previous.descriptor.status;

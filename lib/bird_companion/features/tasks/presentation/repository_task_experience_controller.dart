@@ -742,7 +742,13 @@ class RepositoryTaskExperienceController extends TaskExperienceController {
     if (_disposed || !_deviceSessionCubit.state.isConnected) return;
     if (event.type == 'RecognitionResultCommitted' || event.type == 'SmartFollowStateChanged') {
       final job = event.payload['recognition_job_id']?.toString();
-      if (job != null) unawaited(_refreshRecognition(jobId: job));
+      if (job == null || job.trim().isEmpty) return;
+      if (event.type == 'RecognitionResultCommitted' && recognitionRepository?.listensForCommits == true) {
+        if (!_eventClient.isFromCurrentConnection(event)) return;
+        unawaited(refreshJobDetail(job).then<void>((_) {}, onError: (Object _) {}));
+      } else {
+        unawaited(_refreshRecognition(jobId: job));
+      }
       return;
     }
     if (!event.type.contains('job')) return;

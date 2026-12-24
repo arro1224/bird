@@ -11,7 +11,7 @@ class GalleryBirdSummaryNotice extends StatelessWidget {
     final status = state.birdSummaryStatus;
     final label = switch (status) {
       GalleryBirdSummaryStatus.hidden || GalleryBirdSummaryStatus.fresh => null,
-      GalleryBirdSummaryStatus.loading => '正在读取多鸟摘要…',
+      GalleryBirdSummaryStatus.loading => null,
       GalleryBirdSummaryStatus.cache => '多鸟摘要为缓存，部分照片可能暂缺；连接盒子后下拉更新。',
       GalleryBirdSummaryStatus.unavailable => '部分照片暂无多鸟摘要，可进入照片详情查看。',
       GalleryBirdSummaryStatus.needsVersion => '照片列表缺少版本信息，多鸟摘要暂不可用。',
