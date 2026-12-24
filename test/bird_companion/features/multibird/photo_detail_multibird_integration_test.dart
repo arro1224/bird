@@ -105,7 +105,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '人工新鸟种');
     await tap(find.byKey(const ValueKey('multibird-save-decision')));
     expect(actions.submitted.single.subjectId, testSnapshot().primarySubjectId);
-    await tap(find.byTooltip('返回'));
+    await tap(find.text('收起'));
     tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first).position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(find.textContaining('照片信息尚未更新'), findsOneWidget);

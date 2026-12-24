@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
 import 'package:aves/bird_companion/core/media/media_asset_models.dart';
 import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
@@ -30,6 +32,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
     this.inspection = false,
     this.focusSelected = false,
     this.onDecodedSize,
+    this.onDecodedImage,
   });
   final PhotoDetail photo;
   final MultiBirdSnapshot? snapshot;
@@ -37,6 +40,9 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
   final ValueChanged<String>? onSelect;
   final bool showBoxes, navigationEnabled, inspection, focusSelected;
   final ValueChanged<Size>? onDecodedSize;
+
+  /// Borrowed from the preview. Clone before retaining for a subject thumbnail.
+  final ValueChanged<ui.Image>? onDecodedImage;
   final ReviewMediaContext media;
   final MultiBirdImageBuilder? imageBuilder;
   final VoidCallback? onPrevious, onNext, onEnlarge;
@@ -67,6 +73,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
     if (!mounted) return;
     final image = find(_imageKey.currentContext?.findRenderObject())?.image;
     if (image == null) return;
+    widget.onDecodedImage?.call(image);
     final size = Size(image.width.toDouble(), image.height.toDouble());
     if (size != _decodedSize) {
       setState(() => _decodedSize = size);
@@ -80,7 +87,7 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
       final snapshot = widget.snapshot;
       final expected = snapshot == null ? null : Size(snapshot.sourceImage.width.toDouble(), snapshot.sourceImage.height.toDouble());
       final source = _decodedSize ?? expected ?? const Size(3, 2);
-      final height = widget.height ?? (constraints.maxWidth / source.aspectRatio).clamp(200.0, 360.0);
+      final height = constraints.constrainHeight(widget.height ?? (constraints.maxWidth / source.aspectRatio).clamp(200.0, 360.0));
       final viewport = Size(constraints.maxWidth, height);
       if (viewport.isEmpty) return const SizedBox.shrink();
       final selected = snapshot?.subject(widget.selectedId ?? '');
@@ -217,27 +224,43 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                     top: height / 2 - 26,
                     child: IconButton.filledTonal(key: const ValueKey('photo-next-button'), tooltip: '下一张', onPressed: widget.navigationEnabled ? widget.onNext : null, icon: const Icon(Icons.chevron_right_rounded)),
                   ),
-                if (!widget.inspection)
+                if (!widget.inspection || widget.onEnlarge != null)
                   Positioned(
                     left: 10,
-                    bottom: 10,
-                    right: widget.onEnlarge == null ? 10 : 112,
-                    child: Text(
-                      widget.photo.summary.filename,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.white,
-                        shadows: [Shadow(blurRadius: 4, color: Colors.black)],
-                      ),
-                    ),
-                  ),
-                if (widget.onEnlarge != null)
-                  Positioned(
-                    right: 8,
+                    right: height < 192 && widget.onNext != null ? 56 : 8,
                     bottom: 6,
-                    child: FilledButton.tonalIcon(key: const ValueKey('multibird-enlarge'), onPressed: widget.onEnlarge, icon: const Icon(Icons.fullscreen, size: 18), label: const Text('查看大图')),
+                    child: Row(
+                      spacing: 8,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (widget.inspection)
+                          const Spacer()
+                        else
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                widget.photo.summary.filename,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white,
+                                  shadows: [Shadow(blurRadius: 4, color: Colors.black)],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (widget.onEnlarge != null)
+                          FilledButton.icon(
+                            key: const ValueKey('multibird-enlarge'),
+                            onPressed: widget.onEnlarge,
+                            style: FilledButton.styleFrom(backgroundColor: AppColors.forestPrimary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14)),
+                            icon: const Icon(Icons.fullscreen, size: 20),
+                            label: const Text('查看大图'),
+                          ),
+                      ],
+                    ),
                   ),
               ],
             ),

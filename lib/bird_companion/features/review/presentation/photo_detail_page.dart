@@ -22,7 +22,8 @@ import 'package:aves/bird_companion/features/review/domain/review_save_receipt.d
 import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dart';
 import 'package:aves/bird_companion/features/review/domain/review_checkpoint.dart';
 import 'package:aves/bird_companion/features/review/presentation/photo_detail_cubit.dart';
-import 'package:aves/bird_companion/features/review/presentation/photo_metrics_page.dart';
+import 'package:aves/bird_companion/features/review/presentation/widgets/photo_detail_layout.dart';
+import 'package:aves/bird_companion/features/review/presentation/widgets/photo_metrics_panel.dart';
 import 'package:aves/bird_companion/features/review/presentation/review_media_context.dart';
 import 'package:aves/bird_companion/features/review/presentation/review_edit_page.dart';
 import 'package:aves/bird_companion/features/review/presentation/version_history_page.dart';
@@ -568,169 +569,206 @@ class _ViewState extends State<_View> {
         final alternate = candidates.length > 1 ? candidates[1] : null;
         final cueText = _photoStageCue(detail, _keep, isRecommended: detail.photo.summary.isRecommended);
         final actionsLocked = state.saving || state.loading || _sessionInvalidated || _subjectMutationBusy || _hasPendingBirdWrites || !_hasCurrentPhotoVersion(state);
-        final legacyContent = Material(
-          color: AppColors.paper,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              GestureDetector(
-                onHorizontalDragEnd: (details) => unawaited(_handleHorizontalSwipe(context, details)),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final stageHeight = (constraints.maxWidth / 1.22).clamp(240.0, 340.0).roundToDouble();
-                    _stageSize = Size(constraints.maxWidth, stageHeight);
-                    return Container(
-                      color: AppColors.brandLight,
-                      child: Stack(
-                        children: [
-                          SubjectOverlayView(
-                            photo: detail.photo,
-                            subjects: _canZoom && _showSubjects ? detail.photo.subjects : const [],
-                            onPrevious: _previousId == null ? null : () => _goPrevious(context),
-                            onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
-                            onEnlarge: _sessionInvalidated || !_canZoom ? null : () => _openViewer(context, detail.photo),
-                            navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence,
-                            mediaAssetLoader: widget.media.loader,
-                            mediaAssetCoordinator: widget.media.coordinator,
-                            deviceNamespace: widget.media.deviceNamespace,
-                            allowNetworkFallback: widget.media.allowNetworkFallback,
-                            borderRadius: 0,
-                            height: stageHeight,
-                            enlargeAtTop: true,
-                            transformationController: _zoomController,
-                            zoomEnabled: _zoomed,
-                          ),
-                          if (_canZoom)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: PhotoDetailStageControls(
-                                cueText: cueText,
-                                zoomed: _zoomed,
-                                onToggleZoom: () => _toggleEyeZoom(detail),
-                              ),
-                            ),
-                        ],
-                      ),
-                    );
-                  },
+        final notices = <Widget>[
+          if (_previewNote != null || (_hasThumbnail && !_hasPreview))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(child: Text([if (_hasThumbnail && !_hasPreview) '仅缩略图', ?_previewNote].join(' · '))),
+                  if (!_hasPreview && _previewNote != null && _previewNote != '正在准备大图…') TextButton(onPressed: _viewer?.retry, child: const Text('重试')),
+                ],
+              ),
+            ),
+          if (state.conflict)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: ReviewConflictBanner(
+                saving: state.saving,
+                onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
+                onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
+              ),
+            ),
+          if (!_hasCurrentPhotoVersion(state))
+            Card(
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。'),
+                    TextButton(onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true), child: const Text('刷新照片信息')),
+                  ],
                 ),
               ),
-              PhotoDetailV5Filmstrip(
-                thumbnailSize: widget.thumbnailSize,
-                sequence: _sequence,
-                currentIndex: _currentIndex,
-                swipeCount: _swipeCount,
-                memberLookup: _memberLookup,
-                keepOverrides: _keepOverrides,
-                media: widget.media,
-                onSelectId: (id) => unawaited(_openInPlace(context, id)),
-              ),
-              PhotoDetailSpeciesRows(
-                species: recognition.title,
-                sourceLabel: _legacySaveNotice(state) ?? (recognition.manual ? '已手动修改' : '盒子建议'),
-                hasManual: recognition.manual,
-                alternate: alternate,
-                subjectCount: detail.photo.subjects.length,
-                onEditSpecies: actionsLocked ? null : () => _openEditor(context, detail),
-                onQuickSwap: actionsLocked ? null : (alt) => _quickSwapSpecies(context, detail, alt),
-                onPerBirdEntry: actionsLocked
-                    ? null
-                    : () {
-                        if (!_showSubjects && detail.photo.subjects.isNotEmpty) {
-                          setState(() => _showSubjects = true);
-                        }
-                        unawaited(_openEditor(context, detail));
-                      },
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: PhotoDetailDecisionBar(
-                  saving: actionsLocked,
-                  keepState: _keep,
-                  onDiscard: () => _save(context, detail, KeepState.discard),
-                  onPending: () => _save(context, detail, KeepState.pending),
-                  onKeep: () => _save(context, detail, KeepState.keep),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Card(child: PhotoMetricsLink(onTap: () => _openMetrics(context, detail))),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                child: Theme(
-                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    iconColor: AppColors.brand,
-                    collapsedIconColor: AppColors.brand,
-                    childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
-                    title: const Text(
-                      '照片详细信息与标签',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.ink),
-                    ),
+            ),
+          if (_hasPendingBirdWrites)
+            const Card(
+              margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
+            ),
+        ];
+        final legacyContent = PhotoDetailLayout(
+          key: ValueKey(detail.photo.summary.id),
+          photo: GestureDetector(
+            onHorizontalDragEnd: (details) => unawaited(_handleHorizontalSwipe(context, details)),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stageHeight = constraints.constrainHeight((constraints.maxWidth / 1.22).clamp(240.0, 340.0).roundToDouble());
+                _stageSize = Size(constraints.maxWidth, stageHeight);
+                return Container(
+                  color: AppColors.brandLight,
+                  child: Stack(
                     children: [
-                      Material(
-                        color: AppColors.paperStrong,
-                        borderRadius: BorderRadius.circular(12),
-                        clipBehavior: Clip.antiAlias,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton(
-                                  onPressed: state.saving ? null : () => _editTags(context, detail),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.brand,
-                                    side: const BorderSide(color: AppColors.outline),
-                                    minimumSize: const Size(0, 48),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  child: const Text('添加或管理标签'),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
-                                TextButton.icon(
-                                  key: const ValueKey('restore-ai-species'),
-                                  onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
-                                  icon: const Icon(Icons.restore),
-                                  label: const Text('恢复 AI 鸟种'),
-                                ),
-                              const SizedBox(height: 10),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text('标出照片中的鸟'),
-                                value: _showSubjects,
-                                onChanged: (value) => setState(() => _showSubjects = value),
-                              ),
-                              ListTile(contentPadding: EdgeInsets.zero, title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
-                              if (detail.photo.summary.capturedAt != null) ListTile(contentPadding: EdgeInsets.zero, title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
-                              ExifPanel(exif: detail.photo.exif),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: () => _openHistory(context, detail),
-                                  icon: const Icon(Icons.history_rounded),
-                                  label: const Text('查看修改记录'),
-                                ),
-                              ),
-                            ],
+                      SubjectOverlayView(
+                        photo: detail.photo,
+                        subjects: _canZoom && _showSubjects ? detail.photo.subjects : const [],
+                        onPrevious: _previousId == null ? null : () => _goPrevious(context),
+                        onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
+                        onEnlarge: _sessionInvalidated || !_canZoom ? null : () => _openViewer(context, detail.photo),
+                        navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence,
+                        mediaAssetLoader: widget.media.loader,
+                        mediaAssetCoordinator: widget.media.coordinator,
+                        deviceNamespace: widget.media.deviceNamespace,
+                        allowNetworkFallback: widget.media.allowNetworkFallback,
+                        borderRadius: 0,
+                        height: stageHeight,
+                        enlargeAtTop: true,
+                        transformationController: _zoomController,
+                        zoomEnabled: _zoomed,
+                      ),
+                      if (_canZoom)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: PhotoDetailStageControls(
+                            cueText: cueText,
+                            zoomed: _zoomed,
+                            onToggleZoom: () => _toggleEyeZoom(detail),
                           ),
                         ),
-                      ),
                     ],
                   ),
+                );
+              },
+            ),
+          ),
+          children: [
+            ...notices,
+            PhotoDetailV5Filmstrip(
+              thumbnailSize: widget.thumbnailSize,
+              sequence: _sequence,
+              currentIndex: _currentIndex,
+              swipeCount: _swipeCount,
+              memberLookup: _memberLookup,
+              keepOverrides: _keepOverrides,
+              media: widget.media,
+              onSelectId: (id) => unawaited(_openInPlace(context, id)),
+            ),
+            PhotoDetailSpeciesRows(
+              species: recognition.title,
+              sourceLabel: _legacySaveNotice(state) ?? (recognition.manual ? '已手动修改' : '盒子建议'),
+              hasManual: recognition.manual,
+              alternate: alternate,
+              subjectCount: detail.photo.subjects.length,
+              onEditSpecies: actionsLocked ? null : () => _openEditor(context, detail),
+              onQuickSwap: actionsLocked ? null : (alt) => _quickSwapSpecies(context, detail, alt),
+              onPerBirdEntry: actionsLocked
+                  ? null
+                  : () {
+                      if (!_showSubjects && detail.photo.subjects.isNotEmpty) {
+                        setState(() => _showSubjects = true);
+                      }
+                      unawaited(_openEditor(context, detail));
+                    },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: PhotoDetailDecisionBar(
+                saving: actionsLocked,
+                keepState: _keep,
+                onDiscard: () => _save(context, detail, KeepState.discard),
+                onPending: () => _save(context, detail, KeepState.pending),
+                onKeep: () => _save(context, detail, KeepState.keep),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _legacyMetrics(context, state, detail, recognition, actionsLocked),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              child: Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  iconColor: AppColors.brand,
+                  collapsedIconColor: AppColors.brand,
+                  childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
+                  title: const Text(
+                    '照片详细信息与标签',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.ink),
+                  ),
+                  children: [
+                    Material(
+                      color: AppColors.paperStrong,
+                      borderRadius: BorderRadius.circular(12),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton(
+                                onPressed: state.saving ? null : () => _editTags(context, detail),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.brand,
+                                  side: const BorderSide(color: AppColors.outline),
+                                  minimumSize: const Size(0, 48),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                child: const Text('添加或管理标签'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            if (detail.decision?.userSpecies?.trim().isNotEmpty == true || detail.decision?.userSpeciesId?.isNotEmpty == true)
+                              TextButton.icon(
+                                key: const ValueKey('restore-ai-species'),
+                                onPressed: state.saving || state.conflict ? null : () => context.read<PhotoDetailCubit>().restoreAiSpecies(),
+                                icon: const Icon(Icons.restore),
+                                label: const Text('恢复 AI 鸟种'),
+                              ),
+                            const SizedBox(height: 10),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('标出照片中的鸟'),
+                              value: _showSubjects,
+                              onChanged: (value) => setState(() => _showSubjects = value),
+                            ),
+                            ListTile(contentPadding: EdgeInsets.zero, title: const Text('文件名'), trailing: Text(detail.photo.summary.filename)),
+                            if (detail.photo.summary.capturedAt != null) ListTile(contentPadding: EdgeInsets.zero, title: const Text('拍摄时间'), trailing: Text(_formatCapturedAt(detail.photo.summary.capturedAt))),
+                            ExifPanel(exif: detail.photo.exif),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _openHistory(context, detail),
+                                icon: const Icon(Icons.history_rounded),
+                                label: const Text('查看修改记录'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
         final project = widget.reviewContext?.batchId;
         final multiBird = _multiBirdRepository(context);
@@ -743,87 +781,43 @@ class _ViewState extends State<_View> {
           },
           onFrame: _onFrame,
           onError: _previewFailed,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_previewNote != null || (_hasThumbnail && !_hasPreview))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text([if (_hasThumbnail && !_hasPreview) '仅缩略图', ?_previewNote].join(' · '))),
-                        if (!_hasPreview && _previewNote != null && _previewNote != '正在准备大图…') TextButton(onPressed: _viewer?.retry, child: const Text('重试')),
-                      ],
-                    ),
+          child: multiBird == null
+              ? legacyContent
+              : MultiBirdDetailSection(
+                  key: ValueKey('multibird-${widget.media.deviceNamespace}-$project-${detail.photo.summary.id}'),
+                  repository: multiBird,
+                  projectId: project!,
+                  photo: detail.photo,
+                  photoVersion: detail.decision?.version ?? detail.photo.summary.version,
+                  media: widget.media,
+                  showBoxes: _canZoom && _showSubjects,
+                  changes: dependencies.dataChangeBus.changes,
+                  refreshes: dependencies.refreshCoordinator.changes.map((_) {}),
+                  devices: dependencies.deviceSessionCubit.stream.map((s) => s.device?.id),
+                  isCurrent: () => dependencies.deviceSessionCubit.state.device?.id == widget.media.deviceNamespace,
+                  onSessionChanged: () {
+                    if (mounted && !_sessionInvalidated) setState(() => _sessionInvalidated = true);
+                  },
+                  onReloadPhoto: () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true),
+                  searchSpecies: _searchMultiBirdSpecies,
+                  onDecisionSaved: (result) => _birdDecisionSaved(context.read<PhotoDetailCubit>(), result),
+                  onMutationBusy: (busy) {
+                    if (mounted) setState(() => _subjectMutationBusy = busy);
+                  },
+                  legacyContent: legacyContent,
+                  notices: notices,
+                  photoActions: PhotoDetailDecisionBar(
+                    saving: actionsLocked,
+                    keepState: _keep,
+                    onDiscard: () => _save(context, detail, KeepState.discard),
+                    onPending: () => _save(context, detail, KeepState.pending),
+                    onKeep: () => _save(context, detail, KeepState.keep),
                   ),
-                if (state.conflict)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: ReviewConflictBanner(
-                      saving: state.saving,
-                      onUseRemote: () => context.read<PhotoDetailCubit>().useRemote(_currentFileId),
-                      onKeepDraft: context.read<PhotoDetailCubit>().keepLocal,
-                    ),
-                  ),
-                if (!_hasCurrentPhotoVersion(state))
-                  Card(
-                    margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        children: [
-                          const Text('鸟种已保存，照片信息尚未更新。请刷新后再进行照片操作。'),
-                          TextButton(onPressed: state.loading ? null : () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true), child: const Text('刷新照片信息')),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (_hasPendingBirdWrites)
-                  const Card(
-                    margin: EdgeInsets.fromLTRB(16, 10, 16, 0),
-                    child: Padding(padding: EdgeInsets.all(14), child: Text('当前项目有待处理的逐鸟修改，完成同步或撤销后可继续照片操作。')),
-                  ),
-                if (multiBird == null)
-                  legacyContent
-                else
-                  MultiBirdDetailSection(
-                    key: ValueKey('multibird-${widget.media.deviceNamespace}-$project-${detail.photo.summary.id}'),
-                    repository: multiBird,
-                    projectId: project!,
-                    photo: detail.photo,
-                    photoVersion: detail.decision?.version ?? detail.photo.summary.version,
-                    media: widget.media,
-                    showBoxes: _canZoom && _showSubjects,
-                    changes: dependencies.dataChangeBus.changes,
-                    refreshes: dependencies.refreshCoordinator.changes.map((_) {}),
-                    devices: dependencies.deviceSessionCubit.stream.map((s) => s.device?.id),
-                    isCurrent: () => dependencies.deviceSessionCubit.state.device?.id == widget.media.deviceNamespace,
-                    onSessionChanged: () {
-                      if (mounted && !_sessionInvalidated) setState(() => _sessionInvalidated = true);
-                    },
-                    onReloadPhoto: () => context.read<PhotoDetailCubit>().load(_currentFileId, preserveDetail: true),
-                    searchSpecies: _searchMultiBirdSpecies,
-                    onDecisionSaved: (result) => _birdDecisionSaved(context.read<PhotoDetailCubit>(), result),
-                    onMutationBusy: (busy) {
-                      if (mounted) setState(() => _subjectMutationBusy = busy);
-                    },
-                    legacyContent: legacyContent,
-                    photoActions: PhotoDetailDecisionBar(
-                      saving: actionsLocked,
-                      keepState: _keep,
-                      onDiscard: () => _save(context, detail, KeepState.discard),
-                      onPending: () => _save(context, detail, KeepState.pending),
-                      onKeep: () => _save(context, detail, KeepState.keep),
-                    ),
-                    moreInformation: _moreInformation(context, detail, actionsLocked: actionsLocked),
-                    onPrevious: _previousId == null ? null : () => _goPrevious(context),
-                    onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
-                    navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence && !_sessionInvalidated && !_subjectMutationBusy,
-                  ),
-              ],
-            ),
-          ),
+                  moreInformation: _moreInformation(context, detail, actionsLocked: actionsLocked),
+                  onPrevious: _previousId == null ? null : () => _goPrevious(context),
+                  onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
+                  navigationEnabled: !state.loading && !state.saving && !_loadingMoreSequence && !_sessionInvalidated && !_subjectMutationBusy,
+                ),
         );
       },
     ),
@@ -1217,56 +1211,35 @@ class _ViewState extends State<_View> {
     }
   }
 
-  void _openMetrics(BuildContext context, ReviewDetail initial) {
-    final cubit = context.read<PhotoDetailCubit>();
-    final dependencies = BirdCompanionScope.of(context);
+  Widget _legacyMetrics(BuildContext context, PhotoDetailState state, ReviewDetail detail, _LegacyRecognition recognition, bool actionsLocked) {
     final owner = widget.media.deviceNamespace;
-    unawaited(
-      guardBirdNavigation(
-        context,
-        () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => StreamBuilder<String?>(
-              stream: owner == null ? null : dependencies.deviceSessionCubit.stream.map((session) => session.device?.id),
-              builder: (_, _) => BlocBuilder<PhotoDetailCubit, PhotoDetailState>(
-                bloc: cubit,
-                builder: (metricsContext, state) {
-                  final current = owner == null || dependencies.deviceSessionCubit.state.device?.id == owner;
-                  final detail = state.detail;
-                  final available = current && detail?.photo.summary.id == initial.photo.summary.id;
-                  final recognition = available ? _LegacyRecognition(detail!) : null;
-                  final canEdit = available && !state.loading && !state.saving && !state.conflict && _ownsPhotoContext(context);
-                  final photo = available ? detail!.photo : initial.photo;
-                  return PhotoMetricsPage(
-                    photo: photo.summary,
-                    photoView: PhotoInspectionView(
-                      photo: photo,
-                      media: widget.media,
-                      title: recognition?.manual == true || recognition?.candidates.isNotEmpty == true ? '照片' : '大图预览',
-                      onEnlarge: current ? (_) => _openViewer(metricsContext, photo) : null,
-                    ),
-                    conclusion: recognition?.conclusion ?? (current ? '识别结果暂不可用' : '连接已变化，请返回相册'),
-                    manual: recognition?.manual ?? false,
-                    hint: recognition?.hint,
-                    notice: available ? _legacySaveNotice(state) : null,
-                    candidates: recognition?.candidates.map((row) => (name: row.name, confidence: row.confidence)).toList() ?? const [],
-                    editLabel: recognition?.hint == null ? '改鸟名' : '核对鸟种',
-                    onEdit: canEdit ? () => _openEditor(context, detail!, routeContext: metricsContext) : null,
-                    restoreAction: recognition?.manual == true
-                        ? TextButton.icon(
-                            key: const ValueKey('restore-ai-species'),
-                            onPressed: canEdit ? cubit.restoreAiSpecies : null,
-                            icon: const Icon(Icons.restore),
-                            label: const Text('恢复 AI 鸟种'),
-                          )
-                        : null,
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
+    final session = owner == null ? null : BirdCompanionScope.of(context).deviceSessionCubit;
+    return StreamBuilder(
+      key: const ValueKey('legacy-photo-metrics'),
+      stream: session?.stream,
+      builder: (context, _) {
+        final current = owner == null || session?.state.device?.id == owner;
+        final canEdit = current && !actionsLocked && !state.conflict && _ownsPhotoContext(context);
+        return PhotoMetricsPanel(
+          photo: detail.photo.summary,
+          enabled: current,
+          conclusion: recognition.conclusion,
+          manual: recognition.manual,
+          hint: recognition.hint,
+          notice: _legacySaveNotice(state),
+          candidates: recognition.candidates.map((row) => (name: row.name, confidence: row.confidence)).toList(),
+          editLabel: recognition.hint == null ? '改鸟名' : '核对鸟种',
+          onEdit: canEdit ? () => _openEditor(context, detail, fullEditor: true) : null,
+          restoreAction: recognition.manual
+              ? TextButton.icon(
+                  key: const ValueKey('photo-metrics-restore-ai'),
+                  onPressed: canEdit ? context.read<PhotoDetailCubit>().restoreAiSpecies : null,
+                  icon: const Icon(Icons.restore),
+                  label: const Text('恢复 AI 鸟种'),
+                )
+              : null,
+        );
+      },
     );
   }
 
@@ -1284,10 +1257,9 @@ class _ViewState extends State<_View> {
     );
   }
 
-  Future<void> _openEditor(BuildContext context, ReviewDetail detail, {BuildContext? routeContext}) async {
+  Future<void> _openEditor(BuildContext context, ReviewDetail detail, {bool fullEditor = false}) async {
     if (!_ownsPhotoContext(context)) return;
-    final source = routeContext ?? context;
-    if (routeContext == null) {
+    if (!fullEditor) {
       final currentName = _species.text.trim().isNotEmpty ? _species.text.trim() : (detail.photo.summary.recognition?.top1Class ?? '');
       final picked = await showSpeciesV4bPickerSheet(
         context,
@@ -1306,8 +1278,8 @@ class _ViewState extends State<_View> {
       }
     }
     final result = await guardBirdNavigation(
-      source,
-      () => Navigator.of(source).push<ReviewEditResult>(
+      context,
+      () => Navigator.of(context).push<ReviewEditResult>(
         MaterialPageRoute(
           builder: (_) => ReviewEditPage(
             keepState: _keep,

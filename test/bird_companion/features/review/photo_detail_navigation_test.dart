@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('独立指标页展示清晰度并隐藏来源未确认的旧总分', (tester) async {
+  testWidgets('照片固定，原位展开指标展示清晰度并隐藏来源未确认的旧总分', (tester) async {
     final repository = _ReviewRepository()
       ..clarity = ClarityState.blurred
       ..rating = const RatingResult(totalScore: 2.68);
@@ -23,23 +23,25 @@ void main() {
     expect(find.textContaining('画面略虚'), findsOneWidget);
     expect(find.text('清晰度'), findsNothing);
     expect(find.text('综合评级'), findsNothing);
+    final preview = tester.getRect(find.byType(SubjectOverlayView));
     await tester.scrollUntilVisible(find.text('详细指标'), 250);
     await tester.tap(find.text('详细指标'));
     await tester.pumpAndSettle();
     expect(find.text('整张照片'), findsOneWidget);
+    expect(tester.getRect(find.byType(SubjectOverlayView)), preview);
+    expect(Navigator.of(tester.element(find.text('详细指标'))).canPop(), isFalse);
     expect(tester.widget<Text>(find.byKey(const ValueKey('photo-detail-clarity'))).data, '模糊');
     expect(find.text('识别参考分'), findsNothing);
     expect(find.text('看这只'), findsNothing);
-    await tester.ensureVisible(find.text('放大看'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('放大看'));
+    await tester.tap(find.byKey(const ValueKey('photo-enlarge')));
     await tester.pumpAndSettle();
     expect(find.text('查看大图'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.text('看这只'), findsNothing);
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('返回'));
+    expect(tester.getRect(find.byType(SubjectOverlayView)), preview);
+    await tester.tap(find.text('收起'));
     await tester.pumpAndSettle();
     expect(find.text('清晰度'), findsNothing);
   });
@@ -145,9 +147,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('详细指标'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('改鸟名'));
+    final editFromMetrics = find.byKey(const ValueKey('photo-metrics-edit'));
+    await tester.ensureVisible(editFromMetrics);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('改鸟名'));
+    await tester.tap(editFromMetrics);
     await tester.pumpAndSettle();
     expect(find.byType(InputChip), findsNothing);
   });
@@ -171,9 +174,16 @@ void main() {
     expect(find.byKey(const ValueKey('photo-previous-button')), findsNothing);
     expect(find.byKey(const ValueKey('photo-next-button')), findsOneWidget);
 
+    await tester.ensureVisible(find.text('详细指标'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('详细指标'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('photo-metrics-conclusion')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('photo-next-button')));
     await tester.pumpAndSettle();
     expect(repository.loadedIds, ['p1', 'p2']);
+    expect(find.byKey(const ValueKey('photo-metrics-conclusion')), findsNothing);
+    expect(tester.widget<SingleChildScrollView>(find.byKey(const ValueKey('photo-detail-info-scroll'))).controller!.offset, 0);
     expect(find.text('2 / 3'), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-previous-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-next-button')), findsOneWidget);
