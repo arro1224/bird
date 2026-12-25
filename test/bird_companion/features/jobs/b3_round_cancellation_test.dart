@@ -395,7 +395,7 @@ class Client extends ApiClient {
   }
 
   @override
-  Future<Map<String, dynamic>> delete(String path) async {
+  Future<Map<String, dynamic>> delete(String path, {Map<String, dynamic>? headers}) async {
     deletes++;
     return {};
   }

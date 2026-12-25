@@ -102,3 +102,7 @@ outputs/ble22/
 
 # 内部文档只在本地/线下流转，不入库
 /doc/
+
+# 项目 5 本地源码备份
+/output/project5/merged-c2e93a43d/项目5-合并前工程源码-20261225.zip
+/output/project5/album-fix-1225/项目5-相册修复前源码-20261225.zip
