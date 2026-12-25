@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="5 - 照片体验（内置模拟盒子）" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="buildFlavor" value="birdDemo" />
+    <option name="filePath" value="$PROJECT_DIR$/lib/main_bird_demo.dart" />
+    <envs><env name="AVES_DEMO_TEST_SUFFIX" value="p5" /></envs>
+    <method v="2" />
+  </configuration>
+</component>

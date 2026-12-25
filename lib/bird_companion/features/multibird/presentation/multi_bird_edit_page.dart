@@ -179,7 +179,7 @@ class _MultiBirdEditPageState extends State<MultiBirdEditPage> {
       backgroundColor: AppColors.paper,
       appBar: AppBar(
         leading: BackButton(onPressed: _back),
-        title: const Text('修改当前鸟种'),
+        title: Text('修改 ${c.subject.ordinal} 号鸟名'),
       ),
       body: SafeArea(
         child: ListView(
@@ -251,7 +251,7 @@ class _MultiBirdEditPageState extends State<MultiBirdEditPage> {
                 key: const ValueKey('multibird-save-decision'),
                 onPressed: c.editable ? () => c.save() : null,
                 icon: c.busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined),
-                label: Text(c.busy ? '正在保存' : '保存当前鸟种'),
+                label: Text(c.busy ? '正在保存' : '保存 ${c.subject.ordinal} 号鸟名'),
               ),
             if (c.subject.humanDecision.hasOverride) OutlinedButton(key: const ValueKey('multibird-restore-ai'), onPressed: c.editable ? _restore : null, child: const Text('恢复这只鸟的 AI 结果')),
             if (c.canCancelQueued)

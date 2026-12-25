@@ -93,7 +93,7 @@ class _BatchCover extends StatelessWidget {
             Positioned(
               left: 18,
               right: 18,
-              top: 16,
+              bottom: 16,
               child: Text(
                 _batchTitle(batch),
                 maxLines: 2,

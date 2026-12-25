@@ -23,6 +23,7 @@ class _FilterSheetState extends State<FilterSheet> {
   late String? _clarity = widget.initial.clarityState;
   late String? _recognition = widget.initial.recognitionState;
   late double? _certainty = widget.initial.minConfidence;
+  late bool _multi = widget.initial.multiBirdOnly;
   late String _sort = widget.initial.sort;
   var _resetContextFilters = false;
 
@@ -58,7 +59,7 @@ class _FilterSheetState extends State<FilterSheet> {
                     alignment: Alignment.center,
                     children: [
                       Text(
-                        widget.initial.multiBirdOnly ? '筛选多鸟照片' : '筛选照片',
+                        _multi ? '筛选多鸟照片' : '筛选照片',
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.brandDark, fontWeight: FontWeight.w900),
                       ),
                       Align(
@@ -74,6 +75,11 @@ class _FilterSheetState extends State<FilterSheet> {
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
                       _FilterSection(
+                        icon: Icons.filter_center_focus_outlined,
+                        title: '照片内容',
+                        child: _ChoiceWrap<bool>(value: _multi, options: const [(false, '不限'), (true, '多鸟')], onChanged: (value) => setState(() => _multi = value)),
+                      ),
+                      _FilterSection(
                         icon: Icons.star_outline_rounded,
                         title: '照片质量',
                         child: _ChoiceWrap<double?>(value: _score, options: const [(null, '全部'), (4, '≥4 星'), (3, '≥3 星')], onChanged: (value) => setState(() => _score = value)),
@@ -81,7 +87,7 @@ class _FilterSheetState extends State<FilterSheet> {
                       _FilterSection(
                         icon: Icons.layers_outlined,
                         title: '保留状态',
-                        child: _ChoiceWrap<String?>(value: _keep, options: const [(null, '全部'), ('keep', '保留'), ('pending', '未标记'), ('discard', '不用'), ('featured', '精选')], onChanged: (value) => setState(() => _keep = value)),
+                        child: _ChoiceWrap<String?>(value: _keep, options: const [(null, '全部'), ('keep', '保留'), ('pending', '待定'), ('discard', '不选'), ('featured', '精选')], onChanged: (value) => setState(() => _keep = value)),
                       ),
                       _FilterSection(
                         icon: Icons.image_outlined,
@@ -169,6 +175,7 @@ class _FilterSheetState extends State<FilterSheet> {
     _species.clear();
     _tags.clear();
     setState(() {
+      _multi = widget.initial.multiBirdOnly;
       _resetContextFilters = true;
       _score = null;
       _keep = null;
@@ -183,7 +190,7 @@ class _FilterSheetState extends State<FilterSheet> {
   void _apply() {
     widget.onApply(
       PhotoQuery(
-        multiBirdOnly: widget.initial.multiBirdOnly,
+        multiBirdOnly: _multi,
         sort: _sort,
         search: _search.text.trim().isEmpty ? null : _search.text.trim(),
         species: _species.text.trim().isEmpty ? null : _species.text.trim(),

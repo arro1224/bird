@@ -30,7 +30,7 @@ class SelectionState {
   final Map<String, String> failed;
   final List<BatchUndoAction> undoActions;
   bool get submitting => phase == SelectionPhase.submitting;
-  bool get isSelecting => ids.isNotEmpty;
+  bool get isSelecting => phase == SelectionPhase.selecting || ids.isNotEmpty;
   bool get hasPartialFailure => phase == SelectionPhase.partialFailure;
   bool get canUndo => undoActions.isNotEmpty && !submitting;
 
@@ -51,6 +51,16 @@ class SelectionState {
 
 class SelectionCubit extends Cubit<SelectionState> {
   SelectionCubit() : super(const SelectionState());
+
+  void startSelecting() {
+    if (!state.submitting) emit(const SelectionState(phase: SelectionPhase.selecting));
+  }
+
+  void selectVisible(Iterable<String> ids) {
+    if (state.submitting) return;
+    final next = ids.toSet();
+    emit(SelectionState(ids: next, phase: SelectionPhase.selecting));
+  }
 
   void toggle(String id) {
     if (state.submitting) return;

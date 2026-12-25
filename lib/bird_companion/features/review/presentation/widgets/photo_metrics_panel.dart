@@ -103,11 +103,11 @@ class _PhotoMetricsPanelState extends State<PhotoMetricsPanel> {
                     const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.bar_chart_rounded, color: AppColors.brand),
+                        Icon(Icons.bar_chart_rounded, size: 24, color: AppColors.brand),
                         SizedBox(width: 8),
                         Text(
                           '详细指标',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink),
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.black),
                         ),
                       ],
                     ),
@@ -120,7 +120,7 @@ class _PhotoMetricsPanelState extends State<PhotoMetricsPanel> {
                           TextButton.icon(
                             key: const ValueKey('photo-metrics-focus'),
                             onPressed: widget.onToggleFocus,
-                            style: TextButton.styleFrom(foregroundColor: AppColors.forestPrimary, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                            style: TextButton.styleFrom(foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 6)),
                             icon: Icon(widget.focused ? Icons.fit_screen_outlined : Icons.crop_free_rounded, size: 18),
                             label: Text(widget.focused ? '看原图' : '看这只', style: const TextStyle(fontWeight: FontWeight.w700)),
                           ),
@@ -128,7 +128,7 @@ class _PhotoMetricsPanelState extends State<PhotoMetricsPanel> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (opened) const Text('收起', style: TextStyle(fontSize: 14, color: AppColors.brand)),
+                            if (opened) const Text('收起', style: TextStyle(fontSize: 14, color: Colors.black)),
                             Icon(opened ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: AppColors.brandDark),
                           ],
                         ),
@@ -227,7 +227,7 @@ class _PhotoMetricsPanelState extends State<PhotoMetricsPanel> {
                     Text(
                       widget.conclusion,
                       key: const ValueKey('photo-metrics-conclusion'),
-                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink),
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.black),
                     ),
                     if (widget.hint case final hint?) Text(hint, style: const TextStyle(color: AppColors.inkMuted)),
                   ],
@@ -242,8 +242,8 @@ class _PhotoMetricsPanelState extends State<PhotoMetricsPanel> {
     );
   }
 
-  static const _sectionTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink);
-  static const _sourceStyle = TextStyle(fontSize: 13, color: AppColors.brand);
+  static const _sectionTitle = TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black);
+  static const _sourceStyle = TextStyle(fontSize: 13, color: Colors.black);
 }
 
 class _CandidateRow extends StatelessWidget {
@@ -256,7 +256,7 @@ class _CandidateRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = UserFacingText.recognitionPercent(confidence);
-    final style = TextStyle(fontSize: 16, fontWeight: leading ? FontWeight.w800 : FontWeight.w500, color: leading ? AppColors.forestPrimary : AppColors.ink);
+    final style = TextStyle(fontSize: 16, fontWeight: leading ? FontWeight.w800 : FontWeight.w500, color: Colors.black);
     final bar = LinearProgressIndicator(
       value: confidence.clamp(0.0, 1.0),
       minHeight: 7,
@@ -378,7 +378,7 @@ class PhotoRecognitionBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Text(
         label,
-        style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.w800),
+        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800),
       ),
     ),
   );

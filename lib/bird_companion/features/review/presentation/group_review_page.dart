@@ -1,3 +1,7 @@
+import 'package:aves/bird_companion/app/theme/app_colors.dart';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
+import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
+import 'package:aves/bird_companion/features/review/presentation/comparison_review_cubit.dart';
 import 'dart:async';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
@@ -20,6 +24,8 @@ import 'package:aves/bird_companion/features/tasks/presentation/widgets/task_ui_
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+part 'album_bursts.dart';
 
 /// V5 屏 3：连拍组列表（纯白缩进细线高密列表 + 三栏分账 + 快选模式 + 底部存盘栏）。
 class GroupReviewPage extends StatelessWidget {
@@ -100,9 +106,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark,
     child: BlocConsumer<GroupReviewCubit, GroupReviewState>(
-      listenWhen: (previous, current) =>
-          (previous.message != current.message && current.message != null) ||
-          (previous.error != current.error && current.error != null),
+      listenWhen: (previous, current) => (previous.message != current.message && current.message != null) || (previous.error != current.error && current.error != null),
       listener: (context, state) {
         if (state.error != null) {
           final message = UserMessageMapper.fromError(state.error!);
@@ -113,6 +117,9 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
       },
       builder: (context, state) {
         final groups = state.groups;
+        if (widget.reviewContext.albumLabel != null) {
+          return _AlbumBursts(state: state, media: widget.media, open: (g) => _openGroupDarkroom(context, g), copy: () => _openCopyConfirmation(context, groups), project: widget.reviewContext);
+        }
         final uncertain = groups.where((g) => classifyBirdGroupBucket(g) == GroupReviewBucket.uncertain).toList(growable: false);
         final recommended = groups.where((g) => classifyBirdGroupBucket(g) == GroupReviewBucket.recommended).toList(growable: false);
         if (!_bucketInitialized && groups.isNotEmpty) {
@@ -130,9 +137,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
         };
         final confirmedCount = countConfirmedPhotosInGroups(groups);
         final hasAnyBurst = groups.any((g) => g.memberFileIds.length > 1 || g.members.length > 1);
-        final title = widget.sceneName?.trim().isNotEmpty == true
-            ? widget.sceneName!.trim()
-            : (widget.reviewContext.batchName?.trim().isNotEmpty == true ? widget.reviewContext.batchName!.trim() : '挑选连拍照片');
+        final title = widget.sceneName?.trim().isNotEmpty == true ? widget.sceneName!.trim() : (widget.reviewContext.batchName?.trim().isNotEmpty == true ? widget.reviewContext.batchName!.trim() : '挑选连拍照片');
 
         return Scaffold(
           key: const Key('group-review-v5-page'),
@@ -273,18 +278,14 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
               ),
               const SizedBox(height: 6),
               Text(
-                _bucket == GroupReviewBucket.uncertain
-                    ? '可以去看看推荐精选，或直接把已确认的照片存进硬盘。'
-                    : '可以切到「全部」翻看本批所有连拍组。',
+                _bucket == GroupReviewBucket.uncertain ? '可以去看看推荐精选，或直接把已确认的照片存进硬盘。' : '可以切到「全部」翻看本批所有连拍组。',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14.5, color: TaskUi.ink2, height: 1.45),
               ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => setState(
-                  () => _bucket = _bucket == GroupReviewBucket.uncertain && hasRecommended
-                      ? GroupReviewBucket.recommended
-                      : GroupReviewBucket.all,
+                  () => _bucket = _bucket == GroupReviewBucket.uncertain && hasRecommended ? GroupReviewBucket.recommended : GroupReviewBucket.all,
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: TaskUi.brand,
@@ -437,8 +438,7 @@ class _GroupReviewV5ViewState extends State<_GroupReviewV5View> {
   }
 }
 
-List<String> _orderedPhotoIds(BirdGroup group) =>
-    group.rankOrder.isNotEmpty ? group.rankOrder : group.memberFileIds;
+List<String> _orderedPhotoIds(BirdGroup group) => group.rankOrder.isNotEmpty ? group.rankOrder : group.memberFileIds;
 
 ReviewContext _contextForGroup(
   ReviewContext baseContext,
@@ -453,9 +453,7 @@ ReviewContext _contextForGroup(
         )
       : baseContext;
   final firstSpecies = group.members.firstOrNull?.displaySpecies?.trim();
-  final groupTitle = (firstSpecies != null && firstSpecies.isNotEmpty && firstSpecies != '未知鸟种')
-      ? firstSpecies
-      : _displayGroupName(group.id);
+  final groupTitle = (firstSpecies != null && firstSpecies.isNotEmpty && firstSpecies != '未知鸟种') ? firstSpecies : _displayGroupName(group.id);
   return base.enterGroup(
     group.id,
     name: groupTitle,

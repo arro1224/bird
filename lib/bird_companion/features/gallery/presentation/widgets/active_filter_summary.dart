@@ -75,7 +75,7 @@ class _ActiveFilterSummaryState extends State<ActiveFilterSummary> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: AppColors.brandDark,
+                              color: Colors.black,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

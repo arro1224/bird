@@ -26,6 +26,7 @@ class ReviewContext {
     this.sceneName,
     this.groupId,
     this.groupName,
+    this.albumLabel,
     this.photoIds = const [],
     this.currentIndex = 0,
   });
@@ -36,6 +37,7 @@ class ReviewContext {
   final String? sceneName;
   final String? groupId;
   final String? groupName;
+  final String? albumLabel;
   final List<String> photoIds;
   final int currentIndex;
 
@@ -69,13 +71,14 @@ class ReviewContext {
     currentIndex: initialIndex,
   );
 
-  ReviewContext openPhotos(List<String> photos, {int initialIndex = 0}) => ReviewContext(
+  ReviewContext openPhotos(List<String> photos, {int initialIndex = 0, String? label}) => ReviewContext(
     batchId: batchId,
     batchName: batchName,
     sceneId: sceneId,
     sceneName: sceneName,
     groupId: groupId,
     groupName: groupName,
+    albumLabel: label ?? albumLabel,
     photoIds: photos,
     currentIndex: initialIndex,
   );
@@ -87,6 +90,7 @@ class ReviewContext {
     sceneName: sceneName,
     groupId: groupId,
     groupName: groupName,
+    albumLabel: albumLabel,
     photoIds: photoIds,
     currentIndex: photoIds.isEmpty ? 0 : index.clamp(0, photoIds.length - 1),
   );

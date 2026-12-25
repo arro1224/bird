@@ -14,10 +14,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 class BirdAppShell extends StatefulWidget {
-  const BirdAppShell({super.key, this.initialIndex = 0, this.initialRoute, this.onGenerateRoute});
+  const BirdAppShell({super.key, this.initialIndex = 0, this.initialRoute, this.onGenerateRoute, this.onTabChanged});
   final int initialIndex;
   final String? initialRoute;
   final RouteFactory? onGenerateRoute;
+  final ValueChanged<int>? onTabChanged;
 
   @override
   State<BirdAppShell> createState() => _BirdAppShellState();
@@ -33,8 +34,7 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
   var _manualBottomNavigationVisible = true;
   final _navigatorKeys = List.generate(3, (_) => GlobalKey<NavigatorState>());
 
-  bool get _bottomNavigationVisible =>
-      _manualBottomNavigationVisible && !_tabRouteHidesBottomNav[_selectedIndex];
+  bool get _bottomNavigationVisible => _manualBottomNavigationVisible && !_tabRouteHidesBottomNav[_selectedIndex];
 
   @override
   void initState() {
@@ -42,6 +42,7 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     _selectedIndex = widget.initialIndex.clamp(0, 2).toInt();
     _selectedTab = ValueNotifier(_selectedIndex);
+    _selectedTab.addListener(() => widget.onTabChanged?.call(_selectedTab.value));
     _albumFocusRequest = ValueNotifier<AlbumFocusRequest?>(null);
     final initialRoute = widget.initialRoute;
     if (initialRoute != null && initialRoute.isNotEmpty) {
@@ -82,6 +83,8 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
   @override
   Widget build(BuildContext context) {
     BirdCompanionScope.maybeOf(context)?.phoneDiagnostics.setActiveTab(_selectedIndex);
+    final navTheme = NavigationBarTheme.of(context);
+    final activeAlbum = _selectedIndex == 0 && Theme.of(context).brightness == Brightness.light;
     return Scaffold(
       body: BirdShellNavigation(
         selectTab: _selectTab,
@@ -128,10 +131,20 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
         ),
       ),
       bottomNavigationBar: _bottomNavigationVisible
-          ? BirdBottomNavigation(
-              selectedIndex: _selectedIndex,
-              destinations: _destinations,
-              onDestinationSelected: _selectTab,
+          ? NavigationBarTheme(
+              data: !activeAlbum
+                  ? navTheme
+                  : navTheme.copyWith(
+                      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                        final original = navTheme.labelTextStyle?.resolve(states);
+                        return states.contains(WidgetState.selected) ? (original ?? const TextStyle()).copyWith(color: Colors.black) : original;
+                      }),
+                    ),
+              child: BirdBottomNavigation(
+                selectedIndex: _selectedIndex,
+                destinations: _destinations,
+                onDestinationSelected: _selectTab,
+              ),
             )
           : null,
     );
@@ -160,6 +173,7 @@ class _BirdAppShellState extends State<BirdAppShell> with WidgetsBindingObserver
       if (!mounted || _tabRouteHidesBottomNav[tabIndex] == hide) return;
       setState(() => _tabRouteHidesBottomNav[tabIndex] = hide);
     }
+
     if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) => apply());
     } else {

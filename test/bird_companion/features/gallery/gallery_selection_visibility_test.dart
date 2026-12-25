@@ -21,6 +21,7 @@ import 'package:aves/bird_companion/features/device/presentation/widgets/device_
 import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_local_filter_engine.dart';
 import 'package:aves/bird_companion/features/batches/domain/batch_repository.dart';
+import 'package:aves/bird_companion/features/batches/presentation/batch_list_cubit.dart';
 import 'package:aves/bird_companion/features/gallery/domain/photo_repository.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/gallery_cubit.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/gallery_page.dart';
@@ -36,6 +37,95 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final (size, scale, columns, height) in [
+    (const Size(360, 720), 1.0, 2, 72.0),
+    (const Size(412, 914), 1.5, 3, 86.0),
+    (const Size(320, 690), 1.3, 2, 56.0),
+  ]) {
+    for (final append in [false, true]) {
+      testWidgets('详情返回恢复浏览位置 $size 字体 $scale 列数 $columns 后台新增 $append', (tester) async {
+        final deps = _Dependencies(64, connected: true);
+        final photos = deps.photoRepository.photos;
+        var current = photos.take(60).toList();
+        deps.photoRepository.pageOverride = (_) async => PhotoPage(items: current, hasMore: false, matchedCount: current.length);
+        final bar = ValueNotifier<double>(height);
+        addTearDown(bar.dispose);
+        await _pumpAlbum(tester, deps, size: size, scale: scale, bar: bar);
+        await tester.pumpAndSettle();
+        final gallery = tester.element(find.byKey(const ValueKey('album-filter-button'))).read<GalleryCubit>();
+        gallery.chooseColumns(columns);
+        await tester.pumpAndSettle();
+        final grid = find.byKey(const PageStorageKey<String>('photo-gallery-scroll-project-1'));
+        final scrollable = find.descendant(of: grid, matching: find.byType(Scrollable)).first;
+        final position = tester.state<ScrollableState>(scrollable).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final last = find.byKey(const ValueKey('photo-59'));
+        final y = tester.getTopLeft(last).dy;
+        await tester.tap(last);
+        await tester.pump();
+        bar.value = 0;
+        await tester.pumpAndSettle();
+        expect(find.text('冲突照片 photo-59'), findsOneWidget);
+        if (append) {
+          current = [...photos.skip(60), ...current];
+          deps.dataChangeBus.publishChange(const RecognitionFactsChanged(deviceId: 'box-a', projectId: 'project-1', fileIds: {'photo-60'}));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 225));
+          await tester.pumpAndSettle();
+          expect(gallery.state.items.length, 64);
+        }
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        bar.value = height;
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(last).dy, closeTo(y, 1));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
+
+  for (final removeCurrent in [false, true]) {
+    testWidgets('在列表中段返回时按照片定位，当前照片移出筛选结果 $removeCurrent', (tester) async {
+      final deps = _Dependencies(60, connected: true);
+      var current = deps.photoRepository.photos.toList();
+      deps.photoRepository.pageOverride = (_) async => PhotoPage(items: current, hasMore: false, matchedCount: current.length);
+      final bar = ValueNotifier<double>(72);
+      addTearDown(bar.dispose);
+      await _pumpAlbum(tester, deps, bar: bar, initialQuery: const PhotoQuery(recognitionState: 'needs_review'));
+      await tester.pumpAndSettle();
+      final grid = find.byKey(const PageStorageKey<String>('photo-gallery-scroll-project-1'));
+      final scrollable = find.descendant(of: grid, matching: find.byType(Scrollable)).first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      position.jumpTo(position.maxScrollExtent / 2);
+      await tester.pumpAndSettle();
+      final visible = find.byType(PhotoTile).hitTestable();
+      final tile = visible.at(visible.evaluate().length ~/ 2);
+      final photo = tester.widget<PhotoTile>(tile).photo;
+      final index = current.indexWhere((p) => p.id == photo.id);
+      final expected = removeCurrent ? current[index + 1] : photo;
+      final y = tester.getTopLeft(tile).dy;
+      await tester.tap(tile);
+      await tester.pump();
+      bar.value = 0;
+      await tester.pumpAndSettle();
+      expect(find.text('冲突照片 ${photo.id}'), findsOneWidget);
+      final removed = removeCurrent ? [photo] : current.take(6).toList();
+      current = current.where((p) => !removed.contains(p)).toList();
+      deps.dataChangeBus.publishChange(RecognitionFactsChanged(deviceId: 'box-a', projectId: 'project-1', fileIds: removed.map((p) => p.id).toSet()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 225));
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      bar.value = 72;
+      await tester.pumpAndSettle();
+      final gallery = tester.element(grid).read<GalleryCubit>();
+      expect(gallery.state.items, hasLength(current.length));
+      expect(tester.getTopLeft(find.byKey(ValueKey(expected.id))).dy, closeTo(y, 1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('手动刷新保留照片，短查询不闪进度，长查询仍能取消', (tester) async {
     final deps = _Dependencies(2, connected: true);
     deps.photoRepository.pageOverride = (_) async => PhotoPage(items: deps.photoRepository.photos, hasMore: false);
@@ -61,6 +151,37 @@ void main() {
     expect(gallery.state.items, hasLength(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final columns in [2, 3]) {
+    testWidgets('相册 $columns 列自动刷新保留封面和网格位置，新增照片追加到末尾', (tester) async {
+      final deps = _Dependencies(12, connected: true);
+      final photos = deps.photoRepository.photos;
+      var current = photos.take(10).toList();
+      deps.photoRepository.pageOverride = (_) async => PhotoPage(items: current, hasMore: false, matchedCount: current.length);
+      await _pumpAlbum(tester, deps);
+      await tester.pumpAndSettle();
+      final gallery = tester.element(find.byKey(const ValueKey('album-filter-button'))).read<GalleryCubit>();
+      gallery.chooseColumns(columns);
+      await tester.pumpAndSettle();
+      final cover = find.byKey(const ValueKey('photo-0'));
+      final firstTile = find.byKey(const ValueKey('photo-1'));
+      final beforeCover = tester.getRect(cover);
+      final beforeTile = tester.getRect(firstTile);
+      expect(beforeCover.width, greaterThan(beforeTile.width));
+      expect(find.text('10 张照片'), findsOneWidget);
+      current = [...photos.skip(10), ...current];
+      deps.dataChangeBus.publishChange(const RecognitionFactsChanged(deviceId: 'box-a', projectId: 'project-1', fileIds: {'photo-10', 'photo-11'}));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 225));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(cover), beforeCover);
+      expect(tester.getRect(firstTile), beforeTile);
+      expect(gallery.state.items.map((p) => p.id), photos.map((p) => p.id));
+      expect(find.text('12 张照片'), findsOneWidget);
+      expect(find.byKey(const Key('gallery-candidate-notice')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('识别期间等待、首屏与第二屏自动更新都不改变已有照片位置', (tester) async {
     final deps = _Dependencies(80, connected: true);
@@ -116,7 +237,11 @@ void main() {
     expect(find.text('待确认 48'), findsOneWidget);
     final grid = find.byKey(const PageStorageKey<String>('photo-gallery-scroll-project-1'));
     final position = tester.state<ScrollableState>(find.descendant(of: grid, matching: find.byType(Scrollable)).first).position;
-    position.jumpTo(720);
+    // Scroll to the same photo across the two- and three-column album layouts.
+    final columns = gallery.albumColumns;
+    final nextRow = find.byKey(ValueKey('photo-$columns'));
+    final rowHeight = tester.getTopLeft(nextRow).dy - tester.getTopLeft(first).dy;
+    position.jumpTo(rowHeight * (18 ~/ columns));
     await tester.pumpAndSettle();
     final visible = find.byKey(const ValueKey('photo-18'));
     expect(visible.hitTestable(), findsOneWidget);
@@ -157,7 +282,7 @@ void main() {
     await tester.ensureVisible(kept);
     await tester.tap(kept);
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(kept).selected, true);
+    expect(tester.widget<Semantics>(kept).properties.selected, true);
     expect(find.text('照片状态：已保留'), findsWidgets);
     expect(find.byKey(const ValueKey('photo-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-1')), findsNothing);
@@ -165,7 +290,7 @@ void main() {
     await tester.ensureVisible(discarded);
     await tester.tap(discarded);
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(discarded).selected, true);
+    expect(tester.widget<Semantics>(discarded).properties.selected, true);
     expect(find.text('照片状态：不用'), findsWidgets);
     expect(find.byKey(const ValueKey('photo-0')), findsNothing);
     expect(find.text('手机缓存中没有符合当前条件的照片'), findsOneWidget);
@@ -239,6 +364,9 @@ void main() {
       ..beforeFetch = reading.future
       ..failStatus = true;
     await _pumpAlbum(tester, dependencies, initialQuery: const PhotoQuery(keepState: 'pending'));
+    // The status affordance now lives in the batch heading, after gallery loading.
+    await tester.pump();
+    await tester.pump();
     expect(find.byTooltip('盒子已连接，正在读取状态'), findsOneWidget);
     reading.complete();
     await tester.pumpAndSettle();
@@ -257,10 +385,11 @@ void main() {
     final noticeText = find.byKey(const Key('gallery-candidate-notice-text'));
     final reconnect = find.byKey(const Key('gallery-candidate-notice-action'));
     const conflict = Key('gallery-conflict-open-button');
-    expect(find.descendant(of: toolbar, matching: status), findsOneWidget);
+    expect(find.descendant(of: toolbar, matching: status), findsNothing);
+    expect(find.descendant(of: toolbar, matching: find.byKey(const Key('album-copy-project-button'))), findsOneWidget);
     expect(tester.getSize(status).height, 48);
     expect(find.byTooltip('盒子已连接，电量 78%'), findsOneWidget);
-    expect(find.text('78%'), findsOneWidget);
+    expect(find.text('78%'), findsNothing);
     expect(dependencies.deviceRepository.fetches, 2);
     expect(notice, findsNothing);
 
@@ -300,7 +429,7 @@ void main() {
     expect(notice, findsOneWidget);
     expect(tester.widget<Text>(noticeText).data, contains('2 张照片'));
     expect(photo, findsOneWidget);
-    expect(tester.widget<IconButton>(find.byKey(const Key('album-copy-project-button'))).onPressed, isNull);
+    expect(tester.widget<TextButton>(find.byKey(const Key('album-copy-project-button'))).onPressed, isNull);
 
     await dependencies.pendingOperationStore.save(
       PendingOperation(
@@ -369,7 +498,7 @@ void main() {
     expect(find.text('正在读取照片列表…'), findsNothing);
     expect(find.text('筛选未完成'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '重新筛选'), findsOneWidget);
-    expect(tester.widget<IconButton>(find.byKey(const Key('album-copy-project-button'))).onPressed, isNull);
+    expect(tester.widget<TextButton>(find.byKey(const Key('album-copy-project-button'))).onPressed, isNull);
     pendingPage.complete(const PhotoPage(items: [], hasMore: false));
     await tester.pumpAndSettle();
     expect(find.text('筛选未完成'), findsOneWidget);
@@ -440,10 +569,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final title = find.text(batchName);
-    final history = find.byKey(const Key('album-history-secondary-button'));
-    expect(tester.getCenter(title).dy, closeTo(tester.getCenter(history).dy, 1));
-    expect(tester.getBottomRight(title).dx, lessThan(tester.getTopLeft(history).dx));
-    await tester.tap(history);
+    final copy = find.byKey(const Key('album-copy-project-button'));
+    final history = find.byKey(const Key('album-history-appbar-button'));
+    expect(tester.getCenter(copy).dy, closeTo(tester.getCenter(history).dy, 1));
+    expect(tester.getBottomRight(copy).dx, lessThanOrEqualTo(tester.getTopLeft(history).dx));
+    expect(tester.getTopLeft(title).dy, greaterThan(tester.getCenter(copy).dy));
+    expect(find.byTooltip('复制全部'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多照片操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('拍摄记录').last);
     await tester.pumpAndSettle();
     expect(find.byKey(historyRoute), findsOneWidget);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
@@ -459,7 +593,7 @@ void main() {
     await tester.dragFrom(tester.getCenter(quickFilters), const Offset(-170, 0));
     await tester.pumpAndSettle();
     expect(chipPosition.pixels, greaterThan(0));
-    final featured = find.widgetWithText(ChoiceChip, '精选');
+    final featured = find.byKey(const ValueKey('gallery-category-featured'));
     chipPosition.jumpTo(chipPosition.maxScrollExtent);
     await tester.pumpAndSettle();
     expect(tester.getTopRight(featured).dx, lessThanOrEqualTo(tester.getTopRight(quickFilters).dx + 1));
@@ -500,11 +634,13 @@ void main() {
     expect(scrollPosition.pixels, closeTo(savedOffset, 1));
     tester.view.physicalSize = const Size(300, 680);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('album-device-status')).hitTestable(), findsOneWidget);
+    expect(copy.hitTestable(), findsOneWidget);
     expect(find.byTooltip('拍摄记录').hitTestable(), findsOneWidget);
-    await tester.tap(find.byTooltip('更多操作'));
+    scrollPosition.jumpTo(0);
     await tester.pumpAndSettle();
-    expect(find.text('复制当前拍摄'), findsOneWidget);
+    await tester.tap(find.byTooltip('更多照片操作'));
+    await tester.pumpAndSettle();
+    expect(find.text('按场景浏览'), findsOneWidget);
     expect(find.text('查找或切换盒子'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -691,7 +827,7 @@ void main() {
     // Let the batch result leave the bottom edge before using controls below it.
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    final details = find.text('照片详细信息与标签');
+    final details = find.text('拍摄信息与标签');
     await tester.ensureVisible(details);
     await tester.pumpAndSettle();
     await tester.tap(details);
@@ -853,9 +989,16 @@ void main() {
   }
 }
 
-Future<void> _pumpAlbum(WidgetTester tester, _Dependencies dependencies, {PhotoQuery initialQuery = const PhotoQuery()}) async {
+Future<void> _pumpAlbum(
+  WidgetTester tester,
+  _Dependencies dependencies, {
+  PhotoQuery initialQuery = const PhotoQuery(),
+  Size size = const Size(412, 914),
+  double scale = 1,
+  ValueNotifier<double>? bar,
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(412, 914);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(dependencies.deviceSessionCubit.close);
@@ -866,6 +1009,19 @@ Future<void> _pumpAlbum(WidgetTester tester, _Dependencies dependencies, {PhotoQ
     BirdCompanionScope(
       dependencies: dependencies,
       child: MaterialApp(
+        builder: bar == null
+            ? null
+            : (context, child) => BlocProvider(
+                create: (_) => BatchListCubit(dependencies.batchRepository),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: bar,
+                  builder: (context, height, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+                    child: Padding(padding: EdgeInsets.only(bottom: height), child: child),
+                  ),
+                  child: child,
+                ),
+              ),
         routes: {
           BirdRoutes.settingsDeviceDetails: (_) => const Scaffold(body: Text('设备详情路由')),
           BirdRoutes.connection: (_) => const Scaffold(body: Text('重连路由')),

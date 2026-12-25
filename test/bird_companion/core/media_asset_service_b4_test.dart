@@ -6,6 +6,7 @@ import 'package:aves/bird_companion/core/media/media_asset_coordinator.dart';
 import 'package:aves/bird_companion/core/media/media_asset_http_client.dart';
 import 'package:aves/bird_companion/core/media/media_asset_models.dart';
 import 'package:aves/bird_companion/core/media/media_asset_service.dart';
+import 'package:aves/bird_companion/core/media/progressive_media_image.dart';
 import 'package:aves/bird_companion/core/network/event_client.dart';
 import 'package:dio/dio.dart';
 // flutter_cache_manager exposes package:file objects in its public contract.
@@ -14,6 +15,7 @@ import 'package:file/file.dart' as file_api;
 // ignore: depend_on_referenced_packages
 import 'package:file/memory.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -24,6 +26,9 @@ void main() {
   late MediaAssetCoordinator coordinator;
   late _PendingHttpClient httpClient;
   late MediaAssetService service;
+  Future<Uri?> Function(MediaAssetKey)? renew;
+  const expired = MediaAssetFailure(kind: MediaAssetFailureKind.unauthorized, statusCode: 401, errorCode: 'signed_url_expired');
+  Uri renewed() => _descriptor(signature: 'fresh').uri!;
 
   setUp(() {
     eventClient = EventClient();
@@ -36,7 +41,9 @@ void main() {
       cacheInvalidator: cache,
     );
     httpClient = _PendingHttpClient();
+    renew = null;
     service = MediaAssetService(
+      renewUri: (key) => renew!(key),
       httpClient: httpClient,
       cache: cache,
       coordinator: coordinator,
@@ -47,6 +54,153 @@ void main() {
     service.dispose();
     await coordinator.dispose();
     await eventClient.dispose();
+  });
+
+  test('expired media renews once and concurrent subscribers share the result', () async {
+    var renewals = 0;
+    renew = (key) async {
+      expect(key.fileId, 'photo-1');
+      renewals++;
+      return renewed();
+    };
+    final descriptor = _descriptor(kind: MediaAssetKind.thumbnail);
+    final first = service.load(descriptor);
+    final second = service.load(descriptor);
+    await _waitForCalls(httpClient, 1);
+    httpClient.fail(0, expired);
+    await _waitForCalls(httpClient, 2);
+    expect(httpClient.calls.last.uri, renewed());
+    httpClient.complete(1, _response(bytes: [10], etag: 'new'));
+    expect((await first).etag, 'new');
+    expect((await second).etag, 'new');
+    expect((await service.load(descriptor)).fromCache, isTrue);
+    expect(renewals, 1);
+    expect(httpClient.calls.length, 2);
+  });
+
+  test('manual retry skips the old URL, and another expiry stops the retry', () async {
+    var renewals = 0;
+    renew = (_) async {
+      renewals++;
+      return renewed();
+    };
+    final result = service.load(_descriptor(), forceRefresh: true, renewAddress: true);
+    await _waitForCalls(httpClient, 1);
+    expect(httpClient.calls.single.uri, renewed());
+    final checked = expectLater(result, throwsA(expired));
+    httpClient.fail(0, expired);
+    await checked;
+    expect(renewals, 1);
+    expect(httpClient.calls.length, 1);
+  });
+
+  for (final kind in MediaAssetKind.values) {
+    testWidgets('retry starts with a fresh signed address for $kind', (tester) async {
+      final descriptor = _descriptor(kind: kind);
+      renew = (key) async {
+        expect(key, descriptor.key);
+        return renewed();
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressiveMediaImage(
+              descriptor: descriptor,
+              loader: service,
+              coordinator: coordinator,
+              placeholderBuilder: (_) => const SizedBox.shrink(),
+              failureBuilder: (_, error, retry) => TextButton(onPressed: retry, child: const Text('重试')),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(httpClient.calls.single.uri, descriptor.uri);
+      const failure = MediaAssetFailure(kind: MediaAssetFailureKind.transient);
+      httpClient.fail(0, failure);
+      await tester.pumpAndSettle();
+      expect(find.text('重试'), findsOneWidget);
+      if (kind == MediaAssetKind.thumbnail) {
+        await tester.tap(find.text('重试'));
+      } else {
+        // DetailSession also requests a reload when a missing preview becomes available.
+        coordinator.refreshDetail(descriptor.key);
+      }
+      await tester.pumpAndSettle();
+      expect(httpClient.calls.map((call) => call.uri), [descriptor.uri, renewed()]);
+      httpClient.fail(1, expired);
+      await tester.pumpAndSettle();
+      expect(httpClient.calls, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  test('automatic renewal also stops after one replacement address', () async {
+    renew = (_) async => renewed();
+    final result = service.load(_descriptor());
+    final checked = expectLater(result, throwsA(expired));
+    await _waitForCalls(httpClient, 1);
+    httpClient.fail(0, expired);
+    await _waitForCalls(httpClient, 2);
+    httpClient.fail(1, expired);
+    await checked;
+    expect(httpClient.calls.length, 2);
+  });
+
+  test('ordinary authorization failures do not trigger a URL renewal', () async {
+    var calls = 0;
+    renew = (_) async {
+      calls++;
+      return renewed();
+    };
+    const denied = MediaAssetFailure(kind: MediaAssetFailureKind.unauthorized, statusCode: 403, errorCode: 'authorization_expired');
+    final checked = expectLater(service.load(_descriptor()), throwsA(denied));
+    await _waitForCalls(httpClient, 1);
+    httpClient.fail(0, denied);
+    await checked;
+    expect(calls, 0);
+  });
+
+  test('renewals stay bounded and a session reset discards obsolete results', () async {
+    final waiting = Completer<Uri?>();
+    var calls = 0;
+    renew = (_) {
+      calls++;
+      return waiting.future;
+    };
+    final pending = [
+      for (var i = 0; i < 9; i++)
+        expectLater(
+          service.load(_descriptor(fileId: 'photo-$i', path: 'image-$i.jpg'), renewAddress: true),
+          throwsA(isA<MediaAssetFailure>().having((e) => e.kind, 'failure', MediaAssetFailureKind.cancelled)),
+        ),
+    ];
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(calls, 4);
+    service.resetNetworkConnections();
+    waiting.complete(renewed());
+    await Future.wait(pending);
+    expect(calls, 4);
+    expect(httpClient.calls, isEmpty);
+  });
+
+  test('a new content version cannot be written to an older cache entry', () async {
+    renew = (_) async => _descriptor(path: 'preview-v2.jpg').uri;
+    await expectLater(service.load(_descriptor(), renewAddress: true), throwsA(isA<MediaAssetFailure>()));
+    expect(httpClient.calls, isEmpty);
+    expect(await cache.read(_descriptor()), isNull);
+  });
+
+  test('temporarily offline thumbnails fall back to the same cached file', () async {
+    final descriptor = _descriptor(kind: MediaAssetKind.thumbnail);
+    final file = await cache.write(descriptor, Uint8List.fromList([8]), maxAge: Duration.zero);
+    final result = service.load(descriptor, forceRefresh: true);
+    await _waitForCalls(httpClient, 1);
+    httpClient.fail(0, const MediaAssetFailure(kind: MediaAssetFailureKind.transient));
+    expect((await result).file.path, file.path);
+    expect((await result).fromCache, true);
   });
 
   test(
@@ -177,6 +331,7 @@ void main() {
 }
 
 MediaAssetDescriptor _descriptor({
+  String fileId = 'photo-1',
   String path = 'preview.jpg',
   String signature = 'initial',
   String deviceId = 'box-1',
@@ -184,7 +339,7 @@ MediaAssetDescriptor _descriptor({
 }) => MediaAssetDescriptor(
   key: MediaAssetKey(
     deviceId: deviceId,
-    fileId: 'photo-1',
+    fileId: fileId,
     kind: kind,
   ),
   uri: Uri.parse('http://box.local/media/$path?signature=$signature'),
@@ -242,6 +397,10 @@ class _PendingHttpClient extends MediaAssetHttpClient {
     final response = Completer<MediaAssetHttpResponse>();
     _responses.add(response);
     return response.future;
+  }
+
+  void fail(int index, MediaAssetFailure failure) {
+    _responses[index].completeError(failure);
   }
 
   void complete(int index, MediaAssetHttpResponse response) {

@@ -197,7 +197,7 @@ void main() {
   test('entrypoint and AS configuration remain debug-only and isolated', () {
     final entrypoint = File('lib/main_bird_simulated.dart').readAsStringSync();
     final runConfiguration = File(
-      '.run/bird-simulated-vivo.run.xml',
+      '.run/bird-simulated-vivo.run.xml.example',
     ).readAsStringSync();
     final productionEntrypoint = File('lib/main.dart').readAsStringSync();
     final productionDependencies = File(

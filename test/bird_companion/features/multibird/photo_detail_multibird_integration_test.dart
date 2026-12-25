@@ -47,7 +47,7 @@ void main() {
 
     await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('修改记录'));
+    await tester.tap(find.text('本张修改记录'));
     await tester.pumpAndSettle();
     verifyHistory();
     await tester.tap(find.byTooltip('返回'));
@@ -56,6 +56,7 @@ void main() {
     final information = find.text('更多信息');
     await tester.scrollUntilVisible(information, 250, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(information).dx, closeTo(tester.getTopLeft(find.text('详细指标')).dx, 0.5));
     await tester.tap(information);
     await tester.pumpAndSettle();
     final history = find.widgetWithText(OutlinedButton, '修改记录');
@@ -203,7 +204,14 @@ void main() {
     final keep = find.byKey(const Key('photo-detail-action-keep'));
     await tester.ensureVisible(keep);
     await tester.pumpAndSettle();
-    final discardPosition = tester.getTopLeft(find.text('弃用'));
+    final pending = tester.widget<FilledButton>(find.byKey(const Key('photo-detail-action-pending'))).style!;
+    for (final action in ['keep', 'pending', 'discard']) {
+      final style = tester.widget<FilledButton>(find.byKey(Key('photo-detail-action-$action'))).style!;
+      expect(style.foregroundColor!.resolve({}), Colors.black);
+      expect(style.backgroundColor!.resolve({}), pending.backgroundColor!.resolve({}));
+      expect(style.side!.resolve({})!.color, pending.side!.resolve({})!.color);
+    }
+    final discardPosition = tester.getTopLeft(find.text('不选'));
     final pendingPosition = tester.getTopLeft(find.text('待定'));
     final keepPosition = tester.getTopLeft(find.text('保留'));
     expect(discardPosition.dy, pendingPosition.dy);

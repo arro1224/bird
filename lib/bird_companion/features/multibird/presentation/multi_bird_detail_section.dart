@@ -357,7 +357,7 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
                   children: [
                     Text(
                       snapshot.truncated ? '本图显示 ${snapshot.candidateCount} 个候选目标' : '本图 ${snapshot.candidateCount} 个候选目标',
-                      style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.black),
                     ),
                     Text(snapshot.primarySubject == null ? '暂无主鸟' : '主鸟：${snapshot.primarySubject!.ordinal} 号', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted)),
                   ],
@@ -369,6 +369,7 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
           snapshot: snapshot,
           selectedId: state.selectedId,
           onSelect: _cubit.select,
+          onToggleBoxes: !blocked && snapshot != null && snapshot.subjects.isNotEmpty ? () => _cubit.setBoxes(!state.showBoxes) : null,
           onDecodedImage: _rememberPreview,
           focusSelected: _focused && canFocus,
           showBoxes: state.showBoxes,
@@ -394,15 +395,6 @@ class _MultiBirdDetailSectionState extends State<MultiBirdDetailSection> {
           ],
           const SizedBox(height: 4),
           if (snapshot != null && snapshot.subjects.isNotEmpty) ...[
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                key: const ValueKey('multibird-box-toggle'),
-                onPressed: () => _cubit.setBoxes(!state.showBoxes),
-                icon: Icon(state.showBoxes ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 16),
-                label: Text(state.showBoxes ? '隐藏鸟框' : '显示鸟框'),
-              ),
-            ),
             if (snapshot.subjects.length > 1 || snapshot.primarySubjectId == null) ...[
               _Selector(state: state, onSelect: _cubit.select),
               const SizedBox(height: 12),
@@ -596,8 +588,8 @@ class _SelectorState extends State<_Selector> {
                       onTap: () => onSelect(s.id),
                       borderRadius: BorderRadius.circular(13),
                       child: Container(
-                        constraints: const BoxConstraints(minHeight: 64),
-                        padding: const EdgeInsets.all(9),
+                        constraints: const BoxConstraints(minHeight: 54),
+                        padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
                           color: s.id == state.selectedId ? AppColors.brandLight : AppColors.paperStrong,
                           borderRadius: BorderRadius.circular(13),
@@ -610,7 +602,7 @@ class _SelectorState extends State<_Selector> {
                               '${s.ordinal}  ${_selectorTitle(s)}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black),
                             ),
                             Text(
                               s.id == state.snapshot!.primarySubjectId
@@ -670,7 +662,10 @@ class _CurrentSubject extends StatelessWidget {
               key: const ValueKey('multibird-current-target'),
               style: const TextStyle(color: AppColors.inkMuted, fontWeight: FontWeight.w700),
             ),
-            if (subject.humanDecision.hasOverride) const PhotoRecognitionBadge(label: '鸟名已保存') else if (subject.classification.status == MultiBirdClassificationStatus.classified) const PhotoRecognitionBadge(label: 'AI 分析'),
+            if (subject.humanDecision.hasOverride)
+              const PhotoRecognitionBadge(label: '鸟名已保存')
+            else if (subject.classification.status == MultiBirdClassificationStatus.classified)
+              PhotoRecognitionBadge(label: subject.classification.verdict == MultiBirdVerdict.unknown ? '待核对' : 'AI 建议'),
           ],
         ),
         const SizedBox(height: 4),
@@ -682,14 +677,14 @@ class _CurrentSubject extends StatelessWidget {
             Text(
               _species(subject),
               key: const ValueKey('multibird-current-species'),
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.brandDark, fontWeight: FontWeight.w900),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.black, fontWeight: FontWeight.w900),
             ),
             if (onEdit != null)
               TextButton.icon(
                 key: const ValueKey('multibird-edit-current'),
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                label: Text(!subject.humanDecision.hasOverride && subject.classification.verdict == MultiBirdVerdict.unknown ? '核对鸟种' : '改鸟名'),
+                label: Text('改 ${subject.ordinal} 号鸟名', style: const TextStyle(color: Colors.black)),
               ),
           ],
         ),
@@ -731,7 +726,7 @@ class _Notice extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.ink),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.black),
           ),
           const SizedBox(height: 8),
           Text(

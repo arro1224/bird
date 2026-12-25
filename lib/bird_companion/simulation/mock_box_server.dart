@@ -3993,7 +3993,9 @@ class MockBoxServer {
 
   Map<String, dynamic> _previewFor(String asset, {int width = 1024, required int height}) => {
     'thumb_ref': _signedPath('/mock/media/$asset'),
-    'preview_ref': _signedPath('/mock/media/$asset'),
+    // Use a distinct preview reference for the full-size sample. Identical URLs
+    // intentionally mean thumbnail-only on the production photo viewer.
+    'preview_ref': _signedPath('/mock/media/preview/$asset'),
     'width': width,
     'height': height,
   };

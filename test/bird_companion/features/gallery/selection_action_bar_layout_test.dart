@@ -12,13 +12,13 @@ void main() {
       await tester.pumpWidget(_app(textScale: scale));
       await tester.pump();
 
-      expect(find.text('批量操作'), findsOneWidget);
-      expect(find.text('确认保留'), findsOneWidget);
-      expect(find.text('确认不用'), findsOneWidget);
+      expect(find.byType(SelectionActionBar), findsOneWidget);
+      expect(find.text('保留'), findsOneWidget);
+      expect(find.text('不选'), findsOneWidget);
       expect(find.text('添加标签'), findsOneWidget);
-      expect(find.text('复制所选'), findsOneWidget);
-      expect(find.text('更多操作'), findsOneWidget);
-      expect(find.text('确认操作'), findsOneWidget);
+      expect(find.text('复制选中的 2 张'), findsOneWidget);
+      expect(find.text('更多'), findsOneWidget);
+      expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
       expect(tester.getBottomLeft(find.byType(SelectionActionBar)).dy, 720);
       expect(tester.takeException(), isNull, reason: 'text scale $scale');
     }
@@ -31,9 +31,8 @@ void main() {
     await tester.pumpWidget(
       _app(textScale: 1.3, onAction: actions.add),
     );
-    await tester.tap(find.text('确认保留'));
+    await tester.tap(find.text('保留'));
     await tester.pump();
-    await tester.tap(find.text('确认操作'));
     expect(actions, ['keep']);
 
     await tester.pumpWidget(

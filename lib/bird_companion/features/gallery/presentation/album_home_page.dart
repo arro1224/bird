@@ -167,7 +167,7 @@ class _AlbumHomeView extends StatelessWidget {
             backgroundColor: AppColors.paper,
             appBar: AppBar(
               automaticallyImplyLeading: false,
-              title: const Text('相册'),
+              title: const Text('相册', style: TextStyle(color: Colors.black)),
               actions: const [
                 AlbumHistoryAppBarAction(),
                 SizedBox(width: 12),
@@ -206,7 +206,7 @@ class _AlbumHomeView extends StatelessWidget {
           backgroundColor: AppColors.paper,
           appBar: AppBar(
             automaticallyImplyLeading: false,
-            title: const Text('相册'),
+            title: const Text('相册', style: TextStyle(color: Colors.black)),
             actions: [
               const AlbumHistoryAppBarAction(),
               AlbumAddDeviceButton(
@@ -258,7 +258,7 @@ class _AlbumPreparingView extends StatelessWidget {
     backgroundColor: AppColors.paper,
     appBar: AppBar(
       automaticallyImplyLeading: false,
-      title: const Text('相册'),
+      title: const Text('相册', style: TextStyle(color: Colors.black)),
       actions: const [
         AlbumHistoryAppBarAction(),
         SizedBox(width: 12),

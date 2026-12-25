@@ -86,7 +86,7 @@ void main() {
       expect(tester.getSize(second).width, greaterThanOrEqualTo(48));
       await tester.tap(second);
       await tester.pumpAndSettle();
-      expect(find.text('2 / 3'), findsOneWidget);
+      expect(find.text('第 2 / 3 张'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -119,7 +119,7 @@ void main() {
       expect(cell.hitTestable(), findsOneWidget);
       await tester.tap(cell);
       await tester.pumpAndSettle();
-      expect(find.text('$index / 5'), findsOneWidget);
+      expect(find.text('第 $index / 5 张'), findsOneWidget);
       expect(cell.hitTestable(), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
@@ -148,7 +148,7 @@ void main() {
     expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, AppColors.paper);
     final decisionCard = find.descendant(of: find.byType(PhotoDetailDecisionBar), matching: find.byType(Card));
     expect(tester.widget<Card>(decisionCard).color, AppColors.paperStrong);
-    expect(find.text('弃用'), findsOneWidget);
+    expect(find.text('不选'), findsOneWidget);
     expect(find.text('待定'), findsOneWidget);
     expect(find.text('保留'), findsOneWidget);
     expect(find.text('当前列表 3 张 · 左右滑切换'), findsOneWidget);
@@ -166,12 +166,12 @@ void main() {
     final stageCenter = Offset(195, tester.getTopLeft(stage).dy - 80);
     await tester.flingFrom(stageCenter, const Offset(-260, 0), 900);
     await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('第 2 / 3 张'), findsOneWidget);
     expect(find.text('当前列表 3 张 · 左右滑切换'), findsOneWidget);
 
     await tester.flingFrom(stageCenter, const Offset(-260, 0), 900);
     await tester.pumpAndSettle();
-    expect(find.text('3 / 3'), findsOneWidget);
+    expect(find.text('第 3 / 3 张'), findsOneWidget);
     expect(find.text('当前列表 3 张'), findsOneWidget);
     expect(find.text('当前列表 3 张 · 左右滑切换'), findsNothing);
     expect(tester.takeException(), isNull);

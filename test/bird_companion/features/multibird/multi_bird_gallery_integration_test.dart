@@ -17,7 +17,7 @@ void main() {
     PhotoDetailArgs? received;
     await pumpB4(
       tester,
-      const GalleryPage(batchId: 'test-project', totalCount: 3, restoreSavedView: false),
+      const GalleryPage(batchId: 'test-project', totalCount: 60, restoreSavedView: false),
       dependencies,
       routes: (settings) {
         if (settings.name == BirdRoutes.photoDetail) received = settings.arguments as PhotoDetailArgs;
@@ -49,6 +49,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('photo-1')));
     await tester.pumpAndSettle();
     expect(context.read<SelectionCubit>().state.ids, {'photo-0', 'photo-1'});
+    expect(tester.widget<PhotoTile>(find.byKey(const ValueKey('photo-1'))).ordinal, 2);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(context.read<SelectionCubit>().state.ids, isEmpty);
     expect(context.read<GalleryCubit>().state.items, hasLength(3));
     await tester.pumpWidget(const SizedBox.shrink());
   });

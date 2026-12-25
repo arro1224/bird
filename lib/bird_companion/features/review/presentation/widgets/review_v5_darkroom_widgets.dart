@@ -314,7 +314,7 @@ class PhotoDetailSpeciesRows extends StatelessWidget {
                 label: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('改鸟种'),
+                    Text('改鸟名'),
                     SizedBox(width: 2),
                     Icon(Icons.chevron_right_rounded, size: 21),
                   ],
@@ -416,14 +416,16 @@ class PhotoDetailDecisionBar extends StatelessWidget {
         children: [
           Expanded(
             child: _decisionButton(
+              context,
               key: const Key('photo-detail-action-discard'),
-              label: '弃用',
+              label: '不选',
               decision: KeepState.discard,
               onPressed: onDiscard,
             ),
           ),
           Expanded(
             child: _decisionButton(
+              context,
               key: const Key('photo-detail-action-pending'),
               label: '待定',
               decision: KeepState.pending,
@@ -432,6 +434,7 @@ class PhotoDetailDecisionBar extends StatelessWidget {
           ),
           Expanded(
             child: _decisionButton(
+              context,
               key: const Key('photo-detail-action-keep'),
               label: '保留',
               decision: KeepState.keep,
@@ -443,28 +446,14 @@ class PhotoDetailDecisionBar extends StatelessWidget {
     ),
   );
 
-  Widget _decisionButton({
+  Widget _decisionButton(
+    BuildContext context, {
     required Key key,
     required String label,
     required KeepState decision,
     required VoidCallback onPressed,
   }) {
-    const discardRed = Color(0xFFA63427);
-    const pendingInk = Color(0xFF634311);
     final selected = keepState == decision || (decision.isRetained && keepState.isRetained);
-    final (background, foreground, border) = switch (decision) {
-      KeepState.discard => (
-        selected ? discardRed : AppColors.paperStrong,
-        selected ? AppColors.cream : discardRed,
-        discardRed,
-      ),
-      KeepState.pending => (AppColors.amberLight, pendingInk, AppColors.amber),
-      KeepState.keep || KeepState.featured => (
-        selected ? AppColors.brand : AppColors.paperStrong,
-        selected ? AppColors.cream : AppColors.brand,
-        AppColors.brand,
-      ),
-    };
     return Semantics(
       selected: selected,
       child: FilledButton(
@@ -473,16 +462,32 @@ class PhotoDetailDecisionBar extends StatelessWidget {
         style: FilledButton.styleFrom(
           elevation: 0,
           minimumSize: const Size(0, 52),
-          backgroundColor: background,
-          foregroundColor: foreground,
-          disabledBackgroundColor: selected ? AppColors.brandLight : AppColors.mist,
-          disabledForegroundColor: AppColors.inkMuted,
+          backgroundColor: AppColors.brandLight,
+          foregroundColor: Colors.black,
+          disabledBackgroundColor: AppColors.brandLight,
+          disabledForegroundColor: Colors.black,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          side: BorderSide(color: saving ? AppColors.outline : border, width: selected ? 2 : 1.25),
+          side: BorderSide(color: AppColors.brandMid, width: selected ? 2.5 : 1.25),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        child: Text(label, textAlign: TextAlign.center),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (MediaQuery.textScalerOf(context).scale(16) < 20 && MediaQuery.sizeOf(context).width >= 355) ...[
+              Icon(
+                decision == KeepState.keep
+                    ? Icons.check_rounded
+                    : decision == KeepState.pending
+                    ? Icons.schedule
+                    : Icons.close,
+                size: 18,
+              ),
+              const SizedBox(width: 5),
+            ],
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
       ),
     );
   }

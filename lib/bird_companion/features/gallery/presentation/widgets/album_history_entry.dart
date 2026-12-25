@@ -16,11 +16,16 @@ class AlbumHistoryAppBarAction extends StatelessWidget {
     button: true,
     onTap: () => openAlbumHistory(context),
     child: ExcludeSemantics(
-      child: IconButton(
-        tooltip: '拍摄记录',
-        onPressed: () => openAlbumHistory(context),
-        icon: const Icon(Icons.history_rounded),
-      ),
+      child: MediaQuery.sizeOf(context).width < 350 || MediaQuery.textScalerOf(context).scale(15) > 20
+          ? IconButton(tooltip: '拍摄记录', onPressed: () => openAlbumHistory(context), icon: const Icon(Icons.history_rounded))
+          : Tooltip(
+              message: '拍摄记录',
+              child: TextButton.icon(
+                onPressed: () => openAlbumHistory(context),
+                icon: const Icon(Icons.history_rounded, size: 19),
+                label: const Text('拍摄记录', style: TextStyle(color: Colors.black)),
+              ),
+            ),
     ),
   );
 }

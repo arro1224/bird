@@ -49,8 +49,8 @@ void main() {
     final repository = _ManualSpeciesRepository();
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
-    await tester.tap(find.text('照片详细信息与标签'));
+    await tester.scrollUntilVisible(find.text('拍摄信息与标签'), 250);
+    await tester.tap(find.text('拍摄信息与标签'));
     await tester.pumpAndSettle();
     final restore = find.byKey(const ValueKey('restore-ai-species'));
     await tester.ensureVisible(restore);
@@ -72,8 +72,8 @@ void main() {
     await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('照片详细信息与标签'), 250);
-    await tester.tap(find.text('照片详细信息与标签'));
+    await tester.scrollUntilVisible(find.text('拍摄信息与标签'), 250);
+    await tester.tap(find.text('拍摄信息与标签'));
     await tester.pumpAndSettle();
 
     final action = find.widgetWithText(OutlinedButton, '添加或管理标签');
@@ -117,9 +117,9 @@ void main() {
 
     await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('撤销最近修改'));
+    await tester.tap(find.text('撤销本张最近修改'));
     await tester.pumpAndSettle();
-    expect(find.text('整张照片\n标签将恢复为湿地'), findsOneWidget);
+    expect(find.textContaining('整张照片\n标签将恢复为湿地'), findsOneWidget);
     expect(repository.savedDecisions, hasLength(1));
     await tester.tap(find.text('撤销这项'));
     await tester.pumpAndSettle();
@@ -184,21 +184,21 @@ void main() {
     expect(repository.loadedIds, ['p1', 'p2']);
     expect(find.byKey(const ValueKey('photo-metrics-conclusion')), findsNothing);
     expect(tester.widget<SingleChildScrollView>(find.byKey(const ValueKey('photo-detail-info-scroll'))).controller!.offset, 0);
-    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('第 2 / 3 张'), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-previous-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-next-button')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('photo-next-button')));
     await tester.pumpAndSettle();
     expect(repository.loadedIds, ['p1', 'p2', 'p3']);
-    expect(find.text('3 / 3'), findsOneWidget);
+    expect(find.text('第 3 / 3 张'), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-previous-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-next-button')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('photo-previous-button')));
     await tester.pumpAndSettle();
     expect(repository.loadedIds, ['p1', 'p2', 'p3', 'p2']);
-    expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('第 2 / 3 张'), findsOneWidget);
   });
 
   testWidgets('已加载末尾的下一张箭头调用现有分页加载器', (tester) async {
@@ -228,7 +228,7 @@ void main() {
 
     expect(loadMoreCount, 1);
     expect(repository.loadedIds, ['p1', 'p2']);
-    expect(find.text('2 / 2'), findsOneWidget);
+    expect(find.text('第 2 / 2 张'), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-previous-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-next-button')), findsNothing);
   });
@@ -255,7 +255,7 @@ void main() {
 
     expect(find.text('上一张'), findsOneWidget);
     expect(find.text('下一张'), findsOneWidget);
-    expect(find.text('修改记录'), findsOneWidget);
+    expect(find.text('本张修改记录'), findsOneWidget);
 
     await tester.tap(find.text('上一张'));
     await tester.pumpAndSettle();
@@ -293,6 +293,48 @@ void main() {
     expect(repository.loadedIds.last, 'p2');
     expect(find.byKey(const ValueKey('photo-previous-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-next-button')), findsNothing);
+  });
+
+  for (final enabled in [true, false]) {
+    testWidgets('待定遵循自动翻页设置 $enabled，撤销入口在两秒后消失', (tester) async {
+      final repository = _ReviewRepository();
+      await tester.pumpWidget(_app(
+        repository,
+        const PhotoDetailPage(fileId: 'p1', sequence: ['p1', 'p2', 'p3']),
+        autoAdvance: enabled,
+      ));
+      await tester.pumpAndSettle();
+      final undo = find.byKey(const Key('photo-detail-quick-undo'));
+      expect(undo, findsNothing);
+      await tester.tap(find.byKey(const Key('photo-detail-action-pending')));
+      await tester.pump();
+      await tester.pump();
+      expect(repository.savedDecisions.single.keepState, KeepState.pending);
+      expect(repository.loadedIds.last, enabled ? 'p2' : 'p1');
+      expect(find.text('整张标记，原片不变'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(undo, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(undo, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('连续挑片会从最后一次成功标记重新计时', (tester) async {
+    final repository = _ReviewRepository();
+    await tester.pumpWidget(_app(repository, const PhotoDetailPage(fileId: 'p1')));
+    await tester.pumpAndSettle();
+    final undo = find.byKey(const Key('photo-detail-quick-undo'));
+    await tester.tap(find.byKey(const Key('photo-detail-action-keep')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('photo-detail-action-discard')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(repository.savedDecisions, hasLength(2));
+    expect(undo, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(undo, findsNothing);
   });
 
   testWidgets('保存失败时自动下一张不能跳过当前照片', (tester) async {

@@ -340,14 +340,28 @@ class GalleryCubit extends Cubit<GalleryState> {
   GalleryTiming? get visibleTiming => _visibleTiming;
   String? get _currentDevice => _activeDeviceId?.call()?.trim();
 
+  int? _albumColumns;
+  int get albumColumns => _albumColumns ?? (state.gridColumns == 4 ? 2 : state.gridColumns.clamp(2, 3));
+
+  void chooseColumns(int columns) {
+    _albumColumns = columns.clamp(2, 3);
+    emit(state.copyWith(gridColumns: _albumColumns));
+  }
+
   Future<void> restoreAndRefresh(
     PhotoQuery fallback, {
     bool restoreSavedView = true,
+    bool exactQuery = false,
     GalleryTiming? timing,
   }) async {
+    if (exactQuery) {
+      await refresh(query: fallback.copyWith(clearCursor: true), timing: timing, force: true);
+      return;
+    }
     final raw = restoreSavedView ? _cache?.read<Map>(_viewCacheKey()) : null;
     final preferences = _settingsStore?.read();
-    final preferredFallback = preferences == null
+    final newAlbum = _settingsStore is BirdSettingsStore && _cache?.read<Map>(BirdSettingsStore.cacheKey) == null;
+    final preferredFallback = preferences == null || newAlbum
         ? fallback
         : _applyPhotoDefaults(
             fallback.copyWith(
@@ -670,11 +684,14 @@ class GalleryCubit extends Cubit<GalleryState> {
       });
       if (_isCurrent(generation, device) && device != null && device.isNotEmpty) {
         try {
-          await _checkpointStore?.updateQuery(
-            deviceId: device,
-            batchId: batchId,
-            query: q,
-          );
+          // A new browse filter must not change the scope of an existing photo checkpoint.
+          if (_checkpointStore?.read(deviceId: device, batchId: batchId)?.fileId == null) {
+            await _checkpointStore?.updateQuery(
+              deviceId: device,
+              batchId: batchId,
+              query: q,
+            );
+          }
         } catch (_) {
           // Query persistence is a resume aid and must not turn a successful
           // gallery request into a visible load failure.

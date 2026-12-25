@@ -38,6 +38,7 @@ import 'package:aves/bird_companion/core/files/log_download_service.dart';
 import 'package:aves/bird_companion/core/media/media_asset_cache.dart';
 import 'package:aves/bird_companion/core/media/media_asset_coordinator.dart';
 import 'package:aves/bird_companion/core/media/media_asset_http_client.dart';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
 import 'package:aves/bird_companion/core/media/media_asset_service.dart';
 import 'package:aves/bird_companion/core/sync/conflict_resolver.dart';
 import 'package:aves/bird_companion/core/sync/bird_sync_service.dart';
@@ -345,8 +346,9 @@ class BirdCompanionDependencies {
 
     String activeDeviceNamespace() => activeDeviceId() ?? apiClient.baseUri?.authority ?? 'unbound';
 
+    final photoApi = PhotoApi(apiClient);
     final photoRepository = PhotoRepositoryImpl(
-      PhotoApi(apiClient),
+      photoApi,
       connectivityMonitor,
       pendingOperationStore,
       cache,
@@ -440,6 +442,15 @@ class BirdCompanionDependencies {
       httpClient: MediaAssetHttpClient(headersForUri: apiClient.mediaHeaders, diagnostics: apiClient.httpDiagnostics),
       cache: mediaAssetCache,
       coordinator: mediaAssetCoordinator,
+      renewUri: (key) async {
+        final generation = photoApi.sessionGeneration;
+        bool current() => generation == photoApi.sessionGeneration && deviceSessionCubit.state.isConnected && activeDeviceId() == key.deviceId;
+        if (!current()) return null;
+        final snapshot = await photoApi.photoSnapshot(key.fileId);
+        if (!current()) return null;
+        final refs = snapshot.photo.preview;
+        return key.kind == MediaAssetKind.thumbnail ? refs.thumbnailUri : refs.previewUri;
+      },
     );
     reviewRepository = ReviewRepositoryImpl(
       ReviewApi(apiClient),

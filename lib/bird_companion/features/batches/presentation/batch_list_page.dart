@@ -1,3 +1,4 @@
+import 'package:aves/bird_companion/features/gallery/domain/photo_query.dart';
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
 import 'package:aves/bird_companion/features/history/history_pages.dart';
@@ -22,8 +23,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 enum BatchOpenMode { gallery, review }
 
-/// “继续挑选”始终从当前批次的照片主页开始，不携带上次连拍位置。
-GalleryArgs currentBatchGalleryArgs(BatchSummary batch, {GalleryTiming? timing}) => GalleryArgs(
+/// Resolve the checkpoint against the device and batch before reopening a photo.
+GalleryArgs currentBatchGalleryArgs(BatchSummary batch, {GalleryTiming? timing, PhotoQuery? query, String? resumeId}) => GalleryArgs(
   batch.id,
   batchName: batch.name,
   createdAt: batch.createdAt,
@@ -32,9 +33,11 @@ GalleryArgs currentBatchGalleryArgs(BatchSummary batch, {GalleryTiming? timing})
   keepCount: batch.keepCount,
   discardCount: batch.discardCount,
   restoreSavedView: false,
+  initialQuery: query ?? const PhotoQuery(),
   timing: timing,
   reviewContext: ReviewContext(
     batchId: batch.id,
+    photoIds: [?resumeId],
     batchName: batch.name,
   ),
 );
@@ -262,13 +265,16 @@ class _ViewState extends State<_View> {
     BatchSummary batch,
   ) async {
     if (_resolvingBatchId != null) return;
+    final deps = BirdCompanionScope.of(context);
+    final device = deps.deviceSessionCubit.state.device?.id.trim();
+    final cp = widget.openMode == BatchOpenMode.gallery && device != null ? deps.reviewCheckpointStore.read(deviceId: device, batchId: batch.id) : null;
     final timing = GalleryTiming.start()?..event('continue_tap', {'total': batch.totalFiles});
     setState(() => _resolvingBatchId = batch.id);
     await guardBirdNavigation(
       context,
       () => Navigator.of(context).pushNamed(
         BirdRoutes.gallery,
-        arguments: currentBatchGalleryArgs(batch, timing: timing),
+        arguments: currentBatchGalleryArgs(batch, timing: timing, query: cp?.query, resumeId: cp?.fileId),
       ),
     );
     if (!mounted || !context.mounted) return;

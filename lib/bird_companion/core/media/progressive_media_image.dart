@@ -27,6 +27,7 @@ class ProgressiveMediaImage extends StatefulWidget {
     required this.placeholderBuilder,
     required this.failureBuilder,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.cacheWidth,
     this.cacheHeight,
     this.preserveDecodeAspectRatio = false,
@@ -43,6 +44,7 @@ class ProgressiveMediaImage extends StatefulWidget {
   final MediaPlaceholderBuilder placeholderBuilder;
   final MediaFailureBuilder failureBuilder;
   final BoxFit fit;
+  final Alignment alignment;
   final int? cacheWidth;
   final int? cacheHeight;
   final bool preserveDecodeAspectRatio;
@@ -63,6 +65,8 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
   Object? _terminalError;
   CancelToken? _cancelToken;
   var _loadGeneration = 0;
+  var _resourceGeneration = 0;
+  var _hasFrame = false;
   var _loading = false;
   var _fallbackActivated = false;
   var _retryAfterCurrentLoad = false;
@@ -84,6 +88,8 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
       unawaited(_assetSubscription?.cancel());
       unawaited(_connectionSubscription?.cancel());
       _loaded = null;
+      _resourceGeneration++;
+      _hasFrame = false;
       _terminalError = null;
       _fallbackActivated = false;
       _retryAfterCurrentLoad = false;
@@ -142,12 +148,14 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
   void _onAssetUpdate(MediaAssetUpdate update) {
     switch (update.reason) {
       case MediaAssetUpdateReason.assetReadyEvent:
+      case MediaAssetUpdateReason.detailRefresh:
         _fallbackActivated = false;
         _cancelCurrentLoad();
         unawaited(
           _load(
             forceRefresh: true,
             supersede: true,
+            renewAddress: update.reason == MediaAssetUpdateReason.detailRefresh,
             descriptor: update.snapshot.descriptor,
           ),
         );
@@ -173,6 +181,7 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
   Future<void> _load({
     bool forceRefresh = false,
     bool supersede = false,
+    bool renewAddress = false,
     MediaAssetDescriptor? descriptor,
   }) async {
     if (_loading && !supersede) return;
@@ -182,11 +191,11 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
     _cancelToken = cancelToken;
     _loading = true;
     try {
-      final result = await widget.loader.load(
-        descriptor ?? widget.descriptor,
-        forceRefresh: forceRefresh,
-        cancelToken: cancelToken,
-      );
+      final loader = widget.loader;
+      final target = descriptor ?? widget.descriptor;
+      final result = renewAddress && loader is MediaAssetService
+          ? await loader.load(target, forceRefresh: true, renewAddress: true, cancelToken: cancelToken)
+          : await loader.load(target, forceRefresh: forceRefresh, cancelToken: cancelToken);
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _loaded = result;
@@ -230,6 +239,7 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
       _load(
         forceRefresh: true,
         supersede: true,
+        renewAddress: true,
         descriptor: retryDescriptor,
       ),
     );
@@ -264,12 +274,17 @@ class _ProgressiveMediaImageState extends State<ProgressiveMediaImage> {
         image: image,
         key: ValueKey(
           'media-image-${widget.descriptor.key.fileId}-'
-          '${widget.descriptor.key.kind.wireValue}-${loaded.etag ?? loaded.file.path}',
+          '${widget.descriptor.key.kind.wireValue}-$_resourceGeneration',
         ),
         fit: widget.fit,
+        alignment: widget.alignment,
         gaplessPlayback: true,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-          if (!wasSynchronouslyLoaded && frame == null) return widget.placeholderBuilder(context);
+          if (!wasSynchronouslyLoaded && frame == null) {
+            // Image keeps its previous decoded frame during a same-resource reload.
+            return _hasFrame ? child : widget.placeholderBuilder(context);
+          }
+          _hasFrame = true;
           final onFirstFrame = widget.onFirstFrame;
           final onDecodedFrame = widget.onDecodedFrame;
           if (widget.onPresented != null || onFirstFrame != null || onDecodedFrame != null) {

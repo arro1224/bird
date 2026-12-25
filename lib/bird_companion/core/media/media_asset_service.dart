@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:aves/bird_companion/core/media/media_asset_cache.dart';
@@ -32,13 +33,21 @@ class MediaAssetService implements MediaAssetLoader {
     required MediaAssetHttpClient httpClient,
     required MediaAssetCache cache,
     required MediaAssetCoordinator coordinator,
-  }) : this._(httpClient, cache, coordinator);
+    Future<Uri?> Function(MediaAssetKey)? renewUri,
+  }) : this._(httpClient, cache, coordinator, renewUri);
 
   MediaAssetService._(
     this._httpClient,
     this._cache,
     this._coordinator,
+    this._renewUri,
   );
+
+  final Future<Uri?> Function(MediaAssetKey)? _renewUri;
+  final _waiting = Queue<Completer<void>>();
+  int _renewing = 0;
+  int _connectionGeneration = 0;
+  static const _maxRenewals = 4;
 
   final MediaAssetHttpClient _httpClient;
   final MediaAssetCache _cache;
@@ -51,6 +60,7 @@ class MediaAssetService implements MediaAssetLoader {
     MediaAssetDescriptor descriptor, {
     bool forceRefresh = false,
     CancelToken? cancelToken,
+    bool renewAddress = false,
   }) async {
     if (cancelToken?.isCancelled ?? false) {
       throw _cancelledFailure(cancelToken!.cancelError);
@@ -78,6 +88,7 @@ class MediaAssetService implements MediaAssetLoader {
       tracked.descriptor,
       identity: identity,
       forceRefresh: forceRefresh,
+      renewAddress: renewAddress,
     );
     return _waitForSubscriber(shared, cancelToken);
   }
@@ -86,6 +97,7 @@ class MediaAssetService implements MediaAssetLoader {
     MediaAssetDescriptor descriptor, {
     required String identity,
     required bool forceRefresh,
+    required bool renewAddress,
   }) {
     late final Future<MediaAssetLoadResult> shared;
     shared =
@@ -93,6 +105,7 @@ class MediaAssetService implements MediaAssetLoader {
           descriptor,
           identity: identity,
           forceRefresh: forceRefresh,
+          renewAddress: renewAddress,
         ).whenComplete(() {
           if (identical(_inFlight[identity], shared)) {
             _inFlight.remove(identity);
@@ -106,9 +119,11 @@ class MediaAssetService implements MediaAssetLoader {
     MediaAssetDescriptor descriptor, {
     required String identity,
     required bool forceRefresh,
+    required bool renewAddress,
   }) async {
+    final generation = _connectionGeneration;
     final cached = await _cache.read(descriptor);
-    if (cached != null && !cached.isStale && !forceRefresh) {
+    if (cached != null && !cached.isStale && !forceRefresh && !renewAddress) {
       _recordLoadedIfCurrent(descriptor.key, identity, cached.etag);
       return MediaAssetLoadResult(
         file: cached.file,
@@ -117,13 +132,29 @@ class MediaAssetService implements MediaAssetLoader {
       );
     }
     try {
-      var response = await _httpClient.fetch(
-        descriptor.uri!,
-        ifNoneMatch: cached?.etag,
-      );
-      if (response.notModified && cached == null) {
-        response = await _httpClient.fetch(descriptor.uri!);
+      // The stable cache identity also owns this renewal. Never recurse into
+      // load(): a signed URL for the same photo would join its own transfer.
+      Future<MediaAssetHttpResponse> fetch(Uri uri) async {
+        final response = await _httpClient.fetch(uri, ifNoneMatch: cached?.etag);
+        if (response.notModified && cached == null) return _httpClient.fetch(uri);
+        return response;
       }
+
+      final uri = descriptor.uri!;
+      final signed = uri.queryParameters.keys.any(const {'signature', 'sig', 'expires', 'exp'}.contains);
+      final manual = renewAddress && signed && _renewUri != null;
+      late final MediaAssetHttpResponse response;
+      if (manual) {
+        response = await fetch(await _renew(descriptor, identity, generation));
+      } else {
+        try {
+          response = await fetch(uri);
+        } on MediaAssetFailure catch (error) {
+          if (_renewUri == null || error.errorCode?.toLowerCase() != 'signed_url_expired') rethrow;
+          response = await fetch(await _renew(descriptor, identity, generation));
+        }
+      }
+      if (generation != _connectionGeneration) throw _cancelledFailure(null);
       if (response.notModified) {
         final refreshed = await _cache.write(
           descriptor,
@@ -156,11 +187,52 @@ class MediaAssetService implements MediaAssetLoader {
         etag: response.etag,
       );
     } on MediaAssetFailure catch (failure) {
-      if (failure.kind == MediaAssetFailureKind.cancelled) rethrow;
+      if (failure.kind == MediaAssetFailureKind.cancelled || generation != _connectionGeneration) rethrow;
+      if (cached != null && descriptor.key.kind == MediaAssetKind.thumbnail && failure.kind == MediaAssetFailureKind.transient) {
+        return MediaAssetLoadResult(file: cached.file, fromCache: true, etag: cached.etag);
+      }
       if (_latestIdentity[descriptor.key] == identity) {
         _coordinator.recordFailure(descriptor.key, failure);
       }
       rethrow;
+    }
+  }
+
+  Future<Uri> _renew(MediaAssetDescriptor descriptor, String identity, int generation) async {
+    if (_renewing >= _maxRenewals) {
+      final slot = Completer<void>();
+      _waiting.addLast(slot);
+      await slot.future;
+    } else {
+      _renewing++;
+    }
+    void checkCurrent() {
+      if (generation != _connectionGeneration || _latestIdentity[descriptor.key] != identity) throw _cancelledFailure(null);
+    }
+
+    try {
+      checkCurrent();
+      final uri = await _renewUri!(descriptor.key);
+      checkCurrent();
+      if (uri == null || !uri.hasAuthority || !const {'http', 'https'}.contains(uri.scheme)) {
+        throw const MediaAssetFailure(kind: MediaAssetFailureKind.transient);
+      }
+      final fresh = descriptor.copyWith(uri: uri);
+      // Never write a different file, variant or content version into the old cache entry.
+      if (_cache.keyFor(fresh) != identity) throw const MediaAssetFailure(kind: MediaAssetFailureKind.other);
+      _coordinator.track(fresh);
+      return uri;
+    } on MediaAssetFailure {
+      rethrow;
+    } catch (error) {
+      checkCurrent();
+      throw MediaAssetFailure(kind: MediaAssetFailureKind.other, cause: error);
+    } finally {
+      if (_waiting.isNotEmpty) {
+        _waiting.removeFirst().complete();
+      } else {
+        _renewing--;
+      }
     }
   }
 
@@ -198,9 +270,13 @@ class MediaAssetService implements MediaAssetLoader {
 
   Future<void> evict(MediaAssetDescriptor descriptor) => _cache.remove(descriptor);
 
-  void dispose() => _httpClient.dispose();
+  void dispose() {
+    _connectionGeneration++;
+    _httpClient.dispose();
+  }
 
   void resetNetworkConnections() {
+    _connectionGeneration++;
     _inFlight.clear();
     _latestIdentity.clear();
     _httpClient.resetNetworkConnections();

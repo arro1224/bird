@@ -55,7 +55,8 @@ void main() {
     final multi = find.byKey(const ValueKey('gallery-category-multibird'));
     final filter = find.byKey(const ValueKey('album-filter-button'));
     expect(tester.getCenter(multi).dx, greaterThan(tester.getCenter(all).dx));
-    expect(tester.getRect(multi).right, lessThan(tester.getRect(filter).left));
+    expect(tester.getRect(multi).right, lessThanOrEqualTo(320));
+    expect(tester.getRect(filter).bottom, lessThanOrEqualTo(tester.getRect(multi).top));
     expect(tester.getRect(filter).right, lessThanOrEqualTo(320));
     await tester.tap(multi);
     await tester.pumpAndSettle();
@@ -63,7 +64,7 @@ void main() {
     expect(state.query.multiBirdOnly, isTrue);
     expect(state.items.map((p) => p.id), ['pair', 'truncated']);
     expect(state.multiBirdCount, 2);
-    expect(tester.widget<ChoiceChip>(multi).selected, isTrue);
+    expect(tester.widget<Semantics>(multi).properties.selected, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

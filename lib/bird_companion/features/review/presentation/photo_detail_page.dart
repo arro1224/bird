@@ -134,6 +134,24 @@ class _ViewState extends State<_View> {
   final _score = TextEditingController();
   final _zoomController = TransformationController();
   var _zoomed = false;
+  late bool _autoAdvance;
+  bool _openingUndo = false;
+  Timer? _undoTimer;
+  ReviewUndoEntry? _visibleUndo;
+
+  // The timer only governs the banner. History and the confirmed undo
+  // receipt stay available after the two-second shortcut closes.
+  void _showRecentChange(ReviewUndoEntry? entry) {
+    _undoTimer?.cancel();
+    setState(() => _visibleUndo = entry);
+    if (entry == null) return;
+    _undoTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && identical(_visibleUndo, entry)) setState(() => _visibleUndo = null);
+    });
+  }
+
+  bool get _previewScope => widget.reviewContext?.albumLabel == null && widget.reviewContext?.groupId == null && widget.reviewContext?.groupName != null;
+
   var _swipeCount = 0;
   Size _stageSize = const Size(390, 360);
   final Map<String, PhotoSummary> _memberLookup = {};
@@ -181,7 +199,7 @@ class _ViewState extends State<_View> {
     if (_detailKey != null) widget.media.coordinator!.manageDetail(_detailKey!, false);
   }
 
-  void _onFrame(String id, bool large, bool cached) {
+  void _onFrame(String id, bool large, bool _) {
     if (!mounted || _currentFileId != id || _hasPreview || _viewer == null) return;
     if (!large) {
       if (!_hasThumbnail) setState(() => _hasThumbnail = true);
@@ -189,7 +207,7 @@ class _ViewState extends State<_View> {
     }
     setState(() {
       _hasPreview = true;
-      _previewNote = cached ? '手机缓存 · 大图预览' : null;
+      _previewNote = null;
     });
     _viewer!.presented(id);
   }
@@ -251,6 +269,7 @@ class _ViewState extends State<_View> {
   @override
   void initState() {
     super.initState();
+    _autoAdvance = widget.autoAdvance;
     _loadedSequence = List<String>.from(
       widget.reviewContext?.photoIds.isNotEmpty == true ? widget.reviewContext!.photoIds : widget.sequence,
     );
@@ -304,6 +323,7 @@ class _ViewState extends State<_View> {
 
   @override
   void dispose() {
+    _undoTimer?.cancel();
     _viewer?.close();
     _untrack();
     unawaited(_subjectChanges?.cancel());
@@ -317,7 +337,7 @@ class _ViewState extends State<_View> {
   void _applyExisting(ReviewDetail detail) {
     if (identical(_appliedDetail, detail)) return;
     final decision = detail.decision;
-    _keep = decision?.keepState ?? KeepState.pending;
+    _keep = decision?.keepState ?? KeepStateWireValue.fromWire(detail.photo.summary.keepState);
     _speciesId = decision?.userSpeciesId;
     _species.text = decision?.userSpecies ?? '';
     _score.text = decision?.userScore?.toString() ?? '';
@@ -375,7 +395,7 @@ class _ViewState extends State<_View> {
     backgroundColor: AppColors.paper,
     appBar: AppBar(
       backgroundColor: AppColors.paper,
-      foregroundColor: AppColors.ink,
+      foregroundColor: Colors.black,
       surfaceTintColor: Colors.transparent,
       systemOverlayStyle: SystemUiOverlayStyle.dark,
       elevation: 0,
@@ -385,7 +405,7 @@ class _ViewState extends State<_View> {
         icon: const Icon(Icons.chevron_left_rounded, size: 26),
         label: const Text('返回'),
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.ink,
+          foregroundColor: Colors.black,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.only(left: 6),
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
@@ -394,13 +414,20 @@ class _ViewState extends State<_View> {
       centerTitle: true,
       title: BlocBuilder<PhotoDetailCubit, PhotoDetailState>(
         builder: (context, state) {
-          final detail = state.detail;
-          final speciesName = _species.text.trim().isNotEmpty ? _species.text.trim() : (detail?.photo.summary.recognition?.top1Class ?? detail?.photo.summary.recognition?.candidates.firstOrNull?.name);
-          final groupName = widget.reviewContext?.groupName?.trim();
-          final headerTitle = (speciesName != null && speciesName.isNotEmpty)
-              ? (groupName != null && groupName.isNotEmpty && !speciesName.contains(groupName) ? '$speciesName · $groupName' : speciesName)
-              : (groupName != null && groupName.isNotEmpty ? groupName : '单张挑片');
-          final counter = _currentDisplayIndex == null ? '单张查看' : '$_currentDisplayIndex / ${widget.totalCount ?? _sequence.length}';
+          final scope = widget.reviewContext;
+          final headerTitle =
+              scope?.albumLabel ??
+              (scope?.groupId != null
+                  ? '组内挑片'
+                  : _previewScope
+                  ? '快速预览'
+                  : '照片详情');
+          final length = _sequence.isNotEmpty ? _sequence.length : widget.totalCount;
+          final counter = _currentDisplayIndex == null || length == null
+              ? '单张查看'
+              : _hasMoreSequence
+              ? '第 $_currentDisplayIndex 张 · 已加载 $length 张'
+              : '第 $_currentDisplayIndex / $length 张';
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -408,7 +435,7 @@ class _ViewState extends State<_View> {
                 headerTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: AppColors.ink, height: 1.15),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.black, height: 1.15),
               ),
               Text(
                 counter,
@@ -428,18 +455,6 @@ class _ViewState extends State<_View> {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (state.canUndo)
-                  TextButton(
-                    key: const Key('photo-detail-quick-undo'),
-                    onPressed: locked ? null : () => _handleMenu(context, state, 'undo'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.brand,
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                    child: const Text('撤回'),
-                  ),
                 PopupMenuButton<String>(
                   tooltip: '更多操作',
                   icon: const Icon(Icons.more_horiz_rounded, color: AppColors.ink),
@@ -469,6 +484,11 @@ class _ViewState extends State<_View> {
                         height: 48,
                         child: _DetailMenuItem(icon: Icons.chevron_right_rounded, label: '下一张'),
                       ),
+                    PopupMenuItem(
+                      value: 'auto',
+                      height: 48,
+                      child: _DetailMenuItem(icon: _autoAdvance ? Icons.toggle_on_rounded : Icons.toggle_off_rounded, label: _autoAdvance ? '自动翻页已开' : '自动翻页已关'),
+                    ),
                     if (_sequence.length > 1)
                       const PopupMenuItem(
                         value: 'fastPick',
@@ -493,14 +513,14 @@ class _ViewState extends State<_View> {
                     const PopupMenuItem(
                       value: 'history',
                       height: 48,
-                      child: _DetailMenuItem(icon: Icons.history_rounded, label: '修改记录'),
+                      child: _DetailMenuItem(icon: Icons.history_rounded, label: '本张修改记录'),
                     ),
-                    if (state.canUndo || supportsConfirmedUndo)
+                    if ((state.canUndo && state.undoEntry?.after.fileId == _currentFileId) || supportsConfirmedUndo)
                       PopupMenuItem(
                         value: 'undo',
                         enabled: state.detail != null && !_sessionInvalidated,
                         height: 48,
-                        child: const _DetailMenuItem(icon: Icons.undo_rounded, label: '撤销最近修改'),
+                        child: const _DetailMenuItem(icon: Icons.undo_rounded, label: '撤销本张最近修改'),
                       ),
                   ],
                 ),
@@ -510,13 +530,18 @@ class _ViewState extends State<_View> {
         ),
       ],
     ),
+    bottomNavigationBar: BlocConsumer<PhotoDetailCubit, PhotoDetailState>(
+      listenWhen: (previous, current) => !identical(previous.undoEntry, current.undoEntry),
+      listener: (context, state) => _showRecentChange(state.undoEntry),
+      builder: _actions,
+    ),
     body: BlocConsumer<PhotoDetailCubit, PhotoDetailState>(
       listenWhen: (previous, current) => previous.message != current.message,
       listener: (context, state) {
         if (state.message != null) {
           if (state.detail == null || state.messageIsError) {
             BirdFeedback.error(context, state.message!);
-          } else {
+          } else if (!state.canUndo || state.message != '修改已保存') {
             BirdFeedback.success(context, state.message!);
           }
         }
@@ -684,16 +709,6 @@ class _ViewState extends State<_View> {
                     },
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: PhotoDetailDecisionBar(
-                saving: actionsLocked,
-                keepState: _keep,
-                onDiscard: () => _save(context, detail, KeepState.discard),
-                onPending: () => _save(context, detail, KeepState.pending),
-                onKeep: () => _save(context, detail, KeepState.keep),
-              ),
-            ),
-            Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: _legacyMetrics(context, state, detail, recognition, actionsLocked),
             ),
@@ -707,8 +722,8 @@ class _ViewState extends State<_View> {
                   collapsedIconColor: AppColors.brand,
                   childrenPadding: const EdgeInsets.only(top: 8, bottom: 4),
                   title: const Text(
-                    '照片详细信息与标签',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: AppColors.ink),
+                    '拍摄信息与标签',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: Colors.black),
                   ),
                   children: [
                     Material(
@@ -806,13 +821,7 @@ class _ViewState extends State<_View> {
                   },
                   legacyContent: legacyContent,
                   notices: notices,
-                  photoActions: PhotoDetailDecisionBar(
-                    saving: actionsLocked,
-                    keepState: _keep,
-                    onDiscard: () => _save(context, detail, KeepState.discard),
-                    onPending: () => _save(context, detail, KeepState.pending),
-                    onKeep: () => _save(context, detail, KeepState.keep),
-                  ),
+                  photoActions: const SizedBox.shrink(),
                   moreInformation: _moreInformation(context, detail, actionsLocked: actionsLocked),
                   onPrevious: _previousId == null ? null : () => _goPrevious(context),
                   onNext: _nextId == null && !_hasMoreSequence ? null : () => _goNext(context),
@@ -823,12 +832,125 @@ class _ViewState extends State<_View> {
     ),
   );
 
+  Widget _actions(BuildContext context, PhotoDetailState state) {
+    final detail = state.detail;
+    if (detail == null || detail.photo.summary.id != _currentFileId) return const SizedBox.shrink();
+    final current = detail.decision?.keepState ?? KeepStateWireValue.fromWire(detail.photo.summary.keepState);
+    final entry = state.undoEntry;
+    final owner = entry?.after.fileId;
+    final canUndo = entry != null && identical(_visibleUndo, entry) && owner != null && (owner == _currentFileId || _sequence.contains(owner));
+    final original = _memberLookup[owner]?.filename ?? owner;
+    final busy = state.loading || state.saving || state.conflict || _openingUndo || _loadingMoreSequence || !_ownsPhotoContext(context);
+    final last = _sequence.length > 1 && _nextId == null && !_hasMoreSequence;
+    final change = entry == null
+        ? ''
+        : entry.before.keepState == entry.after.keepState
+        ? '已修改'
+        : switch (entry.after.keepState) {
+            KeepState.keep => '已保留',
+            KeepState.discard => '不选',
+            KeepState.pending => '待定',
+            KeepState.featured => '已精选',
+          };
+    return Material(
+      color: AppColors.paperStrong,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canUndo)
+                Material(
+                  color: AppColors.ink,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$original · $change',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                          ),
+                        ),
+                        TextButton.icon(
+                          key: const Key('photo-detail-quick-undo'),
+                          onPressed: busy ? null : () => _undoLast(context, entry),
+                          style: TextButton.styleFrom(foregroundColor: Colors.white),
+                          icon: const Icon(Icons.undo_rounded, size: 20),
+                          label: const Text('撤销'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (last && !canUndo)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(onPressed: busy ? null : () => Navigator.of(context).maybePop(), child: Text(_previewScope ? '末张 · 返回任务' : '末张 · 返回列表')),
+                ),
+              PhotoDetailDecisionBar(
+                saving: busy,
+                keepState: current,
+                onDiscard: () => _save(context, detail, KeepState.discard),
+                onPending: () => _save(context, detail, KeepState.pending),
+                onKeep: () => _save(context, detail, KeepState.keep),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _undoLast(BuildContext context, ReviewUndoEntry entry) async {
+    final cubit = context.read<PhotoDetailCubit>();
+    if (_openingUndo || cubit.state.undoEntry != entry || !_ownsPhotoContext(context)) return;
+    final id = entry.after.fileId;
+    setState(() => _openingUndo = true);
+    try {
+      if (id != _currentFileId) await _openInPlace(context, id);
+      if (!context.mounted || !mounted || !_ownsPhotoContext(context)) return;
+      final state = cubit.state;
+      final detail = state.detail;
+      if (detail == null ||
+          _currentFileId != id ||
+          detail.photo.summary.id != id ||
+          state.undoEntry != entry ||
+          state.conflict ||
+          state.loading ||
+          state.saving ||
+          (entry.after.version != null && (detail.decision?.version ?? detail.photo.summary.version) != entry.after.version)) {
+        BirdFeedback.error(context, '原照片已变化，请在本张修改记录中核对。');
+        return;
+      }
+      // Reuse the original receipt/version checks and explicit confirmation.
+      _handleMenu(context, state, 'undo');
+    } finally {
+      if (mounted) setState(() => _openingUndo = false);
+    }
+  }
+
   Widget _moreInformation(BuildContext context, ReviewDetail detail, {required bool actionsLocked}) => Card(
+    margin: EdgeInsets.zero,
     child: ExpansionTile(
-      leading: const Icon(Icons.info_outline_rounded, color: AppColors.brand),
-      title: const Text(
-        '更多信息',
-        style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandDark),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+      minTileHeight: 60,
+      title: const Row(
+        children: [
+          Icon(Icons.info_outline_rounded, size: 24, color: AppColors.brand),
+          SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              '更多信息',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.black),
+            ),
+          ),
+        ],
       ),
       childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       children: [
@@ -842,12 +964,12 @@ class _ViewState extends State<_View> {
             OutlinedButton.icon(
               onPressed: actionsLocked ? null : () => _editTags(context, detail),
               icon: const Icon(Icons.sell_outlined),
-              label: const Text('添加标签'),
+              label: const Text('添加标签', style: TextStyle(color: Colors.black)),
             ),
             OutlinedButton.icon(
               onPressed: () => _openHistory(context, detail),
               icon: const Icon(Icons.history_rounded),
-              label: const Text('修改记录'),
+              label: const Text('修改记录', style: TextStyle(color: Colors.black)),
             ),
           ],
         ),
@@ -952,6 +1074,7 @@ class _ViewState extends State<_View> {
         () => Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => VersionHistoryPage(
+              filename: detail.photo.summary.filename,
               items: detail.history,
               loadPhotoHistory: repository is PhotoHistoryReader ? () => (repository as PhotoHistoryReader).photoHistory(fileId) : null,
               birdHistory: multiBird is MultiBirdActions && owner != null && project != null ? (actions: multiBird as MultiBirdActions, deviceId: owner, projectId: project, fileId: fileId) : null,
@@ -986,6 +1109,10 @@ class _ViewState extends State<_View> {
       return;
     }
     if (state.loading || state.saving || _loadingMoreSequence) return;
+    if (value == 'auto') {
+      setState(() => _autoAdvance = !_autoAdvance);
+      return;
+    }
     if (value == 'help') {
       unawaited(showTaskV5HelpSheet(context, helpContext: TaskV5HelpContext.review));
       return;
@@ -1040,7 +1167,7 @@ class _ViewState extends State<_View> {
 
   void _saveCheckpoint(BuildContext context) {
     final base = widget.reviewContext;
-    if (base == null || base.batchId.trim().isEmpty) return;
+    if (base == null || _previewScope || base.batchId.trim().isEmpty) return;
     final dependencies = BirdCompanionScope.of(context);
     final deviceId = dependencies.deviceSessionCubit.state.device?.id.trim();
     if (deviceId == null || deviceId.isEmpty) return;
@@ -1103,7 +1230,7 @@ class _ViewState extends State<_View> {
     if (!_ownsPhotoContext(context)) return;
     final cubit = context.read<PhotoDetailCubit>();
     await cubit.save(_decision(detail, keepState: value));
-    if (!mounted || cubit.state.messageIsError || !widget.autoAdvance || (value != KeepState.keep && value != KeepState.discard) || cubit.state.conflict) {
+    if (!mounted || !context.mounted || _currentFileId != detail.photo.summary.id || cubit.state.messageIsError || !_autoAdvance || value == KeepState.featured || cubit.state.conflict) {
       return;
     }
     final nextId = _nextId;
@@ -1331,7 +1458,7 @@ class _DetailMenuItem extends StatelessWidget {
       Expanded(
         child: Text(
           label,
-          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: AppColors.ink),
+          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Colors.black),
         ),
       ),
     ],

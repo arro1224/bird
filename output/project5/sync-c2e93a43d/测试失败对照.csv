@@ -1,0 +1,30 @@
+﻿测试文件,测试项目,项目 4 对照范围,同步原样,V2 独立验证版,补充说明
+features/gallery/gallery_selection_visibility_test.dart,手动刷新保留照片，短查询不闪进度，长查询仍能取消,未测,失败,通过,使用 V2 相册后通过
+features/gallery/gallery_selection_visibility_test.dart,离线分类、筛选条和结果共用投影，并标明缓存统计范围,未测,失败,通过,使用 V2 相册后通过
+features/gallery/gallery_selection_visibility_test.dart,窄屏相册的筛选入口固定，两处拍摄记录可达且保留滚动位置,未测,失败,通过,使用 V2 相册后通过
+features/gallery/gallery_selection_visibility_test.dart,设备弹层、断线缓存、冲突与重连入口在相册首页协同工作,未测,失败,通过,使用 V2 相册后通过
+features/gallery/gallery_selection_visibility_test.dart,识别期间等待、首屏与第二屏自动更新都不改变已有照片位置,未测,失败,通过,按网格行高滚动后通过
+features/gallery/gallery_selection_visibility_test.dart,首次筛选只显示一处进度，取消后可重试，断线无缓存可重连,未测,失败,通过,使用 V2 相册后通过
+features/gallery/mgc2_gallery_widgets_test.dart,MGC2 multi category and pinned filter are visible at 320px on the real album,未测,失败,通过,使用 V2 相册后通过
+features/multibird/multi_bird_gallery_integration_test.dart,real gallery badge opens one photo with the verified project and photo sequence,未测,失败,通过,使用 V2 相册后通过
+features/multibird/multi_bird_gallery_integration_test.dart,"real gallery long-press and tap count photos, not detected targets",未测,失败,通过,使用 V2 相册后通过
+features/tasks/b4_task_entry_and_history_test.dart,B4-04 读取失败保留上次确认状态 读取失败时提示这是上次确认的状态，并可重试,失败,失败,失败,两个项目都存在该条失败
+features/tasks/b4_task_entry_and_history_test.dart,B4-05 失败任务纳入历史 历史与「只看有问题的」都能找到失败识别,失败,失败,失败,两个项目都存在该条失败
+features/tasks/f25_b5_task_semantics_test.dart,image preparation is read-only even if an older box returns stale control actions,失败,失败,失败,两个项目都存在该条失败
+features/tasks/f25_b5_task_semantics_test.dart,offline progress says how long ago and never to the second,失败,失败,失败,两个项目都存在该条失败
+features/tasks/f25_b6_import_workflow_ui_test.dart,"cold production root queries unrecorded owner, merges missing analysis, and never creates analysis on events, polls or reopen",失败,失败,失败,两个项目都存在该条失败
+features/tasks/f25_b6_import_workflow_ui_test.dart,waiting-import detail hides percentages and pending cancellation provides query without claiming cancelled,失败,失败,失败,两个项目都存在该条失败
+features/tasks/nov28_import_progress_test.dart,100 percent import still running is not completed and does not switch to analysis,失败,失败,失败,两个项目都存在该条失败
+features/tasks/nov28_import_progress_test.dart,fast completion and offline snapshot keep real counts without fake ETA,失败,失败,失败,两个项目都存在该条失败
+features/tasks/nov28_import_progress_test.dart,original analysis detail shows actual import then analysis and retains completed import,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_b11_design_closure_test.dart,B11 task design closure 360dp at 1.5x keeps all five capabilities reachable,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_r0_baseline_test.dart,R0 production task navigation baseline disconnect notices and authoritative reconnect refresh remain wired,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_r1_safety_test.dart,R1 task detail write guards disconnect keeps task actions visible but disabled,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_r4_test.dart,R4 workflow stage unknown stage is generic and progress does not select step,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_ui_fix_batch2_test.dart,batch 2 adaptive task headers SD scanning header stays separate from back navigation,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_ui_fix_batch2_test.dart,task detail timeline and information rows fit enlarged text,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_ui_fix_batch3_test.dart,batch 3 responsive task home compact enlarged layout uses one column and keeps actions tappable,失败,失败,失败,两个项目都存在该条失败
+features/tasks/production_task_ui_fix_batch3_test.dart,batch 3 responsive task home regular phone width keeps the two-column action grid,失败,失败,失败,两个项目都存在该条失败
+features/tasks/task_destination_resolver_test.dart,completed sync detail exposes an explicit summary action,失败,失败,失败,两个项目都存在该条失败
+features/tasks/task_destination_resolver_test.dart,"task history row identifies source, completion and counts",失败,失败,失败,两个项目都存在该条失败
+simulation/repair_acceptance_profile_test.dart,110 replay overlaps recognition and copying but only copies the 38 high-confidence files,通过,失败,失败,原用例仅读第一页，另行按页读取验证通过

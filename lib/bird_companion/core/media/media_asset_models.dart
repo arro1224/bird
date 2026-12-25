@@ -193,6 +193,7 @@ enum MediaAssetUpdateReason {
   retryDue,
   loaded,
   assetReadyEvent,
+  detailRefresh,
   terminalFailure,
 }
 

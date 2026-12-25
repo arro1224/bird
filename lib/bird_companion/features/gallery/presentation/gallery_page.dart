@@ -1,5 +1,6 @@
 import 'package:aves/bird_companion/core/widgets/navigation_guard.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'package:aves/bird_companion/core/network/api_exception.dart';
 
 import 'package:aves/bird_companion/app/app_dependencies.dart';
@@ -7,6 +8,8 @@ import 'package:aves/bird_companion/app/app_router.dart';
 import 'package:aves/bird_companion/app/app_shell.dart';
 import 'package:aves/bird_companion/app/bird_route_args.dart';
 import 'package:aves/bird_companion/app/theme/app_colors.dart';
+import 'package:aves/bird_companion/core/media/media_asset_models.dart';
+import 'package:aves/bird_companion/core/media/progressive_photo_image.dart';
 import 'package:aves/bird_companion/app/theme/app_spacing.dart';
 import 'package:aves/bird_companion/core/data/app_data_change_bus.dart';
 import 'package:aves/bird_companion/core/errors/user_message_mapper.dart';
@@ -39,17 +42,15 @@ import 'package:aves/bird_companion/features/gallery/presentation/widgets/batch_
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/batch_remove_tags_dialog.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/album_history_entry.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/filter_sheet.dart';
-import 'package:aves/bird_companion/features/gallery/presentation/widgets/album_add_device_button.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/gallery_candidate_notice.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/gallery_search_dialog.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/photo_masonry_grid.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/photo_tile.dart';
 import 'package:aves/bird_companion/features/gallery/presentation/widgets/selection_action_bar.dart';
-import 'package:aves/bird_companion/features/gallery/presentation/widgets/sort_sheet.dart';
 import 'package:aves/bird_companion/features/jobs/domain/job_page.dart';
 import 'package:aves/bird_companion/features/review/domain/review_checkpoint.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show RenderSliverGrid, ScrollCacheExtent;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_models.dart';
 import 'package:aves/bird_companion/features/multibird/domain/multi_bird_summaries.dart';
@@ -57,6 +58,8 @@ import 'widgets/gallery_bird_summary_notice.dart';
 import 'package:aves/bird_companion/features/gallery/domain/multibird_gallery_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/copy_models.dart';
 import 'package:aves/bird_companion/features/copy/domain/photo_copy_selection_repository.dart';
+
+part 'album_controls.dart';
 
 MultiBirdSummaries? _summaryReader(BuildContext context) {
   try {
@@ -134,6 +137,7 @@ class GalleryPage extends StatelessWidget {
               ..restoreAndRefresh(
                 initialQuery,
                 restoreSavedView: restoreSavedView,
+                exactQuery: reviewContext?.currentPhotoId != null,
                 timing: timing,
               ),
       ),
@@ -213,11 +217,6 @@ class _GalleryView extends StatelessWidget {
 
   bool _compactAlbumToolbar(BuildContext context) => MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(28) > 36;
 
-  bool _albumToolbarNeedsMenu(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return width < 320 || width < 400 && MediaQuery.textScalerOf(context).scale(24) > 42;
-  }
-
   void _addOrSwitchAlbumDevice(BuildContext context) {
     unawaited(
       guardBirdNavigation(
@@ -282,7 +281,7 @@ class _GalleryView extends StatelessWidget {
     final device = dependencies.deviceSessionCubit.state.device;
     final signature = query.toJson().toString();
     // 与任务页复制入口共用同一份构造规则，避免两个入口给出不同集合（F07）。
-    return galleryCopyArgsForQuery(
+    final result = await galleryCopyArgsForQuery(
       batchId: batchId,
       query: query,
       photos: dependencies.photoRepository,
@@ -295,6 +294,11 @@ class _GalleryView extends StatelessWidget {
           dependencies.deviceSessionCubit.state.device?.baseUri == device?.baseUri &&
           gallery.state.query.toJson().toString() == signature,
     );
+    // The album's "all" action must not inherit the task tab's default of kept photos.
+    if (result.scope == null && query.activeLabels.isEmpty) {
+      return CopyConfirmationArgs(batchId, scope: CopyScope.batchAllAssets.wireValue, sourceDeviceId: device?.id);
+    }
+    return result;
   }
 
   Future<void> _openFilteredCopy(BuildContext context) => guardBirdNavigation<void>(context, () async {
@@ -306,412 +310,427 @@ class _GalleryView extends StatelessWidget {
     }
   });
 
-  @override
-  Widget build(BuildContext context) => BlocListener<SelectionCubit, SelectionState>(
-    listenWhen: (previous, current) => previous.ids.isEmpty != current.ids.isEmpty,
-    listener: (context, selection) => BirdShellNavigation.maybeOf(
+  Future<void> _openPhoto(BuildContext context, GalleryState state, int index) async {
+    final photo = state.items[index];
+    final selection = context.read<SelectionCubit>();
+    if (selection.state.isSelecting) {
+      selection.toggle(photo.id);
+      return;
+    }
+    await guardBirdNavigation<void>(context, () async {
+      final gallery = context.read<GalleryCubit>();
+      final photoIds = state.items.map((item) => item.id).toList(growable: false);
+      final photoContext = _reviewContext.openPhotos(
+        photoIds,
+        initialIndex: index,
+        label: _photoScope(state.query),
+      );
+      final dependencies = BirdCompanionScope.of(context);
+      final batchCubit = rootMode ? context.read<BatchListCubit>() : null;
+      final batchBeforeReview = batchCubit?.state.current;
+      final reviewChanges = <ReviewDecisionChanged>[];
+      final reviewSubscription = rootMode
+          ? dependencies.dataChangeBus.changes
+                .where(
+                  (change) => change is ReviewDecisionChanged && change.projectId == batchId,
+                )
+                .cast<ReviewDecisionChanged>()
+                .listen(reviewChanges.add)
+          : null;
+      final deviceId = dependencies.deviceSessionCubit.state.device?.id.trim();
+      if (deviceId?.isNotEmpty == true) {
+        unawaited(
+          dependencies.reviewCheckpointStore.save(
+            ReviewCheckpoint.fromContext(
+              deviceId: deviceId!,
+              context: photoContext,
+              query: state.query,
+            ),
+          ),
+        );
+      }
+      final restore = context.findAncestorStateOfType<_AlbumVisitState>()?.beforeDetail(gallery, photo.id);
+      try {
+        await Navigator.of(context).pushNamed(
+          BirdRoutes.photoDetail,
+          arguments: PhotoDetailArgs.fromReview(
+            photoContext,
+            fileId: photo.id,
+            totalCount: state.hasMore ? null : photoIds.length,
+            groupMembers: state.items,
+            hasMoreSequence: state.hasMore,
+            loadMoreSequence: () async {
+              if (gallery.isClosed) return PhotoSequencePage(ids: photoIds, photos: state.items, hasMore: false);
+              await gallery.loadMore();
+
+              final current = gallery.state;
+              return PhotoSequencePage(
+                ids: current.items.map((item) => item.id).toList(growable: false),
+                photos: current.items,
+                hasMore: current.hasMore,
+              );
+            },
+          ),
+        );
+      } finally {
+        restore?.call();
+        await reviewSubscription?.cancel();
+      }
+      if (batchCubit != null && batchBeforeReview != null && reviewChanges.isNotEmpty && !batchCubit.isClosed) {
+        batchCubit.reconcileReviewChanges(
+          batchBeforeReview,
+          reviewChanges,
+        );
+      }
+    });
+  }
+
+  Widget _tile(BuildContext context, GalleryState state, int index, {bool cover = false}) {
+    final photo = state.items[index];
+    return _SelectablePhotoTile(
+      photo: photo,
+      cover: cover,
+      search: state.query.search,
+      compact: context.read<GalleryCubit>().albumColumns == 3,
+      showRatingOverlay: state.showRatingOverlay,
+      birdSummary: state.birdSummaries[photo.id],
+      birdSummaryFromCache: state.birdSummaryStatus == GalleryBirdSummaryStatus.cache,
+      onFirstThumbnail: context.read<GalleryCubit>().visibleTiming?.firstThumbnail,
+      onTap: () => _openPhoto(context, state, index),
+      onLongPress: () => context.read<SelectionCubit>().toggle(photo.id),
+    );
+  }
+
+  void _openGroups(BuildContext context) => unawaited(
+    guardBirdNavigation<void>(
       context,
-    )?.setBottomNavigationVisible(selection.ids.isEmpty),
-    child: BlocSelector<SelectionCubit, SelectionState, bool>(
-      selector: (state) => state.ids.isEmpty,
-      builder: (context, selectionIsEmpty) => PopScope(
-        canPop: selectionIsEmpty,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !selectionIsEmpty) {
-            context.read<SelectionCubit>().clear();
-          }
-        },
-        child: Scaffold(
-          backgroundColor: AppColors.paper,
-          appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(kToolbarHeight),
-            child: BlocBuilder<SelectionCubit, SelectionState>(
-              builder: (context, selection) => AppBar(
-                automaticallyImplyLeading: !rootMode,
-                titleSpacing: rootMode && selection.ids.isEmpty && _compactAlbumToolbar(context) ? 8 : null,
-                leading: selection.ids.isEmpty
-                    ? rootMode
-                          ? null
-                          : const BirdPageBackButton()
-                    : IconButton(tooltip: '退出多选', onPressed: context.read<SelectionCubit>().clear, icon: const Icon(Icons.close_rounded)),
-                centerTitle: selection.ids.isNotEmpty,
-                title: selection.ids.isNotEmpty
-                    ? Text('已选择 ${selection.ids.length} 张')
-                    : rootMode
-                    ? Text(
-                        '相册',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                          color: AppColors.brandDark,
-                          fontSize: _compactAlbumToolbar(context) ? 24 : 28,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    : BlocBuilder<GalleryCubit, GalleryState>(
-                        buildWhen: (previous, current) => previous.items.length != current.items.length,
-                        builder: (_, state) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(batchName ?? '拍摄记录', maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text(
-                              totalCount == null ? '已加载 ${state.items.length} 张' : '$totalCount 张照片',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.inkMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                actions: selection.ids.isNotEmpty
-                    ? [TextButton(onPressed: selection.submitting ? null : context.read<SelectionCubit>().clear, child: const Text('取消'))]
-                    : [
-                        if (rootMode) _AlbumStatusAction(compact: _compactAlbumToolbar(context)),
-                        if (rootMode) const AlbumHistoryAppBarAction(),
-                        if (rootMode)
-                          BlocSelector<GalleryCubit, GalleryState, bool>(
-                            selector: (state) => state.resultComplete,
-                            builder: (context, complete) {
-                              final canCopy = complete && (totalCount == null || totalCount! > 0);
-                              if (_albumToolbarNeedsMenu(context)) {
-                                return PopupMenuButton<bool>(
-                                  tooltip: '更多操作',
-                                  onSelected: (copy) {
-                                    if (copy) {
-                                      unawaited(_openCurrentBatchCopy(context));
-                                    } else {
-                                      _addOrSwitchAlbumDevice(context);
-                                    }
-                                  },
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(value: true, enabled: canCopy, child: const Text('复制当前拍摄')),
-                                    const PopupMenuItem(value: false, child: Text('查找或切换盒子')),
-                                  ],
-                                );
-                              }
-                              return IconButton(
-                                key: const Key('album-copy-project-button'),
-                                tooltip: '复制当前拍摄',
-                                icon: const Icon(Icons.copy_all_outlined),
-                                onPressed: canCopy ? () => _openCurrentBatchCopy(context) : null,
-                              );
-                            },
+      () => Navigator.of(context).pushNamed<void>(
+        BirdRoutes.groupReview,
+        arguments: GroupReviewArgs(batchId, reviewContext: _reviewContext.openPhotos(const [], label: '连拍组')),
+      ),
+    ),
+  );
+
+  Future<void> _more(BuildContext context) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.paperStrong,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+                child: Text('照片操作', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
+              ),
+              for (final entry in [
+                ('select', Icons.checklist_rounded, '选择照片'),
+                ('review', Icons.burst_mode_outlined, '按连拍组挑选'),
+                ('scenes', Icons.landscape_outlined, '按场景浏览'),
+                ('sort', Icons.grid_view_rounded, '布局与排序'),
+                ('history', Icons.history_rounded, '拍摄记录'),
+                if (rootMode) ('box', Icons.add_link_rounded, '查找或切换盒子'),
+              ])
+                ListTile(
+                  leading: Icon(entry.$2, color: AppColors.brand),
+                  title: Text(entry.$3),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(sheet, entry.$1),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case 'select':
+        context.read<SelectionCubit>().startSelecting();
+      case 'review':
+        _openGroups(context);
+      case 'history':
+        openAlbumHistory(context);
+      case 'scenes':
+        await Navigator.of(context).pushNamed(
+          BirdRoutes.scenes,
+          arguments: SceneListArgs(batchId, batchName: batchName, totalCount: totalCount, reviewContext: _reviewContext),
+        );
+      case 'sort':
+        await _showLayout(context);
+      case 'box':
+        _addOrSwitchAlbumDevice(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AlbumVisit(
+    resume: reviewContext?.currentPhotoId,
+    onOpen: _openPhoto,
+    child: BlocListener<SelectionCubit, SelectionState>(
+      listenWhen: (previous, current) => previous.isSelecting != current.isSelecting,
+      listener: (context, selection) => BirdShellNavigation.maybeOf(
+        context,
+      )?.setBottomNavigationVisible(!selection.isSelecting),
+      child: BlocSelector<SelectionCubit, SelectionState, bool>(
+        selector: (state) => !state.isSelecting,
+        builder: (context, selectionIsEmpty) => PopScope(
+          canPop: selectionIsEmpty,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && !selectionIsEmpty) {
+              context.read<SelectionCubit>().clear();
+            }
+          },
+          child: Scaffold(
+            backgroundColor: AppColors.paper,
+            appBar: PreferredSize(
+              preferredSize: const Size.fromHeight(kToolbarHeight),
+              child: BlocBuilder<SelectionCubit, SelectionState>(
+                builder: (context, selection) => AppBar(
+                  automaticallyImplyLeading: !rootMode,
+                  titleSpacing: rootMode && !selection.isSelecting && _compactAlbumToolbar(context) ? 8 : null,
+                  leading: !selection.isSelecting
+                      ? rootMode
+                            ? null
+                            : const BirdPageBackButton()
+                      : IconButton(tooltip: '退出多选', onPressed: context.read<SelectionCubit>().clear, icon: const Icon(Icons.close_rounded)),
+                  centerTitle: selection.isSelecting,
+                  title: selection.isSelecting
+                      ? Text('已选择 ${selection.ids.length} 张', style: const TextStyle(color: Colors.black))
+                      : rootMode
+                      ? Text(
+                          '相册',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                            color: Colors.black,
+                            fontSize: _compactAlbumToolbar(context) ? 24 : 28,
+                            fontWeight: FontWeight.w800,
                           ),
-                        if (rootMode && !_albumToolbarNeedsMenu(context))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 12),
-                            child: AlbumAddDeviceButton(
-                              onPressed: () => _addOrSwitchAlbumDevice(context),
-                            ),
-                          ),
-                        if (!rootMode)
-                          IconButton(
-                            tooltip: '搜索照片',
-                            icon: const Icon(Icons.search_rounded),
-                            onPressed: () => _showGallerySearch(context),
-                          ),
-                        if (!rootMode)
-                          IconButton(
-                            tooltip: '筛选照片',
-                            icon: const Icon(Icons.filter_alt_outlined),
-                            onPressed: () => guardBirdNavigation(
-                              context,
-                              () => showModalBottomSheet(
-                                context: context,
-                                useRootNavigator: true,
-                                isScrollControlled: true,
-                                showDragHandle: false,
-                                backgroundColor: Colors.transparent,
-                                builder: (_) => FilterSheet(
-                                  initial: context.read<GalleryCubit>().state.query,
-                                  onApply: (query) => context.read<GalleryCubit>().refresh(query: query),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!rootMode)
-                          PopupMenuButton<String>(
-                            tooltip: '更多操作',
-                            onSelected: (value) {
-                              if (value == 'review') {
-                                guardBirdNavigation(
-                                  context,
-                                  () => Navigator.of(context).pushNamed(
-                                    BirdRoutes.groupReview,
-                                    arguments: GroupReviewArgs(
-                                      batchId,
-                                      reviewContext: _reviewContext,
-                                    ),
-                                  ),
-                                );
-                              } else if (value == 'scenes') {
-                                guardBirdNavigation(
-                                  context,
-                                  () => Navigator.of(context).pushNamed(
-                                    BirdRoutes.scenes,
-                                    arguments: SceneListArgs(
-                                      batchId,
-                                      batchName: batchName,
-                                      totalCount: totalCount,
-                                      reviewContext: _reviewContext,
-                                    ),
-                                  ),
-                                );
-                              } else if (value == 'copy') {
-                                final state = context.read<GalleryCubit>().state;
-                                if (!state.resultComplete) return;
-                                unawaited(_openFilteredCopy(context));
-                              } else {
-                                guardBirdNavigation(
-                                  context,
-                                  () => showModalBottomSheet(
-                                    context: context,
-                                    useRootNavigator: true,
-                                    useSafeArea: true,
-                                    isScrollControlled: true,
-                                    backgroundColor: Colors.transparent,
-                                    builder: (_) => SortSheet(
-                                      value: context.read<GalleryCubit>().state.query.sort,
-                                      onChanged: (sort) => context.read<GalleryCubit>().refresh(
-                                        query: context.read<GalleryCubit>().state.query.copyWith(sort: sort, clearCursor: true),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              const PopupMenuItem(
-                                value: 'scenes',
-                                child: ListTile(leading: Icon(Icons.account_tree_outlined), title: Text('按场景浏览')),
-                              ),
-                              const PopupMenuItem(
-                                value: 'review',
-                                child: ListTile(leading: Icon(Icons.auto_awesome_mosaic_outlined), title: Text('挑选连拍照片')),
-                              ),
-                              PopupMenuItem(
-                                value: 'copy',
-                                enabled: context.read<GalleryCubit>().state.resultComplete,
-                                child: const ListTile(
-                                  leading: Icon(Icons.copy_all_outlined),
-                                  title: Text('复制当前拍摄'),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'sort',
-                                child: ListTile(leading: Icon(Icons.sort_rounded), title: Text('排序方式')),
+                        )
+                      : BlocBuilder<GalleryCubit, GalleryState>(
+                          buildWhen: (previous, current) => previous.query != current.query || previous.items.length != current.items.length,
+                          builder: (_, state) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(batchName ?? '拍摄记录', maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text(
+                                state.query.activeLabels.isNotEmpty
+                                    ? '${state.hasMore ? "已加载" : "筛选出"} ${state.items.length} 张'
+                                    : totalCount == null
+                                    ? '已加载 ${state.items.length} 张'
+                                    : '$totalCount 张照片',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.inkMuted),
                               ),
                             ],
                           ),
-                      ],
-              ),
-            ),
-          ),
-          // Reserve the panel's actual height so the last photo can always
-          // scroll fully into view, including with large text and safe insets.
-          bottomNavigationBar: _SelectionActionPanel(batchId: batchId),
-          body: BlocBuilder<GalleryCubit, GalleryState>(
-            builder: (context, state) {
-              if (state.loading && state.items.isEmpty && !state.filtering) {
-                return const Center(child: CircularProgressIndicator(semanticsLabel: '正在读取照片列表'));
-              }
-              if (!rootMode && !state.query.multiBirdOnly && state.error != null && state.items.isEmpty) {
-                final message = UserMessageMapper.fromError(state.error!);
-                return NaturalBackdrop(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      child: ErrorNotice(
-                        title: '暂时无法加载照片',
-                        message: message.message,
-                        onRetry: () => context.read<GalleryCubit>().refresh(force: true),
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return NaturalBackdrop(
-                child: Stack(
-                  children: [
-                    RefreshIndicator(
-                      onRefresh: () => context.read<GalleryCubit>().refresh(force: true),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: (notification) {
-                          final prefetchDistance = MediaQuery.sizeOf(context).height * .75;
-                          if (state.error == null && notification.metrics.extentAfter < prefetchDistance) {
-                            context.read<GalleryCubit>().loadMore();
-                          }
-                          return false;
-                        },
-                        child: CustomScrollView(
-                          key: PageStorageKey<String>(state.query.multiBirdOnly ? 'photo-gallery-scroll-${BirdCompanionScope.of(context).deviceSessionCubit.state.device?.id}-$batchId-multibird' : 'photo-gallery-scroll-$batchId'),
-                          scrollCacheExtent: const ScrollCacheExtent.viewport(.75),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: _GalleryHeader(
-                                state: state,
-                                rootMode: rootMode,
-                                batchId: batchId,
-                                batchName: batchName,
-                                createdAt: createdAt,
-                                totalCount: totalCount,
-                                reviewContext: _reviewContext,
+                        ),
+                  actions: selection.isSelecting
+                      ? [
+                          BlocBuilder<GalleryCubit, GalleryState>(
+                            builder: (context, state) {
+                              final all = state.items.isNotEmpty && state.items.every((p) => selection.ids.contains(p.id));
+                              return TextButton(
+                                style: TextButton.styleFrom(foregroundColor: Colors.black),
+                                onPressed: selection.submitting
+                                    ? null
+                                    : () {
+                                        if (all) {
+                                          context.read<SelectionCubit>().startSelecting();
+                                        } else {
+                                          context.read<SelectionCubit>().selectVisible(state.items.map((p) => p.id));
+                                        }
+                                      },
+                                child: Text(
+                                  all
+                                      ? '清空'
+                                      : state.hasMore
+                                      ? '选已加载'
+                                      : '全选',
+                                ),
+                              );
+                            },
+                          ),
+                        ]
+                      : [
+                          if (rootMode)
+                            BlocBuilder<GalleryCubit, GalleryState>(
+                              builder: (context, state) => BlocBuilder<DeviceSessionCubit, DeviceSessionState>(
+                                bloc: BirdCompanionScope.of(context).deviceSessionCubit,
+                                builder: (context, session) => _AlbumCopyAction(
+                                  state: state,
+                                  offline: !session.isConnected,
+                                  compact: _compactAlbumToolbar(context),
+                                  onCopy: () => _openCurrentBatchCopy(context),
+                                ),
                               ),
                             ),
-                            if (state.query.activeLabels.any((label) => label != '多鸟'))
+                          if (rootMode) const AlbumHistoryAppBarAction(),
+                          const SizedBox(width: 8),
+                        ],
+                ),
+              ),
+            ),
+            // Reserve the panel's actual height so the last photo can always
+            // scroll fully into view, including with large text and safe insets.
+            bottomNavigationBar: _SelectionActionPanel(batchId: batchId),
+            body: BlocBuilder<GalleryCubit, GalleryState>(
+              builder: (context, state) {
+                if (state.loading && state.items.isEmpty && !state.filtering) {
+                  return const Center(child: CircularProgressIndicator(semanticsLabel: '正在读取照片列表'));
+                }
+                if (!rootMode && !state.query.multiBirdOnly && state.error != null && state.items.isEmpty) {
+                  final message = UserMessageMapper.fromError(state.error!);
+                  return NaturalBackdrop(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: ErrorNotice(
+                          title: '暂时无法加载照片',
+                          message: message.message,
+                          onRetry: () => context.read<GalleryCubit>().refresh(force: true),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                final visit = context.findAncestorStateOfType<_AlbumVisitState>()!;
+                final columns = context.read<GalleryCubit>().albumColumns;
+                final cover = rootMode && selectionIsEmpty && state.items.isNotEmpty && state.query.activeLabels.isEmpty && state.query.sort == 'captured_at_desc';
+                final photos = cover ? state.items.skip(1).toList(growable: false) : state.items;
+                return NaturalBackdrop(
+                  child: Stack(
+                    children: [
+                      RefreshIndicator(
+                        onRefresh: () => context.read<GalleryCubit>().refresh(force: true),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: (notification) {
+                            final prefetchDistance = MediaQuery.sizeOf(context).height * .75;
+                            if (notification.metrics.axis == Axis.vertical && state.error == null && notification.metrics.extentAfter < prefetchDistance) {
+                              context.read<GalleryCubit>().loadMore();
+                            }
+                            return false;
+                          },
+                          child: CustomScrollView(
+                            controller: visit.scroll,
+                            key: PageStorageKey<String>(state.query.multiBirdOnly ? 'photo-gallery-scroll-${BirdCompanionScope.of(context).deviceSessionCubit.state.device?.id}-$batchId-multibird' : 'photo-gallery-scroll-$batchId'),
+                            scrollCacheExtent: const ScrollCacheExtent.viewport(.75),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
                               SliverToBoxAdapter(
-                                child: Padding(
-                                  padding: rootMode ? const EdgeInsets.fromLTRB(12, 0, 12, 4) : const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                                  child: ActiveFilterSummary(
-                                    compact: rootMode,
-                                    labels: state.query.activeLabels.where((label) => label != '多鸟').toList(),
-                                    onClear: () => context.read<GalleryCubit>().refresh(
-                                      query: PhotoQuery(multiBirdOnly: state.query.multiBirdOnly, sort: state.query.sort),
+                                child: !selectionIsEmpty
+                                    ? const Padding(
+                                        padding: EdgeInsets.fromLTRB(14, 8, 14, 12),
+                                        child: Text('编号表示本次选择，鸟名旁显示挑片标记。', style: TextStyle(color: AppColors.inkMuted)),
+                                      )
+                                    : _GalleryHeader(
+                                        onMore: () => _more(context),
+                                        onGroups: () => _openGroups(context),
+                                        onCopy: () => rootMode ? _openCurrentBatchCopy(context) : _openFilteredCopy(context),
+                                        cover: cover ? _tile(context, state, 0, cover: true) : null,
+                                        state: state,
+                                        rootMode: rootMode,
+                                        batchId: batchId,
+                                        batchName: batchName,
+                                        createdAt: createdAt,
+                                        totalCount: totalCount,
+                                        reviewContext: _reviewContext,
+                                      ),
+                              ),
+                              if (selectionIsEmpty && state.query.activeLabels.isNotEmpty)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: rootMode ? const EdgeInsets.fromLTRB(12, 0, 12, 4) : const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                                    child: ActiveFilterSummary(
+                                      compact: rootMode,
+                                      labels: state.query.activeLabels,
+                                      onClear: () => context.read<GalleryCubit>().refresh(
+                                        query: PhotoQuery(sort: state.query.sort),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            SliverToBoxAdapter(
-                              child: GalleryBirdSummaryNotice(state: state, onRetry: () => context.read<GalleryCubit>().refresh(force: true)),
-                            ),
-                            if (state.items.isEmpty)
-                              SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: _emptyContent(context, state),
-                              )
-                            else
-                              SliverPadding(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-                                sliver: PhotoMasonryGrid(
-                                  photos: state.items,
-                                  crossAxisCount: state.gridColumns,
-                                  itemBuilder: (context, photo, index) => _SelectablePhotoTile(
-                                    photo: photo,
-                                    compact: rootMode,
-                                    showRatingOverlay: state.showRatingOverlay,
-                                    birdSummary: state.birdSummaries[photo.id],
-                                    birdSummaryFromCache: state.birdSummaryStatus == GalleryBirdSummaryStatus.cache,
-                                    onFirstThumbnail: context.read<GalleryCubit>().visibleTiming?.firstThumbnail,
-                                    onTap: () async {
-                                      final selection = context.read<SelectionCubit>();
-                                      if (selection.state.ids.isEmpty) {
-                                        await guardBirdNavigation<void>(context, () async {
-                                          final gallery = context.read<GalleryCubit>();
-                                          final photoIds = state.items.map((item) => item.id).toList(growable: false);
-                                          final photoContext = _reviewContext.openPhotos(
-                                            photoIds,
-                                            initialIndex: index,
-                                          );
-                                          final dependencies = BirdCompanionScope.of(context);
-                                          final batchCubit = rootMode ? context.read<BatchListCubit>() : null;
-                                          final batchBeforeReview = batchCubit?.state.current;
-                                          final reviewChanges = <ReviewDecisionChanged>[];
-                                          final reviewSubscription = rootMode
-                                              ? dependencies.dataChangeBus.changes
-                                                    .where(
-                                                      (change) => change is ReviewDecisionChanged && change.projectId == batchId,
-                                                    )
-                                                    .cast<ReviewDecisionChanged>()
-                                                    .listen(reviewChanges.add)
-                                              : null;
-                                          final deviceId = dependencies.deviceSessionCubit.state.device?.id.trim();
-                                          if (deviceId?.isNotEmpty == true) {
-                                            unawaited(
-                                              dependencies.reviewCheckpointStore.save(
-                                                ReviewCheckpoint.fromContext(
-                                                  deviceId: deviceId!,
-                                                  context: photoContext,
-                                                  query: state.query,
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                          try {
-                                            await Navigator.of(context).pushNamed(
-                                              BirdRoutes.photoDetail,
-                                              arguments: PhotoDetailArgs.fromReview(
-                                                photoContext,
-                                                fileId: photo.id,
-                                                totalCount: totalCount,
-                                                groupMembers: state.items,
-                                                hasMoreSequence: state.hasMore,
-                                                loadMoreSequence: () async {
-                                                  await gallery.loadMore();
-                                                  final current = gallery.state;
-                                                  return PhotoSequencePage(
-                                                    ids: current.items.map((item) => item.id).toList(growable: false),
-                                                    photos: current.items,
-                                                    hasMore: current.hasMore,
-                                                  );
-                                                },
-                                              ),
-                                            );
-                                          } finally {
-                                            await reviewSubscription?.cancel();
-                                          }
-                                          if (batchCubit != null && batchBeforeReview != null && reviewChanges.isNotEmpty && !batchCubit.isClosed) {
-                                            batchCubit.reconcileReviewChanges(
-                                              batchBeforeReview,
-                                              reviewChanges,
-                                            );
-                                          }
-                                        });
-                                      } else {
-                                        selection.toggle(photo.id);
-                                      }
-                                    },
-                                    onLongPress: () => context.read<SelectionCubit>().toggle(photo.id),
-                                  ),
-                                ),
-                              ),
-                            if (state.items.isNotEmpty && !state.filtering && (state.loading || state.hasMore || (state.resultComplete && state.error != null)))
                               SliverToBoxAdapter(
-                                child: SizedBox(
-                                  height: state.error == null ? 52 : 68,
-                                  child: Center(
-                                    child: state.loading
-                                        ? const SizedBox.square(
-                                            dimension: 22,
-                                            child: CircularProgressIndicator(strokeWidth: 2.4),
-                                          )
-                                        : state.error != null
-                                        ? OutlinedButton.icon(
-                                            onPressed: () => context.read<GalleryCubit>().loadMore(),
-                                            icon: const Icon(
-                                              Icons.refresh_rounded,
-                                            ),
-                                            label: const Text(
-                                              '加载更多失败，点击重试',
-                                            ),
-                                          )
-                                        : const SizedBox.shrink(),
+                                child: GalleryBirdSummaryNotice(state: state, onRetry: () => context.read<GalleryCubit>().refresh(force: true)),
+                              ),
+                              if (state.items.isEmpty)
+                                SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: _emptyContent(context, state),
+                                )
+                              else
+                                SliverPadding(
+                                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+                                  sliver: PhotoMasonryGrid(
+                                    key: visit.gridKey,
+                                    photos: photos,
+                                    crossAxisCount: columns,
+                                    spacing: columns == 2 ? 10 : 6,
+                                    itemAspectRatio: state.query.search?.isNotEmpty == true
+                                        ? .80
+                                        : MediaQuery.textScalerOf(context).scale(16) > 22
+                                        ? .78
+                                        : columns == 2
+                                        ? .94
+                                        : .86,
+                                    itemBuilder: (context, photo, index) => _tile(context, state, index + (cover ? 1 : 0)),
                                   ),
                                 ),
-                              ),
-                          ],
+                              if (state.items.isNotEmpty && !state.filtering && (state.loading || state.hasMore || (state.resultComplete && state.error != null)))
+                                SliverToBoxAdapter(
+                                  child: SizedBox(
+                                    height: state.error == null ? 52 : 68,
+                                    child: Center(
+                                      child: state.loading
+                                          ? const SizedBox.square(
+                                              dimension: 22,
+                                              child: CircularProgressIndicator(strokeWidth: 2.4),
+                                            )
+                                          : state.error != null
+                                          ? OutlinedButton.icon(
+                                              onPressed: () => context.read<GalleryCubit>().loadMore(),
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                              ),
+                                              label: const Text(
+                                                '加载更多失败，点击重试',
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    if (state.filtering && rootMode && (state.liveCategory || state.items.isNotEmpty))
-                      Positioned(
-                        left: 12,
-                        right: 12,
-                        bottom: 12,
-                        child: _SlowFilterCancel(onCancel: context.read<GalleryCubit>().cancelFiltering),
-                      ),
-                    if (state.filtering && !rootMode)
-                      Positioned(
-                        left: 12,
-                        right: 12,
-                        bottom: 12,
-                        child: _FilterScanProgress(
-                          scannedCount: state.scannedCount,
-                          matchedCount: state.matchedCount,
-                          onCancel: context.read<GalleryCubit>().cancelFiltering,
+                      if (state.filtering && rootMode && (state.liveCategory || state.items.isNotEmpty))
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: _SlowFilterCancel(onCancel: context.read<GalleryCubit>().cancelFiltering),
                         ),
-                      ),
-                  ],
-                ),
-              );
-            },
+                      if (state.filtering && !rootMode)
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: _FilterScanProgress(
+                            scannedCount: state.scannedCount,
+                            matchedCount: state.matchedCount,
+                            onCancel: context.read<GalleryCubit>().cancelFiltering,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -828,6 +847,8 @@ class _SelectablePhotoTile extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     required this.compact,
+    required this.cover,
+    this.search,
     required this.showRatingOverlay,
     this.onFirstThumbnail,
     this.birdSummary,
@@ -837,7 +858,8 @@ class _SelectablePhotoTile extends StatelessWidget {
   final PhotoSummary photo;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
-  final bool compact;
+  final bool compact, cover;
+  final String? search;
   final bool showRatingOverlay;
   final VoidCallback? onFirstThumbnail;
   final MultiBirdSummary? birdSummary;
@@ -847,9 +869,11 @@ class _SelectablePhotoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final dependencies = BirdCompanionScope.of(context);
     final session = dependencies.deviceSessionCubit.state;
-    return BlocSelector<SelectionCubit, SelectionState, ({bool selected, bool failed})>(
+    return BlocSelector<SelectionCubit, SelectionState, ({bool selected, bool failed, bool selecting, int? ordinal})>(
       selector: (state) => (
         selected: state.ids.contains(photo.id),
+        selecting: state.isSelecting,
+        ordinal: state.ids.contains(photo.id) ? state.ids.takeWhile((id) => id != photo.id).length + 1 : null,
         failed: state.failed.containsKey(photo.id),
       ),
       builder: (_, selection) => PhotoTile(
@@ -860,6 +884,11 @@ class _SelectablePhotoTile extends StatelessWidget {
         birdSummary: birdSummary,
         birdSummaryFromCache: birdSummaryFromCache,
         selected: selection.selected,
+        selecting: selection.selecting,
+        ordinal: selection.ordinal,
+        album: true,
+        cover: cover,
+        search: search,
         operationFailed: selection.failed,
         deviceNamespace: session.device?.id,
         mediaAssetLoader: dependencies.mediaAssetService,
@@ -888,7 +917,7 @@ class _SelectionActionPanelState extends State<_SelectionActionPanel> {
   @override
   Widget build(BuildContext context) => BlocBuilder<SelectionCubit, SelectionState>(
     builder: (context, selection) {
-      if (selection.ids.isEmpty) return const SizedBox.shrink();
+      if (!selection.isSelecting) return const SizedBox.shrink();
       final ids = selection.ids.toList(growable: false);
       return SelectionActionBar(
         count: ids.length,
@@ -960,7 +989,12 @@ class _SelectionActionPanelState extends State<_SelectionActionPanel> {
         ),
       );
       if (!mounted) return;
-      context.read<SelectionCubit>().clear();
+      // Back/cancel returns to this route so the user can adjust the selection.
+      // A submitted copy replaces the configuration route with progress.
+      final currentDevice = dependencies.deviceSessionCubit.state.device?.id;
+      if (ModalRoute.isCurrentOf(context) != true || currentDevice != deviceId) {
+        context.read<SelectionCubit>().clear();
+      }
     } catch (error) {
       if (!mounted) return;
       final message = UserMessageMapper.fromError(error);
@@ -974,7 +1008,13 @@ class _SelectionActionPanelState extends State<_SelectionActionPanel> {
 }
 
 class _GalleryHeader extends StatelessWidget {
+  final Widget? cover;
+  final VoidCallback onCopy, onGroups, onMore;
   const _GalleryHeader({
+    required this.cover,
+    required this.onCopy,
+    required this.onGroups,
+    required this.onMore,
     required this.state,
     required this.rootMode,
     required this.batchId,
@@ -1031,7 +1071,7 @@ class _GalleryHeader extends StatelessWidget {
                 onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
               ),
             _GalleryCountsNotice(state: state, offline: offline),
-            if (state.query.multiBirdOnly && state.items.isNotEmpty)
+            if (state.query.multiBirdOnly && state.items.isNotEmpty && (state.loading || state.fromCache || !state.resultComplete && !state.refreshPending || state.multiBirdMessage != null || (state.unknownBirdCount ?? 0) > 0))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text(
@@ -1039,89 +1079,37 @@ class _GalleryHeader extends StatelessWidget {
                       ? '正在整个项目查找多鸟照片，已检查 ${state.scannedCount} 张'
                       : state.fromCache
                       ? '仅显示已缓存范围内的多鸟照片，连接原盒子后可查找整个项目'
-                      : !state.resultComplete
+                      : !state.resultComplete && !state.refreshPending
                       ? '查找尚未完成，已找到 ${state.items.length} 张；当前数量不代表项目总数'
                       : state.multiBirdMessage ?? '当前筛选 ${state.matchedCount} 张多鸟照片${(state.unknownBirdCount ?? 0) > 0 ? ' · ${state.unknownBirdCount} 张尚无完整识别结果' : ''}',
                   key: const ValueKey('multibird-gallery-status'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-            if (rootMode) ...[
-              _QuickFilters(
-                query: state.query,
-                pinFilterAction: true,
-                pendingCount: state.query.recognitionState == 'needs_review' ? state.categoryTotal ?? state.pendingCount : state.pendingCount,
-                keepCount: state.keepCount,
-                discardCount: state.discardCount,
-                recognizedCount: state.query.recognitionState == 'recognized' ? state.categoryTotal ?? state.recognizedCount : state.recognizedCount,
-                filteredCount: state.query.analysisState == 'skipped' ? state.categoryTotal ?? state.filteredCount : state.filteredCount,
-                multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
+            _AlbumBatchHeading(
+              batchId: batchId,
+              batchName: batchName,
+              createdAt: createdAt,
+              action: rootMode ? null : _AlbumCopyAction(state: state, offline: offline, onCopy: onCopy),
+            ),
+            if (rootMode && state.items.isNotEmpty && (offline || !state.loading && !state.filtering && !state.refreshPending && (!state.resultComplete || state.cacheScope == PhotoCacheScope.partial)))
+              GalleryCandidateNotice(
+                album: true,
+                loadedCount: state.items.length,
+                resultComplete: state.resultComplete && state.cacheScope != PhotoCacheScope.partial && (!offline || !state.hasMore),
+                fromCache: state.fromCache || state.cacheScope != PhotoCacheScope.none,
                 offline: offline,
+                reconnecting: session.isVerifying,
+                pendingSyncCount: offline && state.conflictOperationCount == 0 ? state.pendingOperationCount : 0,
+                onReconnect: () => openReconnectConnection(context),
+                onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
               ),
-              _AlbumBatchHeading(
-                batchId: batchId,
-                batchName: batchName,
-                createdAt: createdAt,
-                offline: offline,
+            if (cover != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SizedBox(height: (MediaQuery.sizeOf(context).width * .46).clamp(158.0, 235.0), width: double.infinity, child: cover),
               ),
-              if (state.items.isNotEmpty && (offline || !state.loading && !state.filtering && !state.refreshPending && (!state.resultComplete || state.cacheScope == PhotoCacheScope.partial)))
-                GalleryCandidateNotice(
-                  album: true,
-                  loadedCount: state.items.length,
-                  resultComplete: state.resultComplete && state.cacheScope != PhotoCacheScope.partial && (!offline || !state.hasMore),
-                  fromCache: state.fromCache || state.cacheScope != PhotoCacheScope.none,
-                  offline: offline,
-                  reconnecting: session.isVerifying,
-                  pendingSyncCount: offline && state.conflictOperationCount == 0 ? state.pendingOperationCount : 0,
-                  onReconnect: () => openReconnectConnection(context),
-                  onRefresh: () => context.read<GalleryCubit>().refresh(query: state.query, force: true),
-                ),
-            ] else ...[
-              _QuickFilters(
-                query: state.query,
-                pendingCount: state.query.recognitionState == 'needs_review' ? state.categoryTotal ?? state.pendingCount : state.pendingCount,
-                keepCount: state.keepCount,
-                discardCount: state.discardCount,
-                recognizedCount: state.query.recognitionState == 'recognized' ? state.categoryTotal ?? state.recognizedCount : state.recognizedCount,
-                filteredCount: state.query.analysisState == 'skipped' ? state.categoryTotal ?? state.filteredCount : state.filteredCount,
-                multiBirdCount: !state.fromCache && !state.loading && state.error == null ? state.multiBirdCount : null,
-                offline: offline,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '按${_sortLabel(state.query.sort)}',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.brandDark,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '调整排序',
-                    onPressed: () => guardBirdNavigation(
-                      context,
-                      () => showModalBottomSheet(
-                        context: context,
-                        useRootNavigator: true,
-                        useSafeArea: true,
-                        isScrollControlled: true,
-                        backgroundColor: Colors.transparent,
-                        builder: (_) => SortSheet(
-                          value: state.query.sort,
-                          onChanged: (sort) => context.read<GalleryCubit>().refresh(
-                            query: state.query.copyWith(sort: sort, clearCursor: true),
-                          ),
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.grid_view_rounded),
-                  ),
-                ],
-              ),
-            ],
+            _AlbumControls(state: state, onGroups: onGroups, onMore: onMore),
           ],
         ),
       );
@@ -1167,9 +1155,8 @@ DeviceStatus? _currentAlbumDeviceStatus(DeviceSessionState session, DeviceStatus
 }
 
 class _AlbumStatusAction extends StatelessWidget {
-  const _AlbumStatusAction({required this.compact});
-
-  final bool compact;
+  const _AlbumStatusAction({required this.child});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -1177,122 +1164,54 @@ class _AlbumStatusAction extends StatelessWidget {
     return BlocBuilder<DeviceSessionCubit, DeviceSessionState>(
       bloc: sessionCubit,
       builder: (context, session) {
-        if (!session.isConnected) {
-          final label = switch (session.phase) {
-            DeviceSessionPhase.connecting => '连接中',
-            DeviceSessionPhase.reconnecting => '重连中',
-            DeviceSessionPhase.incompatible => '版本不兼容',
-            _ => '未连接',
-          };
-          return _button(
-            context,
-            label: label,
-            description: '盒子$label',
-            icon: session.isVerifying ? Icons.sync_rounded : Icons.wifi_off_rounded,
-            warning: !session.isVerifying,
-            onTap: session.isVerifying ? null : () => openReconnectConnection(context),
-          );
-        }
-
-        return BlocBuilder<DeviceStatusCubit, DeviceStatusState>(
-          builder: (context, state) {
-            final status = _currentAlbumDeviceStatus(session, state);
-            final reading = state.phase == DeviceStatusPhase.loading;
-            final battery = status?.batteryPercent;
-            return _button(
-              context,
-              label: reading
-                  ? '读取中'
-                  : battery == null
-                  ? '电量未知'
-                  : '$battery%',
-              description: reading ? '盒子已连接，正在读取状态' : '盒子已连接，${battery == null ? '电量未知' : '电量 $battery%'}',
-              icon: reading ? Icons.hourglass_top_rounded : Icons.wifi_rounded,
-              showBattery: !reading,
-              batteryPercent: battery,
-              onTap: reading
+        final state = context.watch<DeviceStatusCubit>().state;
+        final status = _currentAlbumDeviceStatus(session, state);
+        final reading = state.phase == DeviceStatusPhase.loading;
+        final battery = status?.batteryPercent;
+        final label = switch (session.phase) {
+          DeviceSessionPhase.connecting => '连接中',
+          DeviceSessionPhase.reconnecting => '重连中',
+          DeviceSessionPhase.incompatible => '版本不兼容',
+          _ => '未连接',
+        };
+        final description = !session.isConnected
+            ? '盒子$label'
+            : reading
+            ? '盒子已连接，正在读取状态'
+            : battery == null
+            ? '盒子已连接，电量未知'
+            : '盒子已连接，电量 $battery%';
+        final VoidCallback? tap = !session.isConnected
+            ? session.isVerifying
                   ? null
-                  : status == null
-                  ? context.read<DeviceStatusCubit>().load
-                  : () => _openStatus(context, status, session, sessionCubit),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _button(
-    BuildContext context, {
-    required String label,
-    required String description,
-    required IconData icon,
-    required VoidCallback? onTap,
-    bool showBattery = false,
-    int? batteryPercent,
-    bool warning = false,
-  }) {
-    final color = warning ? AppColors.danger : AppColors.brand;
-    return Semantics(
-      key: const ValueKey('album-device-status'),
-      label: description,
-      button: true,
-      enabled: onTap != null,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: description,
-        child: SizedBox(
-          width: compact ? 56 : 92,
-          height: AppSpacing.minimumTouchTarget,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: warning ? AppColors.dangerSoft : AppColors.brandLight,
-                  border: Border.all(color: color.withValues(alpha: .25)),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 6, vertical: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 17, color: color),
-                      if (!compact) ...[
-                        const SizedBox(width: 3),
-                        if (batteryPercent != null) Icon(Icons.battery_5_bar_rounded, size: 15, color: color),
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ] else if (showBattery)
-                        if (batteryPercent == null)
-                          Icon(Icons.battery_unknown_rounded, size: 14, color: color)
-                        else
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                label,
-                                style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ),
-                    ],
-                  ),
+                  : () => openReconnectConnection(context)
+            : reading
+            ? null
+            : status == null
+            ? context.read<DeviceStatusCubit>().load
+            : () => _openStatus(context, status, session, sessionCubit);
+        return Semantics(
+          key: const ValueKey('album-device-status'),
+          button: true,
+          hint: description,
+          child: Tooltip(
+            message: description,
+            child: InkWell(
+              onTap: tap,
+              child: SizedBox(
+                height: AppSpacing.minimumTouchTarget,
+                child: Row(
+                  children: [
+                    Flexible(child: child),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.inkMuted),
+                  ],
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1384,43 +1303,40 @@ class _AlbumDeviceWarning extends StatelessWidget {
 }
 
 class _AlbumBatchHeading extends StatelessWidget {
+  final Widget? action;
   const _AlbumBatchHeading({
+    required this.action,
     required this.batchId,
     this.batchName,
     this.createdAt,
-    this.offline = false,
   });
 
   final String batchId;
   final String? batchName;
   final DateTime? createdAt;
-  final bool offline;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-      Expanded(
-        flex: 3,
-        child: Text(
-          _displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: AppColors.brandDark,
-            fontSize: 17,
-          ),
-        ),
-      ),
-      const SizedBox(width: 8),
-      const Flexible(flex: 2, child: AlbumHistorySecondaryAction()),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final heading = Text(
+      _displayName,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.black, fontSize: 17),
+    );
+    if (action == null) return _AlbumStatusAction(child: heading);
+    return Row(
+      children: [
+        Expanded(child: heading),
+        const SizedBox(width: 8),
+        Flexible(child: action!),
+      ],
+    );
+  }
 
   String get _displayName {
     final name = batchName?.trim().isNotEmpty == true ? batchName!.trim() : '拍摄记录';
     final date = createdAt?.toLocal();
-    if (offline && date != null && date.year >= 2000) {
+    if (date != null && date.year >= 2000) {
       final cleanName = name.replaceFirst(RegExp(r'^\d{4}[./-]\d{2}[./-]\d{2}\s*'), '');
       return '$cleanName · ${date.month}月${date.day}日';
     }
@@ -1489,8 +1405,7 @@ class _GalleryCountsNotice extends StatelessWidget {
   final bool offline;
   @override
   Widget build(BuildContext context) {
-    // Routine online updates belong in the existing chips. Don't insert a
-    // line above the grid for each loading/stale/fresh transition.
+    // Keep routine online count updates in the album summary so the grid stays in place.
     if (!offline && state.error == null && (state.loading || state.filtering || !state.countsFromLocalCache && state.countsStatus != GalleryCountsStatus.unread)) return const SizedBox.shrink();
     if (state.countsFromLocalCache) {
       return Text(state.pendingOperationCount > 0 ? '手机缓存内统计（含待同步修改）' : '手机缓存内统计', style: const TextStyle(fontSize: 12, color: AppColors.inkMuted));
@@ -1507,136 +1422,6 @@ class _GalleryCountsNotice extends StatelessWidget {
   }
 }
 
-class _QuickFilters extends StatelessWidget {
-  const _QuickFilters({
-    required this.query,
-    this.pendingCount,
-    this.keepCount,
-    this.discardCount,
-    this.recognizedCount,
-    this.filteredCount,
-    this.multiBirdCount,
-    this.offline = false,
-    this.pinFilterAction = false,
-  });
-
-  final PhotoQuery query;
-  final int? pendingCount;
-  final int? keepCount;
-  final int? discardCount;
-  final int? recognizedCount, filteredCount;
-  final int? multiBirdCount;
-  final bool offline;
-  final bool pinFilterAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final values = <(String, String?, int?, Color?, IconData?)>[
-      ('全部', null, null, null, null),
-      ('多鸟', 'multibird', offline ? null : multiBirdCount, null, null),
-      ('识别度高', 'recognized', recognizedCount, AppColors.brand, null),
-      ('待确认', 'needs_review', pendingCount, AppColors.pending, Icons.circle),
-      ('已跳过', 'filtered', filteredCount, null, null),
-      ('已保留', 'keep', keepCount, AppColors.brand, Icons.circle),
-      ('不用', 'discard', discardCount, AppColors.danger, Icons.circle),
-      ('精选', 'featured', null, AppColors.amber, Icons.star_rounded),
-    ];
-    final selected = query.multiBirdOnly
-        ? 'multibird'
-        : query.recommendedOnly
-        ? '__ai__'
-        : query.recognitionState ?? (query.analysisState == 'skipped' ? 'filtered' : query.keepState);
-    final chips = SingleChildScrollView(
-      key: pinFilterAction ? const ValueKey('album-quick-filters') : null,
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          ...values.map((entry) {
-            final active = selected == entry.$2;
-            return Padding(
-              padding: EdgeInsets.only(right: pinFilterAction ? 6 : 8),
-              child: ChoiceChip(
-                key: ValueKey('gallery-category-${entry.$2 ?? 'all'}'),
-                selected: active,
-                showCheckmark: false,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                visualDensity: VisualDensity.standard,
-                padding: pinFilterAction ? const EdgeInsets.symmetric(horizontal: 3, vertical: 2) : const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                labelPadding: pinFilterAction ? const EdgeInsets.symmetric(horizontal: 5) : null,
-                avatarBoxConstraints: pinFilterAction ? BoxConstraints.tightFor(width: entry.$5 == Icons.star_rounded ? 18 : 13, height: 18) : null,
-                labelStyle: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: active ? AppColors.cream : AppColors.ink,
-                  fontSize: 13,
-                ),
-                avatar: entry.$5 == null ? null : Icon(entry.$5, size: entry.$5 == Icons.star_rounded ? 18 : 9, color: entry.$4),
-                label: Text(
-                  entry.$3 == null ? entry.$1 : '${entry.$1} ${_formatCount(entry.$3!)}',
-                ),
-                onSelected: (_) => context.read<GalleryCubit>().refresh(query: _quickQuery(query, entry.$2)),
-              ),
-            );
-          }),
-          if (!pinFilterAction)
-            ActionChip(
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              visualDensity: VisualDensity.standard,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              avatar: const Icon(Icons.tune_rounded, size: 18),
-              label: const Text('筛选'),
-              onPressed: () => _openFilters(context),
-            ),
-        ],
-      ),
-    );
-    if (!pinFilterAction) return chips;
-
-    final hasFilters = query.activeLabels.isNotEmpty;
-    return Row(
-      children: [
-        Expanded(child: chips),
-        SizedBox.square(
-          dimension: 48,
-          child: IconButton(
-            key: const ValueKey('album-filter-button'),
-            tooltip: '筛选照片',
-            onPressed: () => _openFilters(context),
-            padding: EdgeInsets.zero,
-            icon: DecoratedBox(
-              decoration: BoxDecoration(
-                color: hasFilters ? AppColors.brandLight : AppColors.paperStrong,
-                border: Border.all(color: hasFilters ? AppColors.outlineStrong : AppColors.outline),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const SizedBox.square(
-                dimension: 34,
-                child: Icon(Icons.tune_rounded, color: AppColors.brand, size: 20),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _openFilters(BuildContext context) {
-    final cubit = context.read<GalleryCubit>();
-    guardBirdNavigation(
-      context,
-      () => showModalBottomSheet(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        showDragHandle: false,
-        backgroundColor: Colors.transparent,
-        builder: (_) => FilterSheet(
-          initial: cubit.state.query,
-          onApply: (query) => cubit.refresh(query: query),
-        ),
-      ),
-    );
-  }
-}
-
 Future<void> _showGallerySearch(BuildContext context) async {
   final cubit = context.read<GalleryCubit>();
   final value = await guardBirdNavigation(
@@ -1648,25 +1433,6 @@ Future<void> _showGallerySearch(BuildContext context) async {
   );
   if (value == null || !context.mounted) return;
   await cubit.refresh(query: cubit.state.query.copyWith(search: value, clearCursor: true));
-}
-
-PhotoQuery _quickQuery(PhotoQuery source, String? value) => source.forQuickCategory(value);
-
-String _sortLabel(String sort) => switch (sort) {
-  'score_desc' => '照片质量从高到低',
-  'confidence_desc' => '识别度从高到低',
-  'recommended_desc' => '系统推荐优先',
-  _ => '拍摄时间最新',
-};
-
-String _formatCount(int value) {
-  final digits = value.abs().toString();
-  final buffer = StringBuffer(value.isNegative ? '-' : '');
-  for (var index = 0; index < digits.length; index++) {
-    if (index > 0 && (digits.length - index) % 3 == 0) buffer.write(',');
-    buffer.write(digits[index]);
-  }
-  return buffer.toString();
 }
 
 class _GalleryEmptyState extends StatelessWidget {
@@ -1889,15 +1655,15 @@ Future<void> _requestBatchAction(
       () => showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
-          title: Text('确认不用这 ${ids.length} 张照片？'),
-          content: const Text('照片不会立即从存储卡删除，但会被标记为不用，并影响后续复制和导出范围。'),
+          icon: const Icon(Icons.remove_circle_outline, color: AppColors.inkMuted),
+          title: Text('将 ${ids.length} 张标为「不选」？'),
+          content: Text(['不会删除原片。标记会影响后续筛选和复制范围。', context.read<GalleryCubit>().state.items.where((p) => ids.contains(p.id)).take(3).map((p) => p.filename).join('、')].join('\n\n')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('取消')),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
               style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-              child: const Text('确认不用'),
+              child: const Text('确认标记'),
             ),
           ],
         ),

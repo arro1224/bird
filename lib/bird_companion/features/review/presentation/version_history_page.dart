@@ -12,8 +12,9 @@ import 'package:aves/bird_companion/features/review/domain/review_undo_entry.dar
 import 'package:flutter/material.dart';
 
 class VersionHistoryPage extends StatefulWidget {
-  const VersionHistoryPage({super.key, required this.items, this.loadPhotoHistory, this.birdHistory, this.ownerChanges, this.isCurrent, this.undo, this.startUndo = false});
+  const VersionHistoryPage({this.filename, super.key, required this.items, this.loadPhotoHistory, this.birdHistory, this.ownerChanges, this.isCurrent, this.undo, this.startUndo = false});
 
+  final String? filename;
   final List<VersionHistory> items;
   final Future<List<VersionHistory>> Function()? loadPhotoHistory;
   final ({MultiBirdActions actions, String deviceId, String projectId, String fileId})? birdHistory;
@@ -108,7 +109,7 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
         );
         return AlertDialog(
           title: const Text('撤销上次修改？'),
-          content: Text('${record.scope}\n$description'),
+          content: Text([?widget.filename, record.scope, description].join('\n')),
           actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           actions: [
             IntrinsicHeight(

@@ -27,6 +27,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
     this.onPrevious,
     this.onNext,
     this.onEnlarge,
+    this.onToggleBoxes,
     this.height,
     this.navigationEnabled = true,
     this.inspection = false,
@@ -45,7 +46,7 @@ class MultiBirdPhotoCanvas extends StatefulWidget {
   final ValueChanged<ui.Image>? onDecodedImage;
   final ReviewMediaContext media;
   final MultiBirdImageBuilder? imageBuilder;
-  final VoidCallback? onPrevious, onNext, onEnlarge;
+  final VoidCallback? onPrevious, onNext, onEnlarge, onToggleBoxes;
   final double? height;
   @override
   State<MultiBirdPhotoCanvas> createState() => _MultiBirdPhotoCanvasState();
@@ -58,6 +59,30 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
   void didUpdateWidget(MultiBirdPhotoCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.photo.summary.id != widget.photo.summary.id || oldWidget.photo.summary.preview != widget.photo.summary.preview || oldWidget.media.deviceNamespace != widget.media.deviceNamespace) _decodedSize = null;
+  }
+
+  Widget _imageAction(Key key, IconData icon, String title, VoidCallback tap, {required bool primary}) {
+    final useIcon = MediaQuery.textScalerOf(context).scale(16) <= 19 && MediaQuery.sizeOf(context).width >= 355;
+    return FilledButton(
+      key: key,
+      onPressed: tap,
+      style: FilledButton.styleFrom(
+        backgroundColor: primary ? AppColors.forestPrimary : AppColors.paperStrong,
+        foregroundColor: primary ? Colors.white : Colors.black,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (useIcon) ...[Icon(icon, size: 20), const SizedBox(width: 6)],
+            Text(title, maxLines: 1),
+          ],
+        ),
+      ),
+    );
   }
 
   void _readDecodedSize() {
@@ -224,40 +249,36 @@ class _MultiBirdPhotoCanvasState extends State<MultiBirdPhotoCanvas> {
                     top: height / 2 - 26,
                     child: IconButton.filledTonal(key: const ValueKey('photo-next-button'), tooltip: '下一张', onPressed: widget.navigationEnabled ? widget.onNext : null, icon: const Icon(Icons.chevron_right_rounded)),
                   ),
-                if (!widget.inspection || widget.onEnlarge != null)
+                if (widget.onToggleBoxes != null || widget.onEnlarge != null)
                   Positioned(
-                    left: 10,
-                    right: height < 192 && widget.onNext != null ? 56 : 8,
+                    left: 8,
+                    right: 8,
                     bottom: 6,
                     child: Row(
-                      spacing: 8,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        if (widget.inspection)
-                          const Spacer()
-                        else
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                widget.photo.summary.filename,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.white,
-                                  shadows: [Shadow(blurRadius: 4, color: Colors.black)],
-                                ),
-                              ),
+                        if (widget.onToggleBoxes != null)
+                          Flexible(
+                            child: _imageAction(
+                              const ValueKey('multibird-box-toggle'),
+                              widget.showBoxes ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                              widget.showBoxes ? '隐藏鸟框' : '显示鸟框',
+                              widget.onToggleBoxes!,
+                              primary: false,
                             ),
-                          ),
+                          )
+                        else
+                          const Spacer(),
+                        const SizedBox(width: 8),
                         if (widget.onEnlarge != null)
-                          FilledButton.icon(
-                            key: const ValueKey('multibird-enlarge'),
-                            onPressed: widget.onEnlarge,
-                            style: FilledButton.styleFrom(backgroundColor: AppColors.forestPrimary, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 14)),
-                            icon: const Icon(Icons.fullscreen, size: 20),
-                            label: const Text('查看大图'),
+                          Flexible(
+                            child: _imageAction(
+                              const ValueKey('multibird-enlarge'),
+                              Icons.fullscreen,
+                              '查看大图',
+                              widget.onEnlarge!,
+                              primary: true,
+                            ),
                           ),
                       ],
                     ),

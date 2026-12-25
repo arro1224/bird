@@ -151,7 +151,7 @@ class MediaAssetCoordinator {
     final next = MediaAssetSnapshot(descriptor: old.descriptor.copyWith(status: MediaAssetStatus.ready));
     _cancelRetry(key);
     _snapshots[key] = next;
-    _emit(next, MediaAssetUpdateReason.assetReadyEvent);
+    _emit(next, MediaAssetUpdateReason.detailRefresh);
   }
 
   bool recordFailure(MediaAssetKey key, MediaAssetFailure failure) {

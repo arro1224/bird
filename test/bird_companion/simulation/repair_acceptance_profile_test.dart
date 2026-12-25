@@ -210,8 +210,24 @@ void main() {
     expect(completed.failedAssetCount, 0);
     final fileIds = (await box.api.fileItems(box.sid)).items.map((item) => item.fileId).toSet();
     expect(fileIds, (await box.category({'recognition_state': 'recognized'})).map((row) => row['file_id']).toSet());
-    final events = await box.client.get('/api/v1/jobs/${box.jobId}/recognition-events');
-    final rows = (events['items'] as List).cast<Map>();
+    final rows = <Map>[];
+    var after = 0;
+    do {
+      final events = await box.client.get(
+        '/api/v1/jobs/${box.jobId}/recognition-events',
+        queryParameters: {'after_event_seq': after},
+      );
+      final page = (events['items'] as List).cast<Map>();
+      expect(page, isNotEmpty);
+      expect(page.length, lessThanOrEqualTo(100));
+      expect(page.first['event_seq'], after + 1);
+      rows.addAll(page);
+      after = page.last['event_seq'] as int;
+      expect(after, rows.length);
+      expect(events['has_more'], after < 110);
+      if (events['has_more'] != true) break;
+      expect(after, lessThan(110));
+    } while (true);
     expect(rows, hasLength(110));
     expect(rows.where((row) => row['eligible'] == true), hasLength(38));
     expect(rows.map((row) => row['file_id']).toSet(), hasLength(110));

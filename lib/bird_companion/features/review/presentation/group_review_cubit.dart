@@ -97,6 +97,20 @@ class GroupReviewCubit extends Cubit<GroupReviewState> {
     );
   }
 
+  Future<void> keepSuggested(BirdGroup group, Iterable<String> ids) async {
+    if (isClosed || state.actingGroupId != null || !state.groups.contains(group)) return;
+    final eligible = {
+      for (final photo in group.members)
+        if (!KeepStateWireValue.fromWire(photo.keepState).isRetained) photo.id,
+    };
+    final decisions = {
+      for (final id in ids)
+        if (group.memberFileIds.contains(id) && eligible.contains(id)) id: KeepState.keep,
+    };
+    if (decisions.isEmpty) return;
+    await _saveStates(decisions, actingGroupId: group.id, successMessage: '已保留 ${decisions.length} 张推荐照片', reason: 'album_quick_selection');
+  }
+
   Future<void> markFile(BirdGroup group, String fileId, KeepState keepState) async {
     if (isClosed || state.actingGroupId != null || !group.memberFileIds.contains(fileId) || fileId.isEmpty) return;
     await _saveStates(
@@ -145,6 +159,9 @@ class GroupReviewCubit extends Cubit<GroupReviewState> {
             if (!_isCurrentScope(generation)) throw StateError('审阅范围已切换');
             final previous = detail.decision;
             final photo = detail.photo.summary;
+            if (reason == 'album_quick_selection' && (previous?.keepState ?? KeepStateWireValue.fromWire(photo.keepState)).isRetained) {
+              throw StateError('该照片的标记已变更，请刷新后确认');
+            }
             final result = await _repository.save(
               UserDecision(
                 fileId: entry.key,

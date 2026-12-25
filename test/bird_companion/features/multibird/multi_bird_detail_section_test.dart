@@ -221,7 +221,11 @@ void main() {
   });
   testWidgets('box toggle hides frames but leaves number selection available', (tester) async {
     await pump(tester, DetailReadRepository());
-    await tester.tap(find.byKey(const ValueKey('multibird-box-toggle')));
+    final toggle = find.byKey(const ValueKey('multibird-box-toggle'));
+    final enlarge = find.byKey(const ValueKey('multibird-enlarge'));
+    expect(tester.getCenter(toggle).dy, closeTo(tester.getCenter(enlarge).dy, 1));
+    expect(tester.getTopRight(toggle).dx, lessThan(tester.getTopLeft(enlarge).dx));
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('multibird-box-${testSnapshot().subjects.first.id}')), findsNothing);
     final id = testSnapshot().subjects[1].id;

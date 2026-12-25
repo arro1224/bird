@@ -77,6 +77,13 @@ class BirdEmbeddedDemoApp extends StatefulWidget {
 
 class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
   final _navigator = GlobalKey<NavigatorState>();
+  final _photoTab = ValueNotifier<bool>(true);
+
+  @override
+  void dispose() {
+    _photoTab.dispose();
+    super.dispose();
+  }
 
   Route<dynamic>? _route(RouteSettings settings) => BirdAppRouter.onGenerateRoute(
     settings,
@@ -176,7 +183,7 @@ class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
         themeMode: ThemeMode.system,
-        home: BirdAppShell(initialIndex: 0, onGenerateRoute: _route),
+        home: BirdAppShell(initialIndex: 0, onGenerateRoute: _route, onTabChanged: (index) => _photoTab.value = index == 0),
         onGenerateRoute: _route,
         builder: (context, child) => Column(
           children: [
@@ -195,7 +202,10 @@ class _BirdEmbeddedDemoAppState extends State<BirdEmbeddedDemoApp> {
                         Expanded(child: Text(widget.runtime.server.acceptanceProfile == null ? '演示版 · 内置模拟盒子' : '模拟验收 · ${widget.runtime.server.photoCount} 张', style: const TextStyle(fontSize: 12))),
                         TextButton(
                           onPressed: _showTools,
-                          child: const Text('演示工具', style: TextStyle(fontSize: 12)),
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _photoTab,
+                            builder: (context, active, _) => Text('演示工具', style: TextStyle(fontSize: 12, color: active && Theme.of(context).brightness == Brightness.light ? Colors.black : null)),
+                          ),
                         ),
                       ],
                     ),

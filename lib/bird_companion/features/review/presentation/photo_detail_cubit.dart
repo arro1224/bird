@@ -229,8 +229,13 @@ class PhotoDetailCubit extends Cubit<PhotoDetailState> {
 
   Future<void> undo() async {
     final entry = state.undoEntry;
-    if (isClosed || state.saving || state.conflict || entry == null) return;
+    if (isClosed || !_currentOwner || state.loading || state.saving || state.conflict || entry == null) return;
+    if (_activeId != entry.after.fileId || state.detail?.photo.summary.id != entry.after.fileId || entry.before.fileId != entry.after.fileId) return;
     final currentVersion = state.detail?.decision?.version ?? state.detail?.photo.summary.version ?? entry.after.version;
+    if (entry.after.version != null && currentVersion != entry.after.version) {
+      _emitIfOpen(state.copyWith(clearUndo: true, message: '照片已更新，请重新核对修改记录', messageIsError: true));
+      return;
+    }
     final desired = _decisionWithVersion(entry.before, currentVersion);
     _emitIfOpen(state.copyWith(saving: true));
     try {
